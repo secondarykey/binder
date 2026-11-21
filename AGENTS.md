@@ -84,6 +84,7 @@ go run ./_cmd/gen/main.go
 go run ./_cmd/version.go 0.0.0
 ```
 
+`_cmd/` の中身（各ディレクトリ・スクリプトが何か）は `_cmd/README.md` に一覧がある。足したり消したりしたらそこも直す。
 `_cmd/` 直下の `*.go`（`version.go`・`install.go`）は、
 それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
 （`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite` は
