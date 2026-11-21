@@ -40,12 +40,13 @@ const LineNumbers = memo(function LineNumbers({ wrapsKey, style, activeLine, err
  *   onKeyDown       - キーダウンハンドラ
  *   onChange        - テキスト変更ハンドラ
  *   onSelect        - 選択範囲の変更ハンドラ（textarea の外でドラッグを離したときも呼ばれる）
+ *   onScroll        - textarea のスクロールハンドラ（行番号ガターの同期のあとに呼ぶ）
  *   dropTarget      - textarea に付与する Wails ファイルドロップ用の data 属性
  *                     （data-file-drop-target 等。未指定ならドロップ先にしない）
  *   readOnly        - 読めるが書けない textarea にする（Binder の読み取り専用で開いたとき）。
  *                     カーソル移動・選択・コピーはできる。ドロップ先にもしない
  */
-function EditorArea({ text, style, showLineNumbers = true, wordWrap = true, activeLine, errorLine, onErrorLineDoubleClick, onKeyDown, onChange, onSelect, onPaste, onCursorMove, onCompositionStart, onCompositionEnd, dropTarget, readOnly = false }) {
+function EditorArea({ text, style, showLineNumbers = true, wordWrap = true, activeLine, errorLine, onErrorLineDoubleClick, onKeyDown, onChange, onSelect, onScroll, onPaste, onCursorMove, onCompositionStart, onCompositionEnd, dropTarget, readOnly = false }) {
   const lineNumbersRef = useRef(null);
   // 折り返し行数は下のキャッシュ（行テキスト → 行数）から描画のたびに引く。
   // 行の位置（何行目か）で持つと、開くものを切り替えた直後に前の本文の行数を当ててしまい、
@@ -226,6 +227,7 @@ function EditorArea({ text, style, showLineNumbers = true, wordWrap = true, acti
     if (lineNumbersRef.current) {
       lineNumbersRef.current.scrollTop = e.target.scrollTop;
     }
+    onScroll?.(e);
   };
 
   // 行番号ガターへ渡す折り返し行数（"1,2,1" の形）

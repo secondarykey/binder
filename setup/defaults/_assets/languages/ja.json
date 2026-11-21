@@ -784,6 +784,7 @@
         "imageNotFound" : "画像を読み込めません",
         "openFileHint" : "Ctrl+O でファイルを開く、Ctrl+N で新規作成",
         "unsavedConfirm" : "保存されていない変更があります。破棄しますか？",
+        "openInOtherTab" : "「{{name}}」は別のタブで開いています。そのタブを閉じてから保存してください。",
         "confirmTitle" : "確認",
         "error" : {
             "open" : "ファイルを開けませんでした",

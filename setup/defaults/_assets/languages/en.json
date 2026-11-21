@@ -784,6 +784,7 @@
         "imageNotFound" : "Cannot load the image",
         "openFileHint" : "Press Ctrl+O to open a file, or Ctrl+N to create a new file",
         "unsavedConfirm" : "There are unsaved changes. Discard them?",
+        "openInOtherTab" : "\"{{name}}\" is already open in another tab. Close that tab before saving.",
         "confirmTitle" : "Confirm",
         "error" : {
             "open" : "Could not open the file",

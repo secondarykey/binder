@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import WrapTextIcon from '@mui/icons-material/WrapText';
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
@@ -8,6 +8,7 @@ import Autocomplete from '@shared/editor/Autocomplete';
 import { handleMarkdownKeyDown } from '@shared/editor/markdown-keys';
 import { useAutocomplete } from '@shared/editor/useAutocomplete';
 import { clipboardImage, fileToBase64, markdownImage } from '@shared/editor/image-paste';
+import { captureViewState, restoreViewState } from '@shared/editor/view-state';
 import { useScrollbarOffset, useHScrollbarOffset } from './useHasScrollbar';
 import { Events } from '@wailsio/runtime';
 
@@ -21,8 +22,11 @@ import { useTranslation } from 'react-i18next';
  * onSaveImage を渡すと、画像の貼り付けを受け付ける。
  * onSaveImage({ data, ext }) は画像を保存し、本文に書く相対パスを返す。
  * onError(titleKey, err) は貼り付けた画像を保存できなかったときに呼ぶ。
+ *
+ * viewKey は今のタブの ID。textarea は全タブで使い回すため、カーソル・選択範囲・スクロールを
+ * viewKey ごとに覚えておき、viewKey が変わったら（タブを切り替えたら）そのタブの位置へ戻す。
  */
-function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumbers, onLineNumbersToggle, font, tabSize = 4, autocompleteTriggers = [], onCursorLineChange, onSaveImage, onError }) {
+function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showLineNumbers, onLineNumbersToggle, font, tabSize = 4, autocompleteTriggers = [], onCursorLineChange, onSaveImage, onError }) {
   const { t } = useTranslation();
   const wrapBtnRight = useScrollbarOffset('#editor', 6, text);
   const wrapBtnBottom = useHScrollbarOffset('#editor', 6, text);
@@ -123,17 +127,47 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
     onCursorLineChange(line);
   }, [onCursorLineChange]);
 
+  // --- タブごとのカーソル・スクロール位置 ---
+  // 操作のたびに今のタブの分を書き留める。切り替えの瞬間に読むと、textarea の中身が
+  // 次のタブに入れ替わったあとになるため
+  const viewStatesRef = useRef(new Map());
+  const viewKeyRef = useRef(viewKey);
+  const recordViewState = useCallback((textarea) => {
+    if (textarea) viewStatesRef.current.set(viewKeyRef.current, captureViewState(textarea));
+  }, []);
+
+  // タブを切り替えたら、そのタブで最後に見ていた位置へ戻す（初めてなら先頭）。
+  // 描画の前に戻して、先頭が一瞬見えないようにする
+  useLayoutEffect(() => {
+    viewKeyRef.current = viewKey;
+    const textarea = document.querySelector('#editor');
+    if (!textarea) return;
+    textarea.focus({ preventScroll: true });
+    restoreViewState(textarea, viewStatesRef.current.get(viewKey));
+    reportCursorLine(textarea);
+  }, [viewKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSelect = useCallback((e) => {
+    recordViewState(e.target);
+  }, [recordViewState]);
+
+  const handleScroll = useCallback((e) => {
+    recordViewState(e.target);
+  }, [recordViewState]);
+
   // クリック・キー操作でのカーソル移動
   const handleCursorMove = useCallback((e) => {
     reportCursorLine(e.target);
-  }, [reportCursorLine]);
+    recordViewState(e.target);
+  }, [reportCursorLine, recordViewState]);
 
   const handleChange = useCallback((e) => {
     onChange(e.target.value);
     // 貼り付け・IME確定など keyup を伴わない入力でも追従させる
     reportCursorLine(e.target);
+    recordViewState(e.target);
     ac.handleInput();
-  }, [onChange, ac, reportCursorLine]);
+  }, [onChange, ac, reportCursorLine, recordViewState]);
 
   // 画像を貼り付けたら保存し、カーソル位置に ![](相対パス) を入れる
   const handlePaste = useCallback((e) => {
@@ -251,6 +285,8 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
           wordWrap={wordWrap}
           onKeyDown={handleKeyDown}
           onChange={handleChange}
+          onSelect={handleSelect}
+          onScroll={handleScroll}
           onPaste={handlePaste}
           onCursorMove={handleCursorMove}
           onCompositionStart={handleCompositionStart}

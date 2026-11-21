@@ -13,6 +13,7 @@ _cmd/shared/frontend/editor/
   code-copy.js         プレビュー内コードブロックのコピーボタン付与
   inline-mermaid.js    ```mermaid コードブロックの図としての描画
   pan-zoom.js          SVG（図）の拡大・移動操作
+  view-state.js        textarea のカーソル・選択範囲・スクロールの取り出しと復元（Lite のタブ切り替え）
   markdown-keys.js     Markdown 入力支援（リスト継続・引用継続等）
   useAutocomplete.js   汎用オートコンプリートフック
   mermaid-candidates.js Mermaidオートコンプリートのデータ定義
@@ -22,6 +23,9 @@ _cmd/shared/frontend/editor/
     Mermaid.jsx        mermaid.js ラッパー
 _cmd/shared/frontend/licenses.js
                        ライセンス文（ルートの LICENSE / THIRD_PARTY_LICENSES を ?raw で取り込む）
+_cmd/shared/frontend/file-path.js
+                       2 つのパスが同じファイルかを返す（samePath。Lite のタブの重なりの判定）。
+                       テストは Binder 側の src/__tests__/filePath.test.js（view-state.js は viewState.test.js）
 _cmd/shared/frontend/error-message.js
                        Wails から返ったエラーを画面に出す文字列にする（errorMessage）。
                        MarshalError の無い Lite 用。Binder は MessageError を扱う src/error.js の parseError を使う。

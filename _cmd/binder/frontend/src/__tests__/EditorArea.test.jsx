@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import EditorArea from '@shared/editor/EditorArea';
 
 describe('EditorArea', () => {
@@ -36,6 +36,16 @@ describe('EditorArea', () => {
   it('is not a drop target without dropTarget', () => {
     render(<EditorArea text="" onChange={() => {}} />);
     expect(screen.getByRole('textbox')).not.toHaveAttribute('data-file-drop-target');
+  });
+
+  it('calls onScroll after syncing the line-number gutter', () => {
+    const onScroll = vi.fn();
+    const { container } = render(<EditorArea text={"a\nb\nc"} onChange={() => {}} onScroll={onScroll} />);
+    const ta = screen.getByRole('textbox');
+    ta.scrollTop = 40;
+    fireEvent.scroll(ta);
+    expect(onScroll).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.editorLineNumbers').scrollTop).toBe(40);
   });
 });
 
