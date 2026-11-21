@@ -84,7 +84,7 @@ go run ./_cmd/gen/main.go
 go run ./_cmd/version.go 0.0.0
 ```
 
-`_cmd/` 直下の `*.go`（`version.go` のほか、試し書きの `keyring.go` / `recover.go` / `slog.go`）は、
+`_cmd/` 直下の `*.go`（`version.go`・`install.go` のほか、試し書きの `keyring.go` / `recover.go` / `slog.go`）は、
 それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
 （`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite` は
 それぞれ別モジュール（`module main` + `replace binder`）で、ルートの `go test ./...` の対象には入らない。
@@ -107,7 +107,15 @@ wails3 task local:install                       # ビルドしてコピーする
 wails3 task local:deploy                        # patch の自動 bump → ビルド情報の反映 → ビルド → ビルド情報のコミット → コピー
 wails3 task local:build-info                    # ビルド情報の反映だけ（version.go と両アプリの update build-assets。CI と同じフラグ）
 wails3 task local:install DEPLOY_DEST="D:/tmp"  # コピー先を変える（既定は %LOCALAPPDATA%/Programs/<APP_NAME>）
+
+# Binder と Lite の local:install をまとめて（リポジトリルートから。既定は並行）
+go run ./_cmd/install.go                        # 2 つを並行に。出力の各行に [binder] / [lite] が付く
+go run ./_cmd/install.go -seq                   # 1 つずつ（Binder → Lite）
+go run ./_cmd/install.go -only lite             # 片方だけ
 ```
+
+- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）を両方の task へそのまま渡す。片方が失敗しても、もう片方は最後まで動かしてから結果を並べ、失敗があれば exit 1。
+  `Taskfile.local.yml` が片方でも無ければ、どちらも動かさずに止める。ワークツリーでも止める（`git rev-parse` の `--git-dir` と `--git-common-dir` が違うとき）
 
 - 普段は `local:install` を使う。起動中のアプリは止めてから上書きする
 - `local:deploy` は、`v` + 今の版のタグ（= CI がリリース済み）があれば patch を上げる（`go run _cmd/version.go -auto`）。
