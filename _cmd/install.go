@@ -1,9 +1,8 @@
 package main
 
-// Binder と Binder Lite の `wails3 task local:install` をまとめて動かす。
+// Binder と Binder Lite の `wails3 task local:install` を続けて動かす（Binder → Lite）。
 //
-//	go run ./_cmd/install.go                         # 2 つを並行に動かす
-//	go run ./_cmd/install.go -seq                    # 1 つずつ（Binder → Lite）
+//	go run ./_cmd/install.go                         # 両方
 //	go run ./_cmd/install.go -only lite              # 片方だけ
 //	go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"    # 残りの引数は両方の task へそのまま渡す
 //
@@ -13,21 +12,17 @@ package main
 // ワークツリーでは動かさない。
 
 import (
-	"bufio"
-	"bytes"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
 type app struct {
-	name string // 出力の頭に付ける名前・-only で選ぶ名前
+	name string // -only で選ぶ名前
 	dir  string // Taskfile.yml のあるディレクトリ（リポジトリルートから）
 }
 
@@ -38,17 +33,13 @@ var apps = []app{
 
 const localTaskfile = "Taskfile.local.yml"
 
-var (
-	seq  bool
-	only string
-)
+var only string
 
 func main() {
 
-	flag.BoolVar(&seq, "seq", false, "並行にせず 1 つずつ動かす（Binder → Lite）")
 	flag.StringVar(&only, "only", "", "片方だけ動かす（binder / lite）")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: go run ./_cmd/install.go [-seq] [-only binder|lite] [KEY=VALUE ...]")
+		fmt.Fprintln(os.Stderr, "usage: go run ./_cmd/install.go [-only binder|lite] [KEY=VALUE ...]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -88,26 +79,13 @@ func run(extra []string) error {
 		return fmt.Errorf("wails3 が見つかりません: %w", err)
 	}
 
+	// 片方が失敗しても、もう片方は動かしてから結果を並べる
 	start := time.Now()
 	results := make([]error, len(targets))
-
-	if seq || len(targets) == 1 {
-		for i, a := range targets {
-			results[i] = install(a, extra, len(targets) > 1)
-		}
-	} else {
-		var wg sync.WaitGroup
-		for i, a := range targets {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				results[i] = install(a, extra, true)
-			}()
-		}
-		wg.Wait()
+	for i, a := range targets {
+		results[i] = install(a, extra)
 	}
 
-	// 失敗があっても、もう片方は最後まで動かしてから結果を並べる
 	fmt.Println()
 	failed := 0
 	for i, a := range targets {
@@ -173,76 +151,18 @@ func gitPath(flag string) (string, error) {
 	return filepath.Clean(strings.TrimSpace(string(out))), nil
 }
 
-// install は 1 つのアプリで wails3 task local:install を動かす。
-// prefix が true なら、出力の各行の頭にアプリの名前を付ける（並行で動かすと混ざるため）
-func install(a app, extra []string, prefix bool) error {
+// install は 1 つのアプリで wails3 task local:install を動かす
+func install(a app, extra []string) error {
 
 	args := append([]string{"task", "local:install"}, extra...)
 	cmd := exec.Command("wails3", args...)
 	cmd.Dir = a.dir
-	cmd.Stdin = nil
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
 
-	var out io.Writer = os.Stdout
-	var errOut io.Writer = os.Stderr
-	if prefix {
-		pw := newPrefixWriter(os.Stdout, a.name)
-		defer pw.Flush()
-		out, errOut = pw, pw
-	}
-	cmd.Stdout = out
-	cmd.Stderr = errOut
-
-	fmt.Fprintf(out, "> wails3 %s  (in %s)\n", strings.Join(args, " "), a.dir)
+	fmt.Printf("\n=== %s: wails3 %s  (in %s)\n", a.name, strings.Join(args, " "), a.dir)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("wails3 task local:install: %w", err)
 	}
 	return nil
-}
-
-// prefixWriter は、行ごとに "[name] " を付けて書く。複数の goroutine から 1 つの出力へ書くので、
-// 1 行ずつまとめて書く（行の途中で混ざらない）
-type prefixWriter struct {
-	w    io.Writer
-	head []byte
-	buf  bytes.Buffer
-}
-
-var outMu sync.Mutex
-
-func newPrefixWriter(w io.Writer, name string) *prefixWriter {
-	return &prefixWriter{w: w, head: []byte(fmt.Sprintf("[%-6s] ", name))}
-}
-
-func (p *prefixWriter) Write(b []byte) (int, error) {
-	p.buf.Write(b)
-	for {
-		line, err := p.buf.ReadBytes('\n')
-		if err != nil {
-			// 改行まで来ていない分は次に回す
-			rest := append([]byte(nil), line...)
-			p.buf.Reset()
-			p.buf.Write(rest)
-			return len(b), nil
-		}
-		p.writeLine(line)
-	}
-}
-
-// Flush は、改行で終わっていない最後の行を書き出す
-func (p *prefixWriter) Flush() {
-	if p.buf.Len() == 0 {
-		return
-	}
-	line := append(p.buf.Bytes(), '\n')
-	p.buf.Reset()
-	p.writeLine(line)
-}
-
-func (p *prefixWriter) writeLine(line []byte) {
-	outMu.Lock()
-	defer outMu.Unlock()
-	w := bufio.NewWriter(p.w)
-	w.Write(p.head)
-	w.Write(line)
-	w.Flush()
 }

@@ -108,13 +108,12 @@ wails3 task local:deploy                        # patch の自動 bump → ビ�
 wails3 task local:build-info                    # ビルド情報の反映だけ（version.go と両アプリの update build-assets。CI と同じフラグ）
 wails3 task local:install DEPLOY_DEST="D:/tmp"  # コピー先を変える（既定は %LOCALAPPDATA%/Programs/<APP_NAME>）
 
-# Binder と Lite の local:install をまとめて（リポジトリルートから。既定は並行）
-go run ./_cmd/install.go                        # 2 つを並行に。出力の各行に [binder] / [lite] が付く
-go run ./_cmd/install.go -seq                   # 1 つずつ（Binder → Lite）
+# Binder と Lite の local:install を続けて（リポジトリルートから。Binder → Lite の順）
+go run ./_cmd/install.go
 go run ./_cmd/install.go -only lite             # 片方だけ
 ```
 
-- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）を両方の task へそのまま渡す。片方が失敗しても、もう片方は最後まで動かしてから結果を並べ、失敗があれば exit 1。
+- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）を両方の task へそのまま渡す。片方が失敗しても、もう片方は動かしてから結果を並べ、失敗があれば exit 1。
   `Taskfile.local.yml` が片方でも無ければ、どちらも動かさずに止める。ワークツリーでも止める（`git rev-parse` の `--git-dir` と `--git-common-dir` が違うとき）
 
 - 普段は `local:install` を使う。起動中のアプリは止めてから上書きする
