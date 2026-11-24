@@ -9,6 +9,9 @@ import { handleMarkdownKeyDown } from '@shared/editor/markdown-keys';
 import { useAutocomplete } from '@shared/editor/useAutocomplete';
 import { clipboardImage, fileToBase64, markdownImage } from '@shared/editor/image-paste';
 import { captureViewState, restoreViewState } from '@shared/editor/view-state';
+import { useViewZoom } from '@shared/editor/useViewZoom';
+import { zoomFontSize } from '@shared/editor/view-zoom';
+import ZoomIndicator from '@shared/editor/ZoomIndicator';
 import { useScrollbarOffset, useHScrollbarOffset } from './useHasScrollbar';
 import { Events } from '@wailsio/runtime';
 
@@ -25,9 +28,13 @@ import { useTranslation } from 'react-i18next';
  *
  * viewKey は今のタブの ID。textarea は全タブで使い回すため、カーソル・選択範囲・スクロールを
  * viewKey ごとに覚えておき、viewKey が変わったら（タブを切り替えたら）そのタブの位置へ戻す。
+ *
+ * Ctrl+ホイールで表示倍率を変えられる（フォントサイズに掛けるだけで、設定は変えない）。
+ * 倍率はタブを切り替えてもそのまま。
  */
 function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showLineNumbers, onLineNumbersToggle, font, tabSize = 4, autocompleteTriggers = [], onCursorLineChange, onSaveImage, onError }) {
   const { t } = useTranslation();
+  const view = useViewZoom();
   const wrapBtnRight = useScrollbarOffset('#editor', 6, text);
   const wrapBtnBottom = useHScrollbarOffset('#editor', 6, text);
   const [showSearch, setShowSearch] = useState(false);
@@ -243,13 +250,13 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
 
   const editorStyle = {
     fontFamily: font?.name || 'monospace',
-    fontSize: (font?.size || 14) + 'px',
+    fontSize: zoomFontSize(font?.size || 14, view.zoom),
     color: font?.color || 'var(--text-primary)',
     backgroundColor: font?.backgroundColor || 'var(--bg-editor)',
   };
 
   return (
-    <Box id="editorContent" sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <Box id="editorContent" ref={view.ref} sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
       {/* IME リセット用 hidden input */}
       <input
         ref={hiddenFocusRef}
@@ -317,6 +324,8 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
           <FormatListNumberedIcon sx={{ fontSize: '16px' }} />
         </IconButton>
       </Tooltip>
+
+      <ZoomIndicator view={view} labels={{ zoomIn: t('viewZoom.zoomIn'), zoomOut: t('viewZoom.zoomOut'), reset: t('viewZoom.reset') }} />
 
       {/* 折り返しトグル（右下） */}
       <Tooltip title={t(wordWrap ? 'lite.wordWrapOn' : 'lite.wordWrapOff')} placement="top">

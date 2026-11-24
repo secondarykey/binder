@@ -726,6 +726,11 @@
         "unlocked" : "The lock has been released. Reopen for editing?",
         "reopen" : "Reopen"
     },
+    "viewZoom" : {
+        "zoomIn" : "Zoom in",
+        "zoomOut" : "Zoom out",
+        "reset" : "Reset"
+    },
     "go" : {
         "window" : {
             "main" : "Binder",

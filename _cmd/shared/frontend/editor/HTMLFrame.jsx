@@ -7,6 +7,7 @@ import { attachLinkHandler, applyLinkPolicy } from "./link-handler";
 import { markUnresolvedResources } from "./preview-unresolved";
 import { normalizeHeadingText } from "./outline";
 import { isRelativeImageSrc } from "./image-paste";
+import { isZoomModifier, isZoomResetKey } from "./view-zoom";
 
 /**
  * 図（div.binderSVG）の描画に失敗したとき、図の場所にエラーを表示する。
@@ -73,6 +74,10 @@ export function hasScripts(doc) {
  *   allowScripts    - true で HTML 中のスクリプトを動かす。既定は止める
  *   onScriptsBlocked - 表示を切り替えるたびに、スクリプトを止めたかどうかを渡して呼ぶ。
  *                     止めていても HTML にスクリプトが無ければ false
+ *   zoom            - 表示倍率（1 = 100%）。iframe の文書に CSS の zoom を掛ける
+ *   onZoomWheel     - 指定すると iframe の中の Ctrl+ホイールでホイールのイベントを渡して呼ぶ
+ *                     （図の拡大のように中で処理済みのものは渡さない）
+ *   onZoomReset     - 指定すると iframe の中の Ctrl+0 で呼ぶ
  *
  * iframe はアプリと同じオリジンで HTML を表示するため、スクリプトを動かすと
  * アプリの機能（Wails のランタイム）を呼べてしまう。既定では sandbox で止め、
@@ -131,10 +136,15 @@ class HTMLFrame extends React.Component {
       || nextProps.customScrollbar !== this.props.customScrollbar
       || nextProps.copyLabels !== this.props.copyLabels
       || nextProps.inlineMermaid !== this.props.inlineMermaid
-      || nextProps.allowScripts !== this.props.allowScripts;
+      || nextProps.allowScripts !== this.props.allowScripts
+      || nextProps.zoom !== this.props.zoom;
   }
 
   componentDidUpdate(prevProps) {
+    if (prevProps.zoom !== this.props.zoom) {
+      // 倍率だけなら読み込み直さない。裏の iframe は次の読み込みで合わせる
+      this.applyZoom(this.getIframe(this.active)?.contentDocument, true);
+    }
     if (prevProps.copyLabels !== this.props.copyLabels) {
       // 言語切り替え時。HTMLが同じなら iframe は作り直されないのでラベルだけ差し替える
       const doc = this.getIframe(this.active)?.contentDocument;
@@ -330,6 +340,25 @@ class HTMLFrame extends React.Component {
     target.scrollIntoView({ behavior: 'instant', block: 'center' });
   }
 
+  /**
+   * 表示倍率を文書に掛ける。keepScroll で、倍率を変える前と同じ割合の位置にスクロールを保つ。
+   */
+  applyZoom(doc, keepScroll = false) {
+    const root = doc?.documentElement;
+    if (!root) return;
+    const zoom = this.props.zoom || 1;
+    const value = zoom === 1 ? '' : String(zoom);
+    if (root.style.zoom === value) return;
+
+    const scroller = doc.scrollingElement || root;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    const ratio = keepScroll && max > 0 ? scroller.scrollTop / max : null;
+    root.style.zoom = value;
+    if (ratio != null) {
+      scroller.scrollTop = ratio * (scroller.scrollHeight - scroller.clientHeight);
+    }
+  }
+
   applyColorScheme(doc) {
     if (!doc?.documentElement) return;
     const { colorSchemeAttr, colorSchemeValue } = this.props;
@@ -405,8 +434,21 @@ class HTMLFrame extends React.Component {
       if (e.key === 'F12') {
         e.preventDefault();
         window.document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F12' }));
+        return;
+      }
+      if (this.props.onZoomReset && isZoomResetKey(e)) {
+        e.preventDefault();
+        this.props.onZoomReset();
       }
     });
+
+    // 表示倍率（Ctrl+ホイール）。図の拡大（pan-zoom）が先に処理したものは使わない
+    doc.addEventListener('wheel', (e) => {
+      const fn = this.props.onZoomWheel;
+      if (!fn || !isZoomModifier(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      fn(e);
+    }, { passive: false });
 
     // ソース行コメントを data-src-line 属性に変換
     this.attachSourceLines(doc);
@@ -428,6 +470,8 @@ class HTMLFrame extends React.Component {
       if (this.props.unresolvedLabel) {
         markUnresolvedResources(doc, this.props.unresolvedLabel, this.props.unresolvedHints);
       }
+      // 倍率は描画を待つ間に変わることがあるので、表へ出す直前に合わせる
+      this.applyZoom(doc);
       this.scrollToSourceLine(doc, this.props.cursorLine);
       onComplete?.();
     };

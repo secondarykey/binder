@@ -726,6 +726,11 @@
         "unlocked" : "ロックが解除されています。開き直しますか？",
         "reopen" : "開き直す"
     },
+    "viewZoom" : {
+        "zoomIn" : "拡大",
+        "zoomOut" : "縮小",
+        "reset" : "リセット"
+    },
     "go" : {
         "window" : {
             "main" : "Binder",
