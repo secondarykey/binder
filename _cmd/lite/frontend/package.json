@@ -15,7 +15,7 @@
     "@mui/icons-material": "^7.3.9",
     "@mui/material": "^7.3.9",
     "@wailsio/runtime": "^3.0.0-alpha.79",
-    "i18next": "^25.8.18",
+    "i18next": "^26.7.2",
     "i18next-browser-languagedetector": "^8.2.1",
     "prop-types": "^15.8.1",
     "react": "^19.2.8",
