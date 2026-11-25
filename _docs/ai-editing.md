@@ -276,6 +276,67 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
   exe は stdio + 自分で開いたバインダー、アプリの中なら Streamable HTTP + 今開いているバインダー、と外側だけを差し替える。
   アプリの中で動かすときに足すもの: 決まったポート（今のプレビュー用の HTTP サーバはポートが毎回変わる）、画面の操作との排他、書き換えたあとに画面を更新する知らせ
 
+### 設計案（2026-11-26）
+
+#### 置き場所と使うもの
+
+- **SDK は `github.com/modelcontextprotocol/go-sdk` を直接使う**（v1.8.0。aibow と同じもの。`go 1.25.0` なので Binder の 1.26 のままでよい。stdio と Streamable HTTP のサーバを持つ）。
+  aibow の部品（下の節）は import しない。import すると Binder が Go 1.27 に上がるため。`tool.Replace` と同じ考え（1 か所に決まらなければエラー）は自分で書く
+- **ツールの層**: ルートのパッケージ（仮に `binder/mcptool`。SDK のパッケージ名 `mcp` と重ねない）。ルートの `binder.Binder` のメソッドを呼ぶ（`api.App` は使わない。`LoadBinder` が開いた履歴を `setting.json` に書くなど、画面のための動きを持つため）。
+  つなぎ方を知らない（`*mcp.Server` にツールを登録する関数と、バインダーを渡す口だけを持つ）
+- **exe**: `_cmd/mcp/`（`_cmd/binder`・`_cmd/lite` と同じく `module main` + `replace binder`）。stdio でつなぐ。仮の名前 `binder-mcp`
+- **標準出力はプロトコル専用**。ログは `binder/log` からファイル（と標準エラー）へ。`fmt.Print` や標準出力に出すライブラリを混ぜると、つながりが壊れる
+- 呼び出しは 1 つずつ通す（ツールの層で排他）。SDK は並行して呼ぶことがある
+
+#### Binder との関係
+
+- 開くのは `binder.Load`（UI と同じ）。「開いている」印に**ツールの名前（`binder-mcp`）を入れる**（`fs.OpenInfo.Tool`。穴 1 で足したもの）。
+  Binder で開こうとすると「binder-mcp が編集しています」になり、読み取り専用で開ける。今の `AcquireOpen` は `tool` を書かないので、プロセスごとに名前を持たせる口（例: `fs.SetOpenTool`）を足す
+- 印を下ろすときは `binder-last.json` を書かない（`SkipLastClose`）。書くと、次に Binder で開いたときに MCP での記録が「外部の記録」として知らされない（穴 3）。
+  記録の署名はバインダーのユーザ（Binder で記録したときと同じ）なので、知らせに出る
+- Binder がそのバインダーを開いているときは、読むだけなら `LoadReadOnly` で応じ、書くツールは「Binder で開いているので書けません。Binder で閉じてから頼んでください」で断る
+- 公開・送信・取り込み・ブランチ・テンプレート・プラグインは扱わない（画面でする）
+
+#### ツール（最初の版）
+
+本文は Markdown（ノート）と Mermaid（図）。ID は UUID v7 で、ツールはすべて ID で指す（名前は人に見せる用）。結果はモデルが読みやすい文（行番号付きの本文・アウトライン）で返す。
+
+| ツール | 中身（Binder のメソッド） | 読む/書く |
+|---|---|---|
+| `get_tree` — ツリーをアウトラインで返す（ID・種類・名前・非公開・行数）。根と深さを指定できる | `GetBinderTree` | 読む |
+| `read` — ノート・図の本文（行番号付き。行の範囲を指定できる）と名前・説明・親 | `GetNote` / `ReadNote`・`GetDiagram` / `ReadDiagram` | 読む |
+| `search` — 本文を行単位で探す | `Search` | 読む |
+| `history` — 最近の記録（日時・記録した人・メッセージ） | `GetOverallHistory` | 読む |
+| `create_note` — 親・名前・本文・説明・兄弟の中の位置を指定して作る | `EditNote`（作成。ここで記録される）→ `SaveNote` → `MoveNode`（位置） | 書く |
+| `create_diagram` — 同じく図を作る。ノートに差し込むときは本文に `{{drawDiagram "ID"}}` を書く | `EditDiagram` → `SaveDiagram` | 書く |
+| `replace_text` — ノート・図の本文の一部を置き換える（1 か所に決まらなければエラー） | `ReadNote` → `SaveNote`（図も同じ） | 書く |
+| `write_text` — 本文を丸ごと置き換える | `SaveNote` / `SaveDiagram` | 書く |
+| `update_info` — 名前・説明・非公開を変える | `EditNote` / `EditDiagram` | 書く |
+| `move` — 親と兄弟の中の位置を変える | `MoveNode`（並びは今の兄弟から作る） | 書く |
+| `record` — ここまでの変更を記録する（メッセージを付ける） | `CommitFiles`（`GetModifiedIds` の分） | 書く |
+| `delete` — 消す（頼まれたときだけ。決めること 3） | `RemoveNote` / `RemoveDiagram` | 書く |
+
+書くツールには MCP の注釈（`readOnlyHint` / `destructiveHint`）を付ける。確認するかはクライアントに任せ、Binder は記録して履歴から戻せる形にする（「結果を確かめて戻す」）。
+
+#### サーバの説明（instructions）に書くこと
+
+スキルの手順書の代わり。モデルが最初に受け取る。長くしない（詳しいことはツールの説明に書く）。
+
+- バインダーは、ノート（Markdown）と図（Mermaid）とアセットのツリー。`index` が根。ツールは ID で指す
+- 本文の中で使える関数: `{{drawDiagram "ID"}}`（図を描く）、`{{assetsImage "ID"}}`、`{{link "ID"}}` / `{{url "ID"}}`（ほかのノートへのリンク）、`{{embed "ID"}}`。
+  ID は `get_tree` で調べる。存在しない ID を書くと描画が失敗する（binder-organize の `reference/render-functions.md` から要るものだけ）
+- 自分で用意できない箇所（スクリーンショットなど）は `TODO:` を含む書式で残す
+- 消すのは頼まれたときだけ。公開・送信はしない
+- 終わったら `record` で、何をしたかが分かるメッセージを付けて記録する。ユーザは Binder の「履歴」から確かめ、戻せる
+
+#### 決めること
+
+1. **記録のしかた** — 書くツールは未記録で残し、`record` でまとめて記録する（Binder の画面と同じ。エージェントが記録し忘れたら、サーバが終わるときに残りを記録する）か、書くたびに記録するか、記録はユーザが Binder でするか
+2. **バインダーの指定** — exe の引数で 1 つに決める（エージェントの設定ごとに 1 つ）か、ツールの引数で指定する（開いた履歴から選ぶ `list_binders` を足す。バインダー間の処理ができる）か
+3. **開いている時間** — サーバが動いている間ずっと開くか、呼ばれたときだけ開いてしばらく使わなければ閉じるか。
+   aibow などはサーバのプロセスを起動したままにするので、ずっと開くと、その間 Binder で開けない
+4. **`delete` を最初の版に入れるか**
+
 ### aibow の部品を使う案
 
 aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単にする案がある（aibow 側の仕様は `_docs/features/0045-as-parts.md`）。
