@@ -711,6 +711,14 @@
         "preview" : "Preview",
         "modifiedSection" : "File"
     },
+    "external" : {
+        "commits" : "{{count}} records were made elsewhere since this binder was last closed.",
+        "rewound" : "The branch was switched or rewound elsewhere since this binder was last closed.",
+        "crashed" : "Binder did not close properly last time, so this includes records made in Binder.",
+        "more" : "and {{count}} more",
+        "unrecorded" : "Recorded {{count}} unrecorded binder data files.",
+        "unrecordedFiles" : "Recorded files: {{files}}"
+    },
     "doctor" : {
         "repaired" : "Fixed {{count}} inconsistencies in the binder when opening it",
         "repairedLost" : "Fixed {{count}} inconsistencies in the binder when opening it. Some content was lost",

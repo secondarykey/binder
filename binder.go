@@ -35,6 +35,9 @@ type Binder struct {
 	// doctorReport は Load() 時の RunDoctor で修復した内容。修復が無ければ nil。
 	// 画面で知らせるため TakeDoctorReport() で一度だけ取り出す
 	doctorReport *DoctorReport
+	// externalReport は Load() 時に見つけた外部の変更（external.go）。無ければ nil。
+	// doctorReport と一緒に、開いた直後に一度だけ知らせる
+	externalReport *ExternalReport
 
 	// readOnly は LoadReadOnly で開いたとき true。「開いている」印を持たない
 	readOnly bool
@@ -127,8 +130,15 @@ func Load(dir string) (rtn *Binder, rtnErr error) {
 	if err := fs.AcquireOpen(dir); err != nil {
 		return nil, xerrors.Errorf("fs.AcquireOpen() error: %w", err)
 	}
+	// 印を立てたときの様子（前に閉じたときの HEAD・前に開いていたものが落ちたか）。
+	// すでに印を持っていた（閉じて開き直す操作の間）なら nil
+	start := fs.TakeOpenStart(dir)
 	defer func() {
 		if rtnErr != nil {
+			// 外部の変更を知らせないまま閉じるので、次に開いたときにまた比べられるよう binder-last.json は書かない
+			if start != nil {
+				fs.SkipLastClose(dir)
+			}
 			fs.ReleaseOpen(dir)
 		}
 	}()
@@ -142,6 +152,10 @@ func Load(dir string) (rtn *Binder, rtnErr error) {
 	if err != nil {
 		return nil, xerrors.Errorf("setup.CheckDirectory() error: %w", err)
 	}
+
+	// 外部の変更（前に閉じたあとの記録・記録されていないテーブル）。
+	// スキーマの修復・Doctor より前に見る（そのあとは Binder 自身の記録が混ざる）
+	external := checkExternal(start, bfs)
 
 	// docsディレクトリが存在しない場合は作成する（リモートClone時など）
 	docsDir := filepath.Join(dir, bfs.GetPublic())
@@ -180,6 +194,7 @@ func Load(dir string) (rtn *Binder, rtnErr error) {
 	b.dir = dir
 	b.fileSystem = bfs
 	b.db = inst
+	b.externalReport = external
 
 	// バインダーのユーザ情報をコミット署名に設定
 	key, err := setup.GetUserKey()

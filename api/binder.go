@@ -9,6 +9,8 @@ import (
 	"binder/setup"
 	"binder/setup/convert"
 	"fmt"
+	"strings"
+	"time"
 
 	"golang.org/x/xerrors"
 )
@@ -159,8 +161,9 @@ func (a *App) CloseBinder() error {
 	return nil
 }
 
-// TakeDoctorReport は、開いたときに整合性を修復した内容を返す（一度だけ。次からは nil）。
-// 修復が無ければ nil。外部のツールでバインダーを編集した後の書き損じなどを、
+// TakeDoctorReport は、開いたときに知らせることを返す（一度だけ。次からは nil）。
+// 整合性を修復した内容と、外部の変更（前に閉じたあとの記録・記録されていなかったテーブル）。
+// どちらも無ければ nil。外部のツールでバインダーを編集した後の結果や書き損じを、
 // フロントがバインダーを開いた直後に知らせるために使う。
 func (a *App) TakeDoctorReport() (*json.DoctorReport, error) {
 
@@ -170,7 +173,8 @@ func (a *App) TakeDoctorReport() (*json.DoctorReport, error) {
 		return nil, nil
 	}
 	rep := a.current.TakeDoctorReport()
-	if !rep.Repaired() {
+	ext := externalReport(a.current.TakeExternalReport())
+	if !rep.Repaired() && ext == nil {
 		return nil, nil
 	}
 
@@ -180,12 +184,35 @@ func (a *App) TakeDoctorReport() (*json.DoctorReport, error) {
 			items = append(items, &json.DoctorItem{Id: e.Id, Typ: e.Typ, Name: e.Name, Kind: kind})
 		}
 	}
-	// 本文が失われたもの（recreated）を先に並べる
-	add("recreated", rep.FilesRecreated)
-	add("orphan", rep.OrphanRestored)
-	add("row", rep.RowsRestored)
-	add("reparented", rep.Reparented)
-	return &json.DoctorReport{Items: items}, nil
+	if rep != nil {
+		// 本文が失われたもの（recreated）を先に並べる
+		add("recreated", rep.FilesRecreated)
+		add("orphan", rep.OrphanRestored)
+		add("row", rep.RowsRestored)
+		add("reparented", rep.Reparented)
+	}
+	return &json.DoctorReport{Items: items, External: ext}, nil
+}
+
+// externalReport は binder.ExternalReport を画面向けにする。知らせることが無ければ nil。
+func externalReport(rep *binder.ExternalReport) *json.ExternalReport {
+	if !rep.Found() {
+		return nil
+	}
+	rtn := &json.ExternalReport{Unrecorded: rep.Unrecorded, Crashed: rep.Crashed}
+	if c := rep.Commits; c != nil {
+		rtn.Count = c.Count
+		rtn.Rewound = c.Rewound || c.BranchChanged
+		for _, e := range c.Commits {
+			rtn.Commits = append(rtn.Commits, &json.HistoryEntryBy{
+				Hash:    e.Hash,
+				Message: strings.TrimSpace(e.Message),
+				Author:  e.Author,
+				When:    e.When.Format(time.RFC3339),
+			})
+		}
+	}
+	return rtn
 }
 
 // holdOpen は、バインダーを閉じて fs.Load で直接書き込み、開き直す操作（復元・ブランチ切替・
