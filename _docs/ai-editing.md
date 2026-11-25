@@ -252,7 +252,7 @@ Binder は操作ごとに、触ったテーブルの CSV を**ファイルごと
 - まだ確かめていないこと: 画面のアプリで開いたときのスナックバーと詳細の見え方。
   エージェントが git の `core.autocrlf` で改行を変えて記録した CSV は、中身が HEAD と違って見え、開いたときに 1 度だけ「記録されていなかった」として記録し直されるかもしれない
 
-## MCP サーバにする場合（設計を始める）
+## MCP サーバにする場合（binder-mcp。最初の版を作った）
 
 MCP で得られるのは 2 つで、どちらも今は別の手段で代わりにしている。
 
@@ -342,10 +342,35 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
    aibow などがサーバを起動したままにしても、頼んでいないときは Binder で開ける。頼んでいる最中に Binder で開くと「binder-mcp が編集しています」で、読み取り専用でだけ開ける
 4. **`delete` を入れる** — `destructiveHint` を付け、説明で「頼まれたときだけ」と伝える。子を持つノートは消さない（`withChildren` は false で呼ぶ）。記録されるので履歴から戻せる
 
-#### 次に決めること（作り始める前）
+#### 作ったこと（2026-11-26）
 
-- 置き場所の名前（`binder/mcptool` と `_cmd/mcp/`・exe の名前 `binder-mcp`）でよいか
-- 配り方（リリースの zip に入れるか・別にするか）と、aibow・Claude Desktop・Claude Code の設定の書き方をどこに書くか（README か、マニュアルか）
+名前は仮のまま（`mcptool`・`_cmd/mcp`・`binder-mcp`）で作った。
+
+- **`mcptool/`**: `manager.go`（開いて閉じる・呼び出しを 1 つずつ通す・使わなければ閉じる・閉じるときに残りを記録する）、
+  `tools.go`（13 のツール）、`instructions.go`（サーバの説明）。ツールの説明・結果・エラーは英語で書いた（どの言語のモデルでも読みやすい。ユーザへの返事はモデルがユーザの言葉でする）
+- **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/version.go` が `_cmd/mcp/version` も書き換える（7 ファイル）
+- **Binder 側に足したもの**:
+  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは Binder 自身の印なので）
+  - `Binder.CommitModified`（自動保存の記録を、メッセージを渡せる形に分けた。`record` と閉じるときの記録が使う）
+  - MCP の Go SDK（`github.com/modelcontextprotocol/go-sdk` v1.8.0）
+- **作りで決めたこと**:
+  - 開く前に `setup.CheckCompat` を見て、移行が要る・新しすぎるバインダーは断る（移行は Binder の画面で）。そのために exe も版を持つ
+  - Binder が開いている（`ErrOpenedElsewhere`）なら、読むツールは `LoadReadOnly` で答え（`get_tree` は「read-only」と書き添える）、書くツールは断る。
+    読み取り専用で開いたあとに書く呼び出しが来たら、開き直してみる（Binder が閉じていれば書ける）
+  - 開いたときに `binder.Load` が集める外部の変更・修復の知らせ（穴 3）は捨てる（Binder の画面で知らせるもの。`binder-last.json` を書かないので、次に Binder で開いたときにも出る）
+  - `create_note` / `create_diagram` / `move` / `update_info` / `delete` は、今の Binder のメソッドが記録まで行う。未記録で残るのは本文（`create_*` の本文・`replace_text`・`write_text`）
+  - `replace_text` は、本文が CRLF で `old_text` が LF だけなら、改行を揃えてから探す
+- **ビルドの注意**: ルートのパッケージが cgo（`chai2010/webp`）を使うので、`-ldflags="-w"` を付けないと Windows で起動しない exe になる（`_cmd/README.md`）
+- **確かめたこと**:
+  - `mcptool/mcptool_test.go`（MCP のクライアントからメモリ上でつないで呼ぶ）: 作る・読む・置き換え（1 か所に決まらない・見つからない・全部）・探す・記録と履歴、図、位置の指定・並べ替え・ほかの親へ・自分の下へは断る、
+    名前・説明・非公開、消す（子があれば断る・index は断る）、閉じるときに残りを記録して `binder-last.json` は変わらず Binder で開くと MCP での記録が知らされる、使わなければ閉じる、binder の指定、移行が要るバインダーは断る
+  - ビルドした exe を、別の Go のプログラムから stdio で起動して確かめた: ツール 13 個と説明（1604 文字）が届く（標準出力が汚れていない）、開いている間は別のプロセスから見てロックされていて `tool` が `binder-mcp`、
+    サーバが終わるとロックが外れる、別のプロセス（Binder の代わり）がロックを持つと読むのは読み取り専用・書くのは断る、外れたら書ける、記録し忘れはサーバが終わるときに記録される
+- **まだのこと**:
+  - aibow・Claude Desktop・Claude Code から実際に使う（設定の書き方と、モデルがツールと説明で迷わずに編集できるか）
+  - 配り方（リリースの zip に入れるか・別にするか）と、設定の書き方をどこに書くか（README か、マニュアルか）
+  - 手元の `Taskfile.local.yml` の `local:deploy` は、決めたファイルだけをコミットするので、`_cmd/mcp/version` を足す
+  - 画面の「binder-mcp が編集しています」の表示（穴 1 の画面の確認と一緒に）
 
 ### aibow の部品を使う案
 

@@ -3,7 +3,7 @@
 アプリの入口（Binder・Binder Lite）と、開発で使うスクリプト・生成器を置くディレクトリ。
 頭の `_` は、ルートの `go test ./...` / `go build ./...` の対象から外すため（Go は `_` で始まるディレクトリを `./...` に含めない）。
 
-`_cmd`・`gen`・`binder`・`lite` はそれぞれ別の Go モジュール（`module main` + `replace binder => <ルート>`）。
+`_cmd`・`gen`・`binder`・`lite`・`mcp` はそれぞれ別の Go モジュール（`module main` + `replace binder => <ルート>`）。
 コマンドは特に書いていなければリポジトリルートから動かす。
 
 | 名前 | 何か |
@@ -11,6 +11,7 @@
 | [`binder/`](#binder) | Binder 本体のアプリ（Wails v3） |
 | [`lite/`](#lite) | Binder Lite のアプリ（Wails v3） |
 | [`shared/`](#shared) | Binder と Lite が共有するフロントエンドの部品 |
+| [`mcp/`](#mcp) | binder-mcp（バインダーを MCP のツールとしてエージェントに見せる exe） |
 | [`gen/`](#gen) | DAO（`db/*_dao.go`）の生成器 |
 | [`version.go`](#versiongo) | バージョンの変更・同期 |
 | [`install.go`](#installgo) | Binder と Lite をまとめてローカルに入れる |
@@ -70,6 +71,24 @@ cd _cmd/lite && task dev
 | `frontend/licenses.js` | ルートの `LICENSE` / `THIRD_PARTY_LICENSES` をビルド時に取り込む |
 
 テストは Binder 側（`binder/frontend/src/__tests__/`）にある。
+
+## mcp/
+
+binder-mcp。エージェント（aibow・Claude Desktop・Claude Code など）が子プロセスとして起動し、標準入出力（stdio）でつなぐ MCP のサーバ。
+ツールの中身はルートの `mcptool`。設計と決めたことは `_docs/ai-editing.md` の「MCP サーバにする場合」。
+
+| 名前 | 何か |
+|---|---|
+| `main.go` | 入口。ログ（ファイルだけ。標準出力はプロトコル専用）、`fs.SetOpenTool`、`mcptool` の `Manager` とサーバを作って stdio で動かす。`-binder` で既定のバインダー |
+| `version` | 版（`main.go` が `//go:embed` で読む。Binder・Lite と同じ番号で、`version.go` が一緒に書き換える）。移行が要るバインダー・新しすぎるバインダーを断るのに使う |
+
+```bash
+cd _cmd/mcp && go build -ldflags="-w -s" -o bin/binder-mcp.exe .
+```
+
+**`-ldflags="-w"` は外さない**。ルートのパッケージが cgo（`chai2010/webp`）を使うので外部リンカ（MinGW）を通り、Go のデバッグ情報（DWARF）を残すと、
+Windows が「この OS で実行できるアプリケーションではない」として起動しない（`binder/build/windows/Taskfile.yml` の BUILD_FLAGS と同じ理由）。
+テストはルートで `go test ./mcptool/`。
 
 ## gen/
 
