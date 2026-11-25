@@ -91,7 +91,18 @@ type OpenStart struct {
 var (
 	openMu      sync.Mutex
 	openEntries = map[string]*openEntry{}
+	// openTool は、このプロセスが立てる印の binder-open.json に書くツールの名前（SetOpenTool）。Binder 本体は空
+	openTool string
 )
+
+// SetOpenTool は、このプロセスが立てる「開いている」印に、Binder ではない外部のツールとしての名前を入れる
+// （binder-open.json の tool）。binder-mcp など、Binder のコードでバインダーを開く別のプログラムが、起動したときに一度呼ぶ。
+// 入れておくと、そのツールが開いている間に Binder で開こうとしたとき「{{tool}} が編集しています」と出る。
+func SetOpenTool(name string) {
+	openMu.Lock()
+	defer openMu.Unlock()
+	openTool = name
+}
 
 // openKey は同じバインダーを同じキーで引けるようにパスを正規化する。
 func openKey(dir string) string {
@@ -288,6 +299,7 @@ func writeOpenInfo(gitDir string) error {
 		Host:     host,
 		App:      app,
 		OpenedAt: time.Now(),
+		Tool:     openTool, // 呼び出し元（AcquireOpen）が openMu を持っている
 	}
 	buf, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {

@@ -7,3 +7,4 @@ work
 _cmd/binder/frontend/bindings/**
 _cmd/binder/bin
 _cmd/lite/bin
+_cmd/mcp/bin

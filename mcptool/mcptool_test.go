@@ -1,0 +1,382 @@
+package mcptool_test
+
+import (
+	"binder"
+	"binder/fs"
+	"binder/mcptool"
+	"binder/test"
+
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-git/go-git/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// MCP のクライアントからツールを呼んで、バインダーが Binder の画面と同じように読み書きされることを確かめる。
+
+func TestMain(m *testing.M) {
+	// アプリの設定（開いた履歴など）を普段のものと混ぜない（api のテストと同じ切り替え方）
+	home, err := os.MkdirTemp("", "binder_mcptool_test")
+	if err != nil {
+		panic(err)
+	}
+	if runtime.GOOS == "windows" {
+		os.Setenv("USERPROFILE", home)
+	} else {
+		os.Setenv("HOME", home)
+	}
+	test.Clean()
+	code := m.Run()
+	os.RemoveAll(home)
+	os.Exit(code)
+}
+
+type session struct {
+	t   *testing.T
+	m   *mcptool.Manager
+	cs  *mcp.ClientSession
+	dir string
+}
+
+// newSession はバインダーを作って閉じ、それを既定のバインダーにした MCP のサーバとクライアントをつなぐ。
+func newSession(t *testing.T, work string, idle time.Duration) *session {
+	t.Helper()
+	b := test.CreateBinder(t, work)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(test.Dir, work)
+
+	// exe（_cmd/mcp）が起動したときにすること。NewManager ではしない（アプリの中で動かすときは Binder 自身の印になるため）
+	fs.SetOpenTool(mcptool.ToolName)
+
+	m, err := mcptool.NewManager(mcptool.Options{AppVersion: test.LatestVersion.String(), DefaultBinder: dir, Idle: idle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: mcptool.ToolName, Version: "test"}, &mcp.ServerOptions{Instructions: mcptool.Instructions})
+	mcptool.Register(server, m)
+
+	ct, st := mcp.NewInMemoryTransports()
+	ctx := context.Background()
+	ss, err := server.Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "test"}, nil)
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{t: t, m: m, cs: cs, dir: dir}
+	t.Cleanup(func() {
+		cs.Close()
+		ss.Wait()
+		m.Close()
+	})
+	return s
+}
+
+// call はツールを呼び、結果の文と、ツールのエラーかを返す。
+func (s *session) call(name string, args map[string]any) (string, bool) {
+	s.t.Helper()
+	res, err := s.cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		s.t.Fatalf("CallTool(%s) error: %v", name, err)
+	}
+	var sb strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			sb.WriteString(tc.Text)
+		}
+	}
+	return sb.String(), res.IsError
+}
+
+func (s *session) ok(name string, args map[string]any) string {
+	s.t.Helper()
+	out, isErr := s.call(name, args)
+	if isErr {
+		s.t.Fatalf("%s(%v) failed: %s", name, args, out)
+	}
+	return out
+}
+
+func (s *session) fails(name string, args map[string]any, want string) {
+	s.t.Helper()
+	out, isErr := s.call(name, args)
+	if !isErr || !strings.Contains(out, want) {
+		s.t.Fatalf("%s(%v) = %q (error=%v), want an error with %q", name, args, out, isErr, want)
+	}
+}
+
+var idRe = regexp.MustCompile(`\(([0-9a-f-]{36})\)`)
+
+func createdId(t *testing.T, out string) string {
+	t.Helper()
+	m := idRe.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("ID が無い: %q", out)
+	}
+	return m[1]
+}
+
+// headMessage は HEAD の記録のメッセージと、作業ツリーがきれいかを返す。
+func headMessage(t *testing.T, dir string) (string, bool) {
+	t.Helper()
+	repo, err := git.PlainOpen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := repo.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := repo.CommitObject(head.Hash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := w.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean := true
+	for p, fst := range st {
+		if strings.HasPrefix(p, "notes/") || strings.HasPrefix(p, "diagrams/") || strings.HasPrefix(p, "db/") {
+			if fst.Worktree != git.Unmodified || fst.Staging != git.Unmodified {
+				clean = false
+			}
+		}
+	}
+	return c.Message, clean
+}
+
+// 作る → 読む → 一部を置き換える → 記録する。記録すると作業ツリーがきれいになり、履歴にメッセージが残る
+func TestCreateReadReplaceRecord(t *testing.T) {
+	s := newSession(t, "mcp_basic", time.Hour)
+
+	tree := s.ok("get_tree", nil)
+	if !strings.Contains(tree, "(index)") {
+		t.Fatalf("get_tree に index が無い: %s", tree)
+	}
+
+	id := createdId(t, s.ok("create_note", map[string]any{"name": "設計メモ", "text": "# 設計\n\n最初の段落。\n同じ行。\n同じ行。\n"}))
+
+	read := s.ok("read", map[string]any{"id": id})
+	if !strings.Contains(read, "name: 設計メモ") || !strings.Contains(read, "3\t最初の段落。") || !strings.Contains(read, "parent: index") {
+		t.Fatalf("read = %s", read)
+	}
+
+	s.ok("replace_text", map[string]any{"id": id, "old_text": "最初の段落。", "new_text": "書き換えた段落。"})
+	// 2 か所に当たるものは断る。replace_all なら全部
+	s.fails("replace_text", map[string]any{"id": id, "old_text": "同じ行。", "new_text": "x"}, "matches 2 places")
+	s.fails("replace_text", map[string]any{"id": id, "old_text": "無い文", "new_text": "x"}, "not found")
+	s.ok("replace_text", map[string]any{"id": id, "old_text": "同じ行。", "new_text": "直した行。", "replace_all": true})
+
+	if read := s.ok("read", map[string]any{"id": id, "start_line": 3, "end_line": 4}); !strings.Contains(read, "3\t書き換えた段落。") || !strings.Contains(read, "4\t直した行。") || strings.Contains(read, "5\t") {
+		t.Fatalf("read (3-4) = %s", read)
+	}
+
+	if out := s.ok("search", map[string]any{"query": "書き換えた"}); !strings.Contains(out, id) {
+		t.Fatalf("search = %s", out)
+	}
+
+	s.ok("record", map[string]any{"message": "設計メモを書き直した"})
+	msg, clean := headMessage(t, s.dir)
+	if !strings.HasPrefix(msg, "設計メモを書き直した") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+	if out := s.ok("history", map[string]any{"limit": 3}); !strings.Contains(out, "設計メモを書き直した") {
+		t.Fatalf("history = %s", out)
+	}
+	s.fails("record", map[string]any{"message": ""}, "message is empty")
+}
+
+// 図を作ってノートに差し込む。図の本文も replace_text で直せる
+func TestDiagram(t *testing.T) {
+	s := newSession(t, "mcp_diagram", time.Hour)
+	note := createdId(t, s.ok("create_note", map[string]any{"name": "流れ", "text": "本文\n"}))
+	out := s.ok("create_diagram", map[string]any{"parent_id": note, "name": "処理の流れ", "text": "flowchart LR\n  A --> B\n"})
+	dia := createdId(t, out)
+	if !strings.Contains(out, `{{drawDiagram "`+dia+`"}}`) {
+		t.Fatalf("create_diagram = %s", out)
+	}
+	s.ok("replace_text", map[string]any{"id": note, "old_text": "本文\n", "new_text": "本文\n\n{{drawDiagram \"" + dia + "\"}}\n"})
+	s.ok("replace_text", map[string]any{"id": dia, "old_text": "A --> B", "new_text": "A --> C"})
+	if read := s.ok("read", map[string]any{"id": dia}); !strings.Contains(read, "type: diagram") || !strings.Contains(read, "A --> C") {
+		t.Fatalf("read diagram = %s", read)
+	}
+	// 図の下にはノートを作れない
+	s.fails("create_note", map[string]any{"parent_id": dia, "name": "x"}, "must be a note")
+}
+
+// 位置を指定して作る・並べ替える・ほかの親へ動かす。自分の下へは動かせない
+func TestMove(t *testing.T) {
+	s := newSession(t, "mcp_move", time.Hour)
+	a := createdId(t, s.ok("create_note", map[string]any{"name": "A"}))
+	b := createdId(t, s.ok("create_note", map[string]any{"name": "B"}))
+	c := createdId(t, s.ok("create_note", map[string]any{"name": "C", "position": 0}))
+
+	order := func(tree string, ids ...string) {
+		t.Helper()
+		last := -1
+		for _, id := range ids {
+			i := strings.Index(tree, id)
+			if i < 0 || i < last {
+				t.Fatalf("並びが違う %v:\n%s", ids, tree)
+			}
+			last = i
+		}
+	}
+	order(s.ok("get_tree", nil), c, a, b)
+
+	s.ok("move", map[string]any{"id": b, "position": 0})
+	order(s.ok("get_tree", nil), b, c, a)
+
+	s.ok("move", map[string]any{"id": a, "parent_id": b})
+	sub := s.ok("get_tree", map[string]any{"root_id": b})
+	if !strings.Contains(sub, "  - note: A ("+a+")") {
+		t.Fatalf("A が B の下に無い:\n%s", sub)
+	}
+	s.fails("move", map[string]any{"id": b, "parent_id": a}, "under itself")
+	s.fails("move", map[string]any{"id": "index", "parent_id": a}, "cannot be moved")
+
+	// 深さを 1 にすると、子は数だけ出る
+	if top := s.ok("get_tree", map[string]any{"depth": 1}); strings.Contains(top, "note: B") {
+		t.Fatalf("depth 1 で孫まで出ている:\n%s", top)
+	}
+}
+
+// 名前・説明・非公開を変える。消すのは子の無いものだけ、index は消せない
+func TestUpdateInfoAndDelete(t *testing.T) {
+	s := newSession(t, "mcp_update", time.Hour)
+	p := createdId(t, s.ok("create_note", map[string]any{"name": "親"}))
+	ch := createdId(t, s.ok("create_note", map[string]any{"name": "子", "parent_id": p}))
+
+	s.ok("update_info", map[string]any{"id": ch, "name": "新しい子", "detail": "説明", "private": true})
+	read := s.ok("read", map[string]any{"id": ch})
+	if !strings.Contains(read, "name: 新しい子") || !strings.Contains(read, "detail: 説明") || !strings.Contains(read, "private: true") {
+		t.Fatalf("read = %s", read)
+	}
+	s.fails("update_info", map[string]any{"id": ch}, "nothing to change")
+
+	s.fails("delete", map[string]any{"id": p}, "has children")
+	s.fails("delete", map[string]any{"id": "index"}, "cannot be deleted")
+	s.ok("delete", map[string]any{"id": ch})
+	s.ok("delete", map[string]any{"id": p})
+	if tree := s.ok("get_tree", nil); strings.Contains(tree, p) {
+		t.Fatalf("消えていない:\n%s", tree)
+	}
+	s.fails("read", map[string]any{"id": p}, "no note or diagram")
+}
+
+// record をせずに終わっても、閉じるときに残りを記録する。
+// MCP は binder-last.json を書かないので、次に Binder で開くと MCP での記録が「ほかでの記録」として知らされる
+func TestLeftoversAndExternalReport(t *testing.T) {
+	s := newSession(t, "mcp_leftover", time.Hour)
+	before, err := fs.ReadLastClose(s.dir)
+	if err != nil || before == nil {
+		t.Fatalf("binder-last.json = %v, %v", before, err)
+	}
+
+	id := createdId(t, s.ok("create_note", map[string]any{"name": "メモ", "text": "本文\n"}))
+	s.ok("write_text", map[string]any{"id": id, "text": "書き直した本文\n"})
+
+	// 開いている間は、印にツールの名前が入っている（Binder で開くと「binder-mcp が編集しています」）
+	info, err := fs.ReadOpenInfo(s.dir)
+	if err != nil || info == nil || info.Tool != mcptool.ToolName {
+		t.Fatalf("binder-open.json = %+v, %v", info, err)
+	}
+
+	s.m.Close()
+	msg, clean := headMessage(t, s.dir)
+	if !strings.HasPrefix(msg, "binder-mcp: changes left unrecorded") || !clean {
+		t.Fatalf("閉じるときの記録 = %q, clean = %v", msg, clean)
+	}
+	after, _ := fs.ReadLastClose(s.dir)
+	if after == nil || after.Head != before.Head {
+		t.Fatalf("binder-last.json が書き換わった: %+v -> %+v", before, after)
+	}
+
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	rep := b.TakeExternalReport()
+	if rep == nil || rep.Commits == nil || rep.Commits.Count < 2 {
+		t.Fatalf("Binder で開いたときの知らせ = %+v, want MCP の記録（作成と残りの記録）", rep)
+	}
+}
+
+// しばらく呼ばれなければ閉じる（閉じると Binder で開ける）
+func TestIdleClose(t *testing.T) {
+	s := newSession(t, "mcp_idle", 1500*time.Millisecond)
+	s.ok("get_tree", nil)
+	if info, _ := fs.ReadOpenInfo(s.dir); info == nil {
+		t.Fatal("開いていない")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if info, _ := fs.ReadOpenInfo(s.dir); info == nil {
+			return
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("使っていないのに閉じない")
+}
+
+// バインダーでないところ・既定が無いときに binder を省く、は断る
+func TestBinderArg(t *testing.T) {
+	s := newSession(t, "mcp_arg", time.Hour)
+	s.fails("get_tree", map[string]any{"binder": t.TempDir()}, "is not a binder")
+	if out := s.ok("list_binders", nil); !strings.Contains(out, s.dir) || !strings.Contains(out, "(default)") {
+		t.Fatalf("list_binders = %s", out)
+	}
+
+	m, err := mcptool.NewManager(mcptool.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	server := mcp.NewServer(&mcp.Implementation{Name: "x", Version: "x"}, nil)
+	mcptool.Register(server, m)
+	ct, st := mcp.NewInMemoryTransports()
+	ss, err := server.Connect(context.Background(), st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "c"}, nil).Connect(context.Background(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cs.Close(); ss.Wait() }()
+	s2 := &session{t: t, m: m, cs: cs}
+	s2.fails("get_tree", nil, "binder is required")
+}
+
+// 移行が要る（古い）バインダーは開かない（移行は Binder の画面でする）
+func TestNeedsMigration(t *testing.T) {
+	s := newSession(t, "mcp_old", time.Hour)
+	p := filepath.Join(s.dir, fs.BinderMetaFile)
+	buf, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := regexp.MustCompile(`"version":\s*"[^"]*"`).ReplaceAll(buf, []byte(`"version": "0.9.0"`))
+	if err := os.WriteFile(p, old, 0644); err != nil {
+		t.Fatal(err)
+	}
+	s.fails("get_tree", nil, "needs migration")
+}

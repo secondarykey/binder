@@ -14,6 +14,7 @@ import (
 const (
 	versionFile     = "./_cmd/binder/version"
 	liteVersionFile = "./_cmd/lite/version"
+	mcpVersionFile  = "./_cmd/mcp/version"
 	configYml       = "./_cmd/binder/build/config.yml"
 	liteConfigYml   = "./_cmd/lite/build/config.yml"
 	configRg        = `version:\s*"([0-9]+\.[0-9]+\.[0-9]+)"`
@@ -219,6 +220,12 @@ func setVersion(rtn *ver) error {
 		return err
 	}
 	fmt.Println("Write:", liteVersionFile)
+
+	// binder-mcp の version ファイルも同期（開けるバインダーの判定に使う）
+	if err := os.WriteFile(mcpVersionFile, []byte(rtn.String()), 0644); err != nil {
+		return err
+	}
+	fmt.Println("Write:", mcpVersionFile)
 
 	return write(rtn)
 }

@@ -24,6 +24,15 @@ var autoSaveDirLabels = map[string]string{
 // （Updated: 配下に Note/Diagram/... ごとの名称一覧）にする。
 // コミットしたファイル数を返す。変更がない場合は 0 を返す（エラーにしない）。
 func (b *Binder) AutoSave() (int, error) {
+	return b.CommitModified("Auto Save")
+}
+
+// CommitModified は変更のある全エンティティを一括コミットする。
+// コミットメッセージは message を先頭にし、後続は全体コミットと同じ階層表示
+// （Updated: 配下に Note/Diagram/... ごとの名称一覧）にする。
+// 自動保存と、binder-mcp の record（エージェントが付けたメッセージで記録する）が使う。
+// コミットしたファイル数を返す。変更がない場合は 0 を返す（エラーにしない）。
+func (b *Binder) CommitModified(message string) (int, error) {
 	if b == nil {
 		return 0, EmptyError
 	}
@@ -34,7 +43,7 @@ func (b *Binder) AutoSave() (int, error) {
 	}
 
 	var files []string
-	comment := "Auto Save\nUpdated:"
+	comment := message + "\nUpdated:"
 	for _, dir := range tree.Data {
 		if len(dir.Children) == 0 {
 			continue
