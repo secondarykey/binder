@@ -45,18 +45,55 @@ UI と同じ経路を通らないので、書き込みの順番・UUID v7・CSV 
 開くと Doctor が書きかけの状態を「修復」して記録する（`structures` の行がまだ無いノートを index 直下へ登録する、など）。
 Validate が記録の前にもう一度確かめるが、気づくのは後から。
 
-塞ぐなら、エージェントが作業中だけ同じロックを持つ。
+塞ぐには、エージェントが書いている間だけ、アプリと同じロックを持つ。設計案は下のとおり（2026-11-26。未決のところは「決めること」）。
 
-- 掛け方は `fs/openmark.go` に揃える。Windows は `LockFileEx` で遠い位置（`OffsetHigh = 0x7FFFFFFF`）の 1 バイト、ほかは `flock`。
-  今の `OpenMarker.ps1` のように `FileShare.None` で開いて握ると、Binder の `os.OpenFile` が共有違反で失敗し、
-  「別の Binder で開かれています」ではなく汎用のエラーになる
-- 揃えれば、Binder は `ErrOpenedElsewhere` で開くのを断り、「読み取り専用で開く」を出す（`_docs/readonly-open.md`）。
-  エージェントが書いている途中を読むと失敗することはあるが、読む側は書かないので壊れない
-- `binder-open.json` は表示用なので、エージェントが自分の名前（`app`）を書いておけば見分けられる。
-  ただし今のメッセージ（`go.error.openedElsewhereAt`）は「別の Binder で開かれています」と決め打ち
-- スクリプトは呼ぶたびに終わるので、作業の間ロックを持ち続けるには、Preflight で起動して Validate（または中断）で止める**常駐の小さなプロセス**が要る。
-  エージェントが落ちたらロックも外れる（OS が外す）のは今の印と同じ
-- 決めること: 常駐プロセスを何で作るか（PowerShell のバックグラウンド・小さな exe）、止め忘れたときの扱い、メッセージの文
+#### ロックの掛け方
+
+`fs/openmark.go` と同じ範囲をロックする。Windows は遠い位置（`OffsetHigh = 0x7FFFFFFF`）の 1 バイト、ほかは `flock`。
+
+- PowerShell 5.1 では、`.git/binder-open.lock` を `FileShare` `ReadWrite, Delete` で開き、`FileStream.Lock(0x7FFFFFFF * 2^32, 1)` で掛ける
+  （中は Win32 の `LockFile`。排他で、取れなければすぐ失敗する）。
+  2026-11-26 に確かめた: このロックを持っている間、`fs.AcquireOpen` は `ErrOpenedElsewhere`、`fs.IsOpenedElsewhere` は `true`、
+  今の `OpenMarker.ps1`（`FileShare.None` で開けるか）は `live` になる。外すとどれも元に戻る
+- `FileShare.None` で開いて握るのは不可。Binder の `os.OpenFile` が共有違反で失敗し、「別の Binder で開かれています」ではなく汎用のエラーになる
+- **Binder の側は直さなくても効く**。開こうとすると `ErrOpenedElsewhere` で断り、「読み取り専用で開く」を出す（`_docs/readonly-open.md`）。
+  読み取り専用なら、エージェントが書いている途中を見られる（鍵のボタンで読み直す。途中の状態を読んで失敗することはあるが、読む側は書かないので壊れない）。
+  エージェントが外したあとに鍵のボタンを押すと、「ロックが解除されています。開き直しますか？」が出る
+- 2 つ目のエージェント（別のセッション）も、Preflight の判定で `live` になって止まる
+- macOS / Linux: スキルは今 Windows PowerShell 5.1 だけで動かしている（`powershell -ExecutionPolicy Bypass`・`$env:USERPROFILE`）。
+  .NET（Core）の `FileStream.Lock` は Unix では `flock` ではなく `fcntl` のロックなので、Binder の `flock` とぶつからないかもしれない（確かめていない）。
+  スキルを macOS / Linux で動かすときに見直す
+
+#### 持ち続ける仕組み
+
+スクリプトは呼ぶたびに終わるので、ロックを持ち続ける**常駐のプロセス**を別に立てる。
+
+- `Lock.ps1` が `Start-Process powershell -WindowStyle Hidden` で常駐側（`LockHolder.ps1`）を起動し、ロックが取れたかの返事を待つ
+- 常駐側はロックを取ったら `.git/binder-open.json` に自分のこと（`pid` / `host` / `app: "binder-organize"` / `openedAt`）を書き、
+  `.git/binder-organize.hold`（外す合図と期限）が消えるか期限が来るまで待つ。終わるときは `ReleaseOpen` と同じ順に片付ける（`binder-open.json` → ロックを外す → 閉じる → ロックファイルを消す）
+- `Unlock.ps1` は `.git/binder-organize.hold` を消し、常駐側が終わるのを待つ
+- 置き場所はどれも `.git/` の中（記録・複製・`git status` に出ない。AI 向けのファイルを見えるところに置かない方針とも合う）
+- エージェントが途中で止まっても、常駐側は残る（親のプロセスとは切り離される）。外れるのは期限・`Unlock.ps1`・常駐側のプロセスを止めたとき・PC の再起動
+
+#### スキルの流れ（変わるところ）
+
+| ステップ | 今 | 変えたあと |
+|---|---|---|
+| 0. Preflight | 印を見る | 同じ。加えて HEAD を出す（`HEAD=`） |
+| 1〜3. 読み込み・設問・計画の承認 | ロックなし | ロックなし（2.5 でユーザに Binder を開いてプラグインを入れてもらうことがあるため。待ち時間も長い） |
+| 4. 実行の直前 | — | `Lock.ps1 -ExpectHead <Preflight の HEAD>`。ロックが取れたら、ワークツリーがクリーンで HEAD が変わっていないことを確かめる（計画は Preflight の時点の中身で立てたため）。変わっていれば外して、読み込みからやり直す |
+| 5. Validate | 印が `live` ならエラー | 印が `live` でも、`binder-open.json` の `pid` が自分の常駐側（`.git/binder-organize.hold` に書いた pid）で、そのプロセスが生きていればよい |
+| 6. 記録 | `git commit` | 同じ（ロックを持ったまま） |
+| 6 のあと | — | `Unlock.ps1`。Validate でエラーになり `git checkout -- .` で戻した場合も、戻してから外す |
+
+Validate の「作業中にアプリで開かれた」エラーは、ロックを持つようになると起きなくなる（他の PC の印・`unknown` は残る）。
+
+#### 決めること
+
+1. **ロックを持つ期間**: 上の案は「計画の承認のあと〜記録まで」。Preflight から最後まで持つ形もあるが、2.5 でユーザに Binder を開いてもらえなくなる
+2. **止め忘れ**: 期限を設けるか（たとえば 60 分。`Lock.ps1` をもう一度呼ぶと延びる）。設けないと、エージェントが止まったときに PC を再起動するか `Unlock.ps1` を手で動かすまで開けない
+3. **Binder のメッセージ**: 今は「別の Binder で開かれています」の決め打ち。`binder-open.json` の `app` を見て「binder-organize が編集しています」と出し分けるか（Binder の変更が要る。新しい `go.error.*` のキー）
+4. **スキルを使わないエージェント**（AGENTS.md の雛形を読むもの）: ロックの持ち方まで書くか。書かなければ、そちらでは穴 1 が残る
 
 ### 穴 2: 古い版で開き直すと「印が無い＝閉じている」が外れる
 
@@ -116,7 +153,7 @@ aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単
 
 ## 決めること
 
-1. 穴 1 を塞ぐか。塞ぐなら、ロックを持ち続ける常駐プロセスの形と、Binder のメッセージ
+1. 穴 1: 設計案の「決めること」（ロックを持つ期間・止め忘れ・Binder のメッセージ・スキルを使わないエージェント）
 2. 穴 2 を `MinRequiredAppVersion` で塞ぐか、注意書きで済ませるか
 3. 外部の変更の知らせ（穴 3）: いつ比べるか・前の HEAD をどこに持つか・`db/` の未記録をどう見せるか
 4. MCP サーバに進むか（進むなら、上の「入れる前に決めること」）
