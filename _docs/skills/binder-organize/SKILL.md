@@ -44,6 +44,7 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/Preflight.ps1
 | `BINDER_OPEN=` の行 | `live` なら**中断**（Binder アプリがこのバインダーを開いている） |
 | `.git/index.lock` | 有れば**中断**（git の操作中） |
 | `git status` | 汚れていれば**中断**（先にアプリで記録してもらう） |
+| `HEAD=` の行 | 控えておく。ステップ 4 の `Lock.ps1 -ExpectHead` に渡す |
 | `db/*.csv` のヘッダ行 | 出力された列順・列有無をこの回の作業前提として固定する |
 | `CONTAINERS=` の行 | 未完成マーカーの書式が決まる（下記「未完成箇所のマーカー」） |
 
@@ -55,6 +56,7 @@ Binder がバインダーを開いている間に置く印（`.git/binder-open.l
 | `BINDER_OPEN=` | 意味 | すること |
 |---|---|---|
 | `live` | このPCの Binder が開いている | **中断**。アプリでバインダーを閉じてもらい、Preflight をやり直す |
+| `live`（ERROR に `binder-organize の前の作業がロックを持っている`） | このスキルの前の作業が `Unlock.ps1` をせずに止まった | **中断**。前の作業が続いていないことをユーザに確かめ、`Unlock.ps1` で外してから Preflight をやり直す（放っておいても期限の 60 分で外れる） |
 | `stale` | 前回正しく閉じなかった印が残っているだけ | 続けてよい（印はアプリが次に開くときに書き換える。消さなくてよい） |
 | `none` | 印が無い | 続けてよい。ただし下の `ASK_USER` に従う |
 | `other-host` | 別のPCの印（同期フォルダ等）。ここからは判定できない | `ASK_USER=yes` になる |
@@ -197,6 +199,26 @@ CSS アセットの側は実体ファイル（`assets/{id}`）を書き換える
 
 ### 4. 実行
 
+#### 書き込みの前にロックを取る（必須・省略不可）
+
+```
+powershell -ExecutionPolicy Bypass -File <skill>/scripts/Lock.ps1 -ExpectHead <Preflight の HEAD=>
+```
+
+最後の行が `BINDER_LOCK=held` になってから書き始める。それ以外なら**書き込まない**。
+`-ExpectHead` には、最後に実行した Preflight の `HEAD=` を渡す（2.5 でユーザに記録してもらい Preflight をやり直したなら、そのときのもの）。
+
+- ロックを持っている間、ユーザが Binder でこのバインダーを開こうとすると「binder-organize が編集しています」と出て、
+  読み取り専用でだけ開ける。書きかけの状態を Binder の doctor が「修復」して記録してしまうのを防ぐため
+- ロックは裏の常駐プロセスが持ち続ける。期限は 60 分。作業が長引いたら `Lock.ps1` をもう一度実行すると、そこから 60 分に延びる。
+  期限が過ぎると外れる（Validate が `Lock.ps1 でロックを取っていない` の WARN を出す）ので、そのときも `Lock.ps1` を取り直してから続ける
+- **バインダーの中へ書き込むものは、すべてロックを取ったあとに書く**（ノート・図・CSV、2.5 の `plugins/marked/containers.js` のコピーと CSS アセット）。
+  2.5 でユーザ自身に Binder でプラグインを入れてもらうのは、ロックを取る前に済ませる
+- `BINDER_LOCK=changed` — Preflight のあとに記録が増えたか、未記録の変更ができた（ユーザが Binder で編集したなど）。
+  ロックは外れている。計画が古い中身に基づいているので、**ステップ 1 の読み込みからやり直す**
+- `BINDER_LOCK=busy` — Binder が開いている。閉じてもらってから `Lock.ps1` をやり直す
+- 途中で作業をやめるときも、最後に必ず `Unlock.ps1` を実行する
+
 #### モードの選択
 
 **安全モード** — `notes/{uuid7}.md` を書くだけ。CSV は一切触らない。
@@ -246,15 +268,17 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/Validate.ps1
 ```
 
 ERROR が 1 件でも出たら**コミットしない**。修正するか、`git checkout -- .` で
-実行前の状態に戻してからユーザに報告する。
+実行前の状態に戻してからユーザに報告する。戻した場合も、最後に `Unlock.ps1` でロックを外す。
 
-例外: 「Binder アプリがこのバインダーを開いている」の ERROR は、作業中にアプリで開かれたことを示す。
+例外: 「Binder アプリがこのバインダーを開いている」の ERROR は、作業中にアプリで開かれたことを示す
+（ロックを取っていなかったか、期限で外れていた）。
 このときは `git checkout` で戻さない（アプリが開くときに doctor が書き込んでいることがあり、
 戻すと区別がつかなくなる）。ユーザにアプリでバインダーを閉じてもらい、Validate をやり直す。
 
 検証項目:
 
-- Binder アプリがこのバインダーを開いていないか（Preflight と同じ判定。コミット直前にもう一度確かめる）
+- Binder アプリがこのバインダーを開いていないか（Preflight と同じ判定。コミット直前にもう一度確かめる）。
+  この作業の常駐プロセスがロックを持っていれば OK。持っていなければ WARN
 - structures の各行に対応する実体ファイルと実体テーブル行があるか
 - 実体ファイルに対応する structures 行があるか（orphan）
 - `parent_id` が実在するか / 自己参照でないか / index から到達できるか
@@ -275,6 +299,12 @@ git commit -m "..."
 
 `db/*.csv` の変更は Binder の「未記録一覧」に出ない（アプリ側で管理外扱い）ため、
 未コミットで残すとユーザから見えない。必ずスキル側でコミットする。
+
+コミットしたら、ロックを外す（ロックを持ったままコミットしてよい。外すのはコミットのあと）:
+
+```
+powershell -ExecutionPolicy Bypass -File <skill>/scripts/Unlock.ps1
+```
 
 メッセージは「何をまとめたか」の要約 + 変更点の箇条書き。
 バインダーはユーザの文書リポジトリなので、Binder 開発の Conventional Commits 規約は適用しない。

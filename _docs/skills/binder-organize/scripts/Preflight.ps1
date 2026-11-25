@@ -53,7 +53,12 @@ $askUser = $false
 $open = Get-BinderOpenState $root
 switch ($open.State) {
     'live' {
-        Add-Err "Binder アプリがこのバインダーを開いている。アプリでバインダーを閉じてから再実行すること ($($open.Detail))"
+        if ($open.Tool) {
+            # このスキルの前の作業が持っている（Lock.ps1 のあと Unlock.ps1 をしていない）
+            Add-Err "$($open.Tool) の前の作業がロックを持っている。その作業が続いていれば終わるのを待つ。止まっているなら Unlock.ps1 で外してから再実行すること ($($open.Detail))"
+        } else {
+            Add-Err "Binder アプリがこのバインダーを開いている。アプリでバインダーを閉じてから再実行すること ($($open.Detail))"
+        }
     }
     'other-host' {
         Write-Output "WARN : 別のPCの Binder の印が残っている。そのPCで開いたままか、そのPCで正しく閉じなかった ($($open.Detail))"
@@ -95,6 +100,13 @@ if (Test-Path $gitPath) {
         } else {
             Add-Err "未コミットの変更がある。先に Binder アプリで記録するか git commit すること:"
             $st | ForEach-Object { Write-Output "       $_" }
+        }
+        # Lock.ps1 -ExpectHead に渡す。計画を立てたあとで Binder に記録されていないかを、ロックを取ったときに確かめる
+        $head = (& git rev-parse HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $head) {
+            Write-Output "HEAD=$head"
+        } else {
+            Write-Output "WARN : HEAD を読めない（記録が 1 つも無い？）"
         }
     } finally {
         Pop-Location

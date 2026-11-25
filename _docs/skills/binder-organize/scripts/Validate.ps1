@@ -33,10 +33,22 @@ Write-Output "=== Validate: $root ==="
 # --- 作業中に Binder アプリで開かれていないか（コミット直前にもう一度確かめる） ---
 . (Join-Path $PSScriptRoot 'OpenMarker.ps1')
 $open = Get-BinderOpenState $root
+$ownsLock = Test-BinderOrganizeOwnsLock $root
 switch ($open.State) {
-    'live'       { Add-Err "Binder アプリがこのバインダーを開いている。作業中に開かれた可能性がある。アプリでバインダーを閉じてから検証し直すこと ($($open.Detail))" }
+    'live' {
+        if ($ownsLock) {
+            Write-Output "OK   : この作業がロックを持っている（Binder では開けない）"
+        } elseif ($open.Tool) {
+            Add-Err "$($open.Tool) の別の作業がロックを持っている。同じバインダーを 2 つの作業で書いている ($($open.Detail))"
+        } else {
+            Add-Err "Binder アプリがこのバインダーを開いている。作業中に開かれた可能性がある。アプリでバインダーを閉じてから検証し直すこと ($($open.Detail))"
+        }
+    }
     'other-host' { Add-Warn "別のPCの Binder の印が残っている ($($open.Detail))" }
     'unknown'    { Add-Warn "Binder が開いているか確かめられない ($($open.Detail))" }
+}
+if (-not $ownsLock) {
+    Add-Warn "Lock.ps1 でロックを取っていない（または期限で外れた）。作業中に Binder で開かれても止められない"
 }
 
 if (-not (Test-Path (Join-Path $dbDir 'structures.csv'))) {

@@ -109,6 +109,8 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - 最後の `ReleaseOpen` で両方のファイルを消す（消せなくてもロックが外れていれば「開いていない」と判定される）
 - クラッシュで残ったファイルはロックされていないので「開いている」とは判定されない（次に開くときに書き換える）
 - ロックは Windows が `LockFileEx`（中身の読み取りを妨げないよう遠いオフセットの 1 バイト）、それ以外が `flock`
+- **外部のツールも同じロックを持つ**: binder-organize スキル（`scripts/Lock.ps1`）は書いている間だけ同じ範囲をロックし、`binder-open.json` の `tool`（`OpenInfo.Tool`）に自分の名前を書く。
+  Binder は `tool` を書かない。`tool` があれば API 層は「{{tool}} が編集しています」（`go.error.openedByToolAt`）を出す。ロックの範囲を変えるとスキルとぶつからなくなるので、変えるならスキル（`OpenMarker.ps1` の `$BinderLockStart`）も直す（`_docs/ai-editing.md` の穴 1）
 
 ## トラブルシュート: gitインデックス破損（index file corrupt）
 

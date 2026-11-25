@@ -45,7 +45,7 @@ UI と同じ経路を通らないので、書き込みの順番・UUID v7・CSV 
 開くと Doctor が書きかけの状態を「修復」して記録する（`structures` の行がまだ無いノートを index 直下へ登録する、など）。
 Validate が記録の前にもう一度確かめるが、気づくのは後から。
 
-塞ぐには、エージェントが書いている間だけ、アプリと同じロックを持つ。2026-11-26 に設計した（「決めたこと」「作るもの」）。まだ作っていない。
+塞ぐには、エージェントが書いている間だけ、アプリと同じロックを持つ。2026-11-26 に設計して作った（「決めたこと」「作るもの」。作ったあとのことは最後の「作ったこと」）。
 
 #### ロックの掛け方
 
@@ -108,6 +108,22 @@ Validate の「作業中にアプリで開かれた」エラーは、ロック�
 - 実機で確かめること: エージェント（Claude Code など）のシェルから `Start-Process` で立てた常駐側が、シェルの終了で止まらないこと・シェルを待たせないこと。
   ロックを持っている間に Binder で開くと出し分けたメッセージと「読み取り専用で開く」が出て、`Unlock.ps1` のあとに鍵のボタンで開き直せること。期限で外れること
 
+#### 作ったこと（2026-11-26）
+
+- Binder: `fs.OpenInfo.Tool`（JSON は `tool`）と、`api/error.go` の `openedElsewhereError` の出し分け（`go.error.openedByToolAt`）。テストは `api/error_test.go` の `TestUserErrorOpenedByTool`
+- スキル: `scripts/Lock.ps1` / `LockHolder.ps1` / `Unlock.ps1`。共通の関数（ロックの範囲・`.git/binder-organize.hold` の読み書き・外す）は `OpenMarker.ps1` に置いた。
+  Preflight は `HEAD=` を出し、前の作業のロックが残っていればそう言う。Validate は自分の常駐側のロックなら OK、ロックを取っていなければ WARN
+- 期限の書き換えは一時ファイルから `File.Replace` で置き換える（常駐側が毎秒読むので、書きかけを読ませない）。
+  PowerShell 5.1 は `$null` を空文字にして渡すので、バックアップなしは `[NullString]::Value`
+- 試し用のバインダー（`fs/testing_work/remote` の写し）と、`fs.AcquireOpen` / `fs.IsOpenedElsewhere` を呼ぶ小さな Go のプログラムで確かめたこと（Windows）:
+  - `Lock.ps1` は 1 秒ほどで返り、PowerShell からも Bash からも呼んだシェルを待たせない。返ったあとも常駐側はロックを持ち続ける
+  - ロック中は `AcquireOpen` が `ErrOpenedElsewhere`（`Info.Tool` が `binder-organize`）。Preflight は前の作業のロックとして止まり、Validate は OK
+  - もう一度 `Lock.ps1` で期限が延びる。`Unlock.ps1` で外れ、`.git/` に何も残らない。期限（1 分で試した）が来ても同じ
+  - HEAD が変わっていれば・未記録の変更があれば、`BINDER_LOCK=changed` で外して止まる
+  - Binder（と同じ掛け方の Go）がロックを持っていれば、`Lock.ps1` は `busy`、常駐側を直接起動すると終了コード 3、Validate はエラー
+- まだ確かめていないこと: 画面のアプリで開いたときのスナックバー（出し分けた文と「読み取り専用で開く」）と、外したあとの鍵のボタン。
+  エージェントのセッションを閉じたあとも常駐側が残ること（Claude Code のシェルが終わっても残ることは確かめた）
+
 ### 穴 2: 古い版で開き直すと「印が無い＝閉じている」が外れる
 
 `OpenMarker.ps1` は `binder.json` の version を「最後に開いた Binder の版」とみなし、印を出す版（0.17.3 より新しい）なら「印が無い＝閉じている」を信じる。
@@ -166,7 +182,7 @@ aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単
 
 ## 決めること
 
-1. ~~穴 1~~ — 2026-11-26 に決めた（上の「決めたこと」）。残りは「作るもの」
+1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 2. 穴 2 を `MinRequiredAppVersion` で塞ぐか、注意書きで済ませるか
 3. 外部の変更の知らせ（穴 3）: いつ比べるか・前の HEAD をどこに持つか・`db/` の未記録をどう見せるか
 4. MCP サーバに進むか（進むなら、上の「入れる前に決めること」）
