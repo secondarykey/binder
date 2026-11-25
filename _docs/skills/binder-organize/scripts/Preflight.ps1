@@ -28,8 +28,9 @@ if (Test-Path $metaPath) {
     try {
         $meta = Get-Content $metaPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $v = $meta.version
+        $minApp = $meta.minAppVersion
         $n = $meta.name
-        Add-Ok "binder.json あり (version=$v, name=$n)"
+        Add-Ok "binder.json あり (version=$v, minAppVersion=$minApp, name=$n)"
     } catch {
         Add-Err "binder.json を JSON として読めない: $($_.Exception.Message)"
     }
@@ -72,10 +73,10 @@ switch ($open.State) {
         Add-Ok "Binder は開いていない（前回正しく閉じなかった印が残っているが、ロックされていない）"
     }
     'none' {
-        if (Test-BinderOpenMarkerTrusted $v) {
+        if (Test-BinderOpenMarkerTrusted $minApp) {
             Add-Ok "Binder は開いていない"
         } else {
-            Write-Output "WARN : このバインダーを最後に開いた Binder (version=$v) は「開いている」印を出さない版。開いているかを判定できない"
+            Write-Output "WARN : このバインダーは「開いている」印を出さない古い Binder（0.17.3 以前）でも開ける (minAppVersion=$minApp)。開いているかを判定できない"
             $askUser = $true
         }
     }

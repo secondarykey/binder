@@ -121,7 +121,13 @@ type MigrateResult struct {
 
 // MinRequiredAppVersion はバインダーを開くために必要な最低アプリバージョン。
 // スキーマ変更・JSON設定移行・アプリの互換性に影響する変更があった際に手動で更新する。
-const MinRequiredAppVersion = "0.10.2"
+// Run が開くたびに binder.json の minAppVersion へ書くので、上げた版で一度開いたバインダーは、それより古い Binder では開けない。
+//
+// 0.17.4 は「開いている」印（fs/openmark.go）とそのロックを見る最小の版（0.10.2 から上げた）。
+// それより古い Binder は印を出さず、ロックも見ないので、外部のツール（binder-organize スキル等）が
+// 「開いていない」と見て書いたり、ツールが書いている間に開いて書いたりできてしまう。
+// スキルは minAppVersion がこの版以上なら「印が無い＝閉じている」を信じる（_docs/ai-editing.md の穴 2）。
+const MinRequiredAppVersion = "0.17.4"
 
 // MinSupportedBinderVersion はこのアプリが移行できる最小のバインダーバージョン。
 // これ未満のバインダーは旧移行コードが削除済みのため移行できず、

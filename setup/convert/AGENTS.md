@@ -102,6 +102,17 @@ Windows で `Access is denied` になる（回帰テスト: `repair_test.go`）�
 
 FS変更（ディレクトリ構造変更・ファイル作成等）を伴う移行は独立パッケージを持たず、`convert.go` の migration の `run` 内で直接 `os` パッケージを使う。現存する例は 0.7.2 の `.gitignore` 作成と 0.9.7 の `templates/diagram_style.tmpl` 作成で、いずれも `os.Stat` で存在確認してから作成する冪等な実装になっている。
 
+## バインダーを開くのに要るアプリの版（`MinRequiredAppVersion`）
+
+`convert.go` の `MinRequiredAppVersion`（今は `0.17.4`）は、`Run()` が開くたびに（版だけが違うときも）`binder.json` の `minAppVersion` に書く。
+`setup.CheckCompat` は、アプリの版がこれより古ければ `CompatTooOld`（アプリの更新を求めるダイアログ）にして開かない。
+つまり**上げた版で一度開いたバインダーは、それより古い Binder では開けなくなる**（リモートで共有していれば相手の PC も）。上げるときはリリースノートに書く。
+
+- 0.10.2 → 0.17.4（2026-11-26）: 「開いている」印とそのロック（`fs/openmark.go`）を見る最小の版。それより古い Binder は印を出さず、ロックも見ないので、
+  外部のツール（binder-organize スキル）が「開いていない」と見て書いたり、ツールが書いている間に開いて書いたりできた。
+  スキルは `minAppVersion` が 0.17.4 以上なら「印が無い＝閉じている」を信じる（`_docs/ai-editing.md` の穴 2）。**ロックの掛け方を変えるときは、ここも上げる**
+- `binder.json` の `version` は「開いたことのある最も新しい版」（古い版で開いても下がらない）。今どの版で開かれているかの判定には使えない
+
 ## 最小サポートバージョン
 
 `setup/convert/convert.go` に定数 `MinSupportedBinderVersion = "0.4.8"` があり、これ未満のバージョンのバインダーは開けない（旧アプリで一度開いて移行を済ませる必要がある）。移行エントリを将来削除する際は、(1) `HISTORY.md` に手法を記録した上で、(2) この定数を削除後に残る最古の移行が扱える境界のバージョンへ更新する、という手順を踏む。

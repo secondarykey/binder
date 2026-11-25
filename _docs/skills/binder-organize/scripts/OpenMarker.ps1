@@ -16,7 +16,9 @@
       unknown     ロックファイルを確かめられなかった（権限等）
 #>
 
-$script:BinderOpenMarkerSince = [version]'0.17.3'  # この版より新しい Binder が印を出す
+# binder.json の minAppVersion がこの版以上なら、そのバインダーを開ける Binder はすべて「開いている」印を出す
+# （アプリの MinRequiredAppVersion。印とロックを見る最小の版）
+$script:BinderOpenMarkerMinApp = [version]'0.17.4'
 
 # --- このスキルが書いている間だけ、アプリと同じロックを持つ（Lock.ps1 / LockHolder.ps1 / Unlock.ps1） ---
 # ロックの範囲はアプリ（fs/openmark_windows.go）と同じ、遠い位置（OffsetHigh = 0x7FFFFFFF）の 1 バイト。
@@ -142,7 +144,8 @@ function Get-BinderOpenState([string]$Root) {
 }
 
 # 印が無いとき、それを「閉じている」と信じてよいか。
-# binder.json の version は最後にこのバインダーを開いた Binder の版。印を出す版なら信じてよい
-function Test-BinderOpenMarkerTrusted($BinderVersion) {
-    try { return ([version]"$BinderVersion" -gt $script:BinderOpenMarkerSince) } catch { return $false }
+# binder.json の minAppVersion で決める。version は「開いたことのある最も新しい版」で、
+# 古い版で開いても下がらないので当てにならない。minAppVersion より古い Binder はそのバインダーを開けない
+function Test-BinderOpenMarkerTrusted($MinAppVersion) {
+    try { return ([version]"$MinAppVersion" -ge $script:BinderOpenMarkerMinApp) } catch { return $false }
 }

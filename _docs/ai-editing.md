@@ -163,6 +163,15 @@ Validate の「作業中にアプリで開かれた」エラーは、ロック�
   スキルは試し用のバインダーで、`minAppVersion` が 0.10.2 なら `ASK_USER=yes`、0.17.4 なら `ASK_USER=no` になること
 - リリースノート（次の版）: 「この版で開いたバインダーは 0.17.3 以前の Binder では開けなくなります」
 
+#### 作ったこと（2026-11-26）
+
+- `MinRequiredAppVersion` を `"0.17.4"` にし、理由をコメントと `setup/convert/AGENTS.md`（「バインダーを開くのに要るアプリの版」）に書いた。
+  テストは `setup/compat_test.go` の `TestCheckCompatMinAppVersionOpenMarker`（作ったバインダーの `minAppVersion` が 0.17.4、0.17.3 と 0.10.2 は `CompatTooOld`、0.17.4 は `CompatOK`）
+- スキル: `OpenMarker.ps1` の `Test-BinderOpenMarkerTrusted` は `minAppVersion` が 0.17.4 以上かで決める（`$BinderOpenMarkerMinApp`）。
+  Preflight は `minAppVersion` も出し、WARN の文を直した。SKILL.md と `reference/render-functions.md`（`link` 関数が使えるかの判断も version に頼っていた）も直した
+- 試し用のバインダーで確かめた: `minAppVersion` が無い・0.10.2・0.17.3 なら `ASK_USER=yes`、0.17.4・0.18.1 なら `ASK_USER=no`
+- 残り: 次の版のリリースノートに書くこと。上げた版がリリースされるまで、手元のバインダーは `minAppVersion` が 0.10.2 のままなので、スキルは毎回確かめる（`ASK_USER=yes`）
+
 ### 穴 3: 外部の変更に気づかない
 
 Binder が開いたときに知らせるのは、Doctor が食い違いを直した場合だけ。次の 2 つは開いても何も出ない。
@@ -277,7 +286,7 @@ aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単
 ## 決めること
 
 1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
-2. ~~穴 2~~ — 2026-11-26 に決めた（上の「決めたこと」）。残りは「作るもの」
+2. ~~穴 2~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りはリリースノート
 3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 4. MCP サーバに進むか（進むなら、上の「入れる前に決めること」）
 
