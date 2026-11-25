@@ -1,0 +1,124 @@
+# binder-mcp を試す（aibow・Claude Code・Claude Desktop）
+
+binder-mcp は、バインダーを MCP のツールとしてエージェントに見せる exe（`_cmd/mcp`）。
+エージェントはスキルを読まずに、プロンプトで頼まれたとおりにバインダーを読み書きする。
+設計と決めたことは [ai-editing.md](ai-editing.md) の「MCP サーバにする場合」。ここは試すための手順。
+
+## 1. ビルドする
+
+`main` に入れたあと、リポジトリのフォルダで:
+
+```powershell
+cd _cmd/mcp; go build -ldflags="-w -s" -o bin/binder-mcp.exe .
+```
+
+- `-ldflags="-w"` は外さない。外すと Windows で「この OS で実行できるアプリケーションではない」となり起動しない（`_cmd/README.md`）
+- できた exe の場所（例 `D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe`）を、下の設定に書く
+- 確かめるなら `bin/binder-mcp.exe -h`（`-binder` と `-debug` が出る）
+
+## 2. 試し用のバインダーを用意する
+
+- 普段のバインダーではなく、コピーか新しく作ったものを使う
+- **Binder（この版）で一度開いて閉じておく**。移行が要るバインダーは binder-mcp が開かない（「needs migration」）。
+  また、閉じたときに `.git/binder-last.json` が書かれるので、あとで Binder で開いたときに binder-mcp での記録が知らされる
+- 試している間は、そのバインダーを Binder で開かない（開いていると、binder-mcp は読むだけになり、書く依頼を断る）
+
+## 3. aibow に足す
+
+設定の画面の「MCP」のタブで「JSON を貼る」に、次を貼る（パスは自分のものに変える。`\` は `/` にするか `\\` と書く）:
+
+```json
+{
+  "binder": {
+    "command": "D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe",
+    "args": ["-binder", "D:/binders/試し用"]
+  }
+}
+```
+
+- 「接続テスト」でツールが 13 個（`create_diagram` … `write_text`）出ることを確かめてから保存する
+- `-binder` は既定のバインダー。書かなければ、モデルが `list_binders`（Binder で開いた履歴）から選ぶか、パスを聞いてくる
+- ツールの名前は aibow では `binder__get_tree` のように頭に `binder__` が付く
+- 足したばかりのサーバーは「選べば使える」なので、会話の入力欄の上のレンチから `binder` を選ぶ（いつも使うならプロファイルで「最初から使う」）
+- aibow は MCP のツールを全部、実行する前に確認する。読むだけのツール（`list_binders`・`get_tree`・`read`・`search`・`history`）は「確認しない」にしておくと楽。
+  書くツールは確認を残しておくと、何をしようとしているかが見える
+
+### aibow ではシステムプロンプトに説明を貼る
+
+binder-mcp は、Binder の使い方（ツリーの形・本文で使える `{{drawDiagram "ID"}}` などの関数・終わったら `record` で記録する・消すのは頼まれたときだけ）を、
+MCP のサーバの説明（instructions）としてクライアントに渡している。**今の aibow は、この説明をモデルに渡していない**（2026-11-26 に aibow のコードで確かめた）。
+そのため aibow で使うときは、`mcptool/instructions.go` の `Instructions` の文をそのまま、会話かプロファイルのシステムプロンプトに貼る。
+貼らなくてもツールの説明だけで動くが、関数の書き方や記録のしかたを外しやすい。
+
+aibow がサーバの説明をモデルに渡すようになれば、この手順は要らない（aibow の側の改善の候補。汎用の MCP の機能なので、Binder の事情は書かずに頼める）。
+
+### モデル
+
+ツールが 13 個あり、説明もプロンプトに入るので、小さいモデルだと会話の上限を食う・ツールの選び方を間違えやすい。
+まずは大きめのモデルで、ツールの使い方が合っているかを見る。
+
+## 3'. Claude Code・Claude Desktop に足す（aibow の代わりに）
+
+**Claude Code**（https://code.claude.com/docs/en/mcp。2026-11-26 に確かめた）:
+
+```powershell
+claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe -binder D:/binders/試し用
+```
+
+- オプションは名前（`binder`）の前、`--` のあとに exe と引数。`--scope` は `local`（既定。そのフォルダだけ）・`user`（どこでも）・`project`（`.mcp.json` に書く）
+- 消すときは `claude mcp remove binder`
+- Claude Code はサーバの説明（instructions）を読む（4,096 文字まで。binder-mcp のものは 1,604 文字）。システムプロンプトに貼らなくてよい
+
+**Claude Desktop**（https://modelcontextprotocol.io/docs/develop/connect-local-servers）: `%APPDATA%\Claude\claude_desktop_config.json` に書き、Claude Desktop を起動し直す。
+
+```json
+{
+  "mcpServers": {
+    "binder": {
+      "command": "D:\\Go\\Projects\\binder\\_cmd\\mcp\\bin\\binder-mcp.exe",
+      "args": ["-binder", "D:\\binders\\試し用"]
+    }
+  }
+}
+```
+
+- JSON の中の `\` は `\\` と書く。ログは `%APPDATA%\Claude\logs`（`mcp*.log`）
+- Claude Desktop がサーバの説明を使うかは、公式の文書では確かめられなかった。説明が効いていないようなら、会話の最初に `mcptool/instructions.go` の文を貼る
+
+## 4. 頼んでみる
+
+例:
+
+- 「試し用のバインダーのツリーを見せて」
+- 「『設計メモ』を読んで、見出しごとに子のノートに分けて」
+- 「『処理の流れ』の本文から Mermaid の図を起こして、本文の最後に差し込んで」
+- 「index の下にある『メモ』と『メモ2』を 1 つにまとめて。元のノートは消して」（消すのは頼んだときだけ）
+
+見るところ:
+
+- モデルが `get_tree` → `read` で中身を見てから書いているか
+- 小さな直しに `replace_text` を使っているか（`write_text` で丸ごと書き直していないか）
+- 終わりに `record` で、何をしたかが分かるメッセージを付けて記録しているか
+- 差し込んだ `{{drawDiagram "ID"}}` の ID が、作った図の ID と同じか
+
+## 5. 結果を Binder で確かめる
+
+- 頼んでいる最中（と、最後に呼ばれてから 1 分の間）に Binder でそのバインダーを開こうとすると、
+  「バインダー「…」は binder-mcp が編集しています」と出て、「読み取り専用で開く」で見られる
+- 1 分たって閉じたら、Binder で開く。「前に閉じたあと、ほかで N 件記録されています。」が出る。
+  ダブルクリックで記録の一覧、「履歴」で中身を確かめる。戻すときは、履歴で binder-mcp の記録の 1 つ前を選んで復元する
+- モデルが `record` をし忘れたときは、binder-mcp が閉じるときに「binder-mcp: changes left unrecorded」として記録している
+
+## 6. うまくいかないとき
+
+| 出たこと | わけ・すること |
+|---|---|
+| exe が起動しない（「有効なアプリケーションではありません」） | `-ldflags="-w"` を付けずにビルドした。付けてビルドし直す |
+| `... needs migration` | 古いバインダー。Binder で一度開いて移行してから |
+| `... needs a newer binder-mcp` | バインダーを、binder-mcp より新しい Binder で開いた。binder-mcp をビルドし直す |
+| `the binder is open in Binder ...` | Binder（か別の binder-mcp）がそのバインダーを開いている。Binder で閉じる |
+| `binder is required` | `-binder` を書いていない・モデルがパスを渡していない。`list_binders` を使うように頼むか、`-binder` を書く |
+| `old_text was not found` / `matches N places` | モデルが本文を写し間違えた・短すぎた。モデルは読み直してやり直す（失敗しても何も書かれていない） |
+
+ログは Binder と同じ `%TEMP%\binder\binder_<日付>.log` に `binder-mcp:` の行で出る（開いた・閉じた・閉じるときに記録した）。
+分けたいときは、aibow の設定の `env` に `"BINDER_LOG_DIR": "D:/tmp/binder-mcp-log"` を書く。`-debug` を `args` に足すと細かく出る。
