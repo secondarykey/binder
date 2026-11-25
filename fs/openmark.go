@@ -62,6 +62,10 @@ type OpenInfo struct {
 	Host     string    `json:"host"`
 	App      string    `json:"app"`
 	OpenedAt time.Time `json:"openedAt"`
+	// Tool は、Binder ではない外部のツールがロックを持っているときの名前（例: "binder-organize"）。
+	// 外部のツールが同じロックを持つときに自分で書く。Binder 自身は書かない（空）。
+	// 入っていれば、開けなかったときのメッセージで「別の Binder」ではなくこの名前を出す
+	Tool string `json:"tool,omitempty"`
 }
 
 type openEntry struct {
@@ -255,5 +259,9 @@ func describeOpenInfo(info *OpenInfo) string {
 	if info == nil {
 		return "unknown process"
 	}
-	return fmt.Sprintf("pid=%d host=%s since=%s", info.PID, info.Host, info.OpenedAt.Format(time.RFC3339))
+	s := fmt.Sprintf("pid=%d host=%s since=%s", info.PID, info.Host, info.OpenedAt.Format(time.RFC3339))
+	if info.Tool != "" {
+		s += " tool=" + info.Tool
+	}
+	return s
 }
