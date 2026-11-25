@@ -40,7 +40,7 @@ func (a *App) DoSomething(id string) (*json.Xxx, error) {
 - **binder.go** — バインダーの Load/Create/Close/CreateRemote、公開（`Generate` / `GenerateAll` / `Unpublish*`）。`LoadBinder` はクラッシュ検出フラグ `StartupOk` の管理も行う。
   `LoadBinderReadOnly` / `IsReadOnly` は読み取り専用で開く（`_docs/readonly-open.md`）。移行が要るバインダーは `ErrReadOnlyIncompatible` で開かない。
   `LoadBinder` は切り替え前のバインダーを閉じる（フロントは切り替えで `CloseBinder` を呼ばない）。`holdOpen` は閉じて開き直す操作の間も「開いている」印を持ち続ける（`fs/AGENTS.md`）。
-  `TakeDoctorReport` は開いたときの整合性修復の内容を一度だけ返す（`json.DoctorReport`。フロントは `app/doctorReport.js` でスナックバーに出す）
+  `TakeDoctorReport` は開いたときに知らせることを一度だけ返す（`json.DoctorReport`。整合性修復の `items` と、外部の変更の `external`。フロントは `app/doctorReport.js` で 1 つのスナックバーに出す）
 - **git.go** — 記録（`Commit` / `CommitFiles` / `AutoSave`）、リモートCRUD・Push・PushDocs、マージ（`MergeFromRemote` / `MergeFromLocal` / `ApplyMergeResolution`）、履歴・復元、ブランチ操作、`*ByPath` 系（バインダーを開かずにディレクトリ指定で履歴操作）、クリーンアップ（`SquashHistory` / `RunGC`）。
   **`fs.Load` を直接呼ばない**。閉じたバインダーへの操作の中身は `binder.Repository`（ルートの `repository.go`）にあり、ここは次の 2 つだけを行う:
   - `runClosed(op)` — 開いているバインダーを閉じ、`binder.OpenRepository` で開いて `op` を実行し、開き直す。結果は `closedResult`（`success` / `error`＝操作が失敗・開き直せた / `reload_error`＝開き直せなかった）。取り込み・復元・ブランチ切替・履歴の整理はすべてこれを通す

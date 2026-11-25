@@ -192,6 +192,28 @@ Binder は操作ごとに、触ったテーブルの CSV を**ファイルごと
 - テスト: 閉じたあとに外で記録 → 開くと件数と一覧が出る／外で巻き戻し → 件数でなく切り替えの知らせ／`db/` を書いたまま → 開くと記録されて知らせる・次のノート作成の記録に混ざらない／
   `binder-last.json` が無い → 知らせない／落ちたあと（`binder-open.json` が残っている）→ 添え書き／読み取り専用 → 何も書かない（`api/readonly_test.go` のハッシュ比較に `.git/binder-last.json` が入らないこと）
 
+#### 作ったこと（2026-11-26）
+
+- fs（`fs/lastclose.go`・`fs/openmark.go`）
+  - `ReleaseOpen` の最後の 1 つで `.git/binder-last.json`（`branch` / `head` / `closedAt`）を書く。アプリの版は入れなかった（fs は版を知らない。比べるのに要らない）
+  - `AcquireOpen` が印を立てるとき（最初の 1 つだけ）、書き換える前の `binder-open.json` と `binder-last.json` を `OpenStart` に控える。`TakeOpenStart` で一度だけ取り出す。
+    印をすでに持っているとき（閉じて開き直す操作の間）は控えないので、そのあとの `Load` は何もしない
+  - **`binder-last.json` を書くのは、`Load` が `OpenStart` を取り出したとき（＝外部の変更を確かめた）か、比べる相手がまだ無いときだけ**。
+    設計では「印を下ろすたびに書く」だったが、それだとバインダーを開かずに書く操作（`LockRepository` の復元・ブランチ切替、`Convert`）が、まだ知らせていない外部の変更を上書きして消す。
+    `Load` が途中で失敗したときも書かない（`SkipLastClose`）
+  - `CommitsSince` は、前の HEAD から辿れる記録を除いて今の HEAD から辿る（取り込みで枝が合流しても数え過ぎない）。**システム署名（`Binder System`）の記録は数えない**。
+    開かずに書く操作の復元・移行の記録はシステム署名なので、知らせに混ざらない。開かずにブランチを切り替えたときは、次に開いたときに「切り替えか巻き戻し」と出る（Binder 自身の操作だが、区別しない）
+  - `UnrecordedTableFiles` / `CommitUnrecordedTables`: `db/*.csv` と `binder.json` の中身を HEAD の blob と比べ（Windows で Status が mtime で誤検知するため）、違えばシステム署名で `DB External : unrecorded tables` として記録する
+- ルート（`external.go`）: `Load` が印を立てた直後に `TakeOpenStart`、`CheckDirectory` のあと・スキーマの修復と Doctor の前に `checkExternal`。結果は `Binder.TakeExternalReport`
+- API: 名前は変えず、`TakeDoctorReport` の `json.DoctorReport` に `external`（`count` / `commits`〔記録した人付き。最大 20 件〕/ `rewound` / `unrecorded` / `crashed`）を足した。ブランチの名前が変わったのも `rewound` で見せる
+- 画面（`app/doctorReport.js`）: 外部の記録 → 記録したテーブル → Doctor の修復の順に 1 つの本文にまとめる。全角の句点で終わる文のあとは空白を入れずにつなぐ。
+  詳細に記録の一覧（日時・記録した人・1 行目）と記録したファイル。本文が失われた修復があれば warning、無ければ info。言語ファイルに `external.*`
+- テスト: `external_test.go`（件数と順・システム署名を数えない・何も無い・巻き戻し・比べる相手が無い・記録されていない `binder.json`・落ちたあと〔Binder / 外部のツール〕・開き直しの間・`LockRepository` で上書きしない）、
+  `api/external_test.go`、`src/__tests__/doctorReport.test.js`。`LockRepository` で上書きしない条件を外すとテストが落ちることを確かめた
+- 手元の実際のバインダー（`Documents\binder` の 9 つ）は、どれも記録されていない `db/` が無かった（普段の操作で誤って知らせることは無さそう）
+- まだ確かめていないこと: 画面のアプリで開いたときのスナックバーと詳細の見え方。
+  エージェントが git の `core.autocrlf` で改行を変えて記録した CSV は、中身が HEAD と違って見え、開いたときに 1 度だけ「記録されていなかった」として記録し直されるかもしれない
+
 ## MCP サーバにする場合（保留）
 
 MCP で得られるのは 2 つで、どちらも今は別の手段で代わりにしている。
@@ -227,7 +249,7 @@ aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単
 
 1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 2. 穴 2 を `MinRequiredAppVersion` で塞ぐか、注意書きで済ませるか
-3. ~~穴 3~~ — 2026-11-26 に決めた（上の「決めたこと」）。残りは「作るもの」
+3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 4. MCP サーバに進むか（進むなら、上の「入れる前に決めること」）
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。
