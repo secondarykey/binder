@@ -43,14 +43,17 @@ cd _cmd/mcp; go build -ldflags="-w -s" -o bin/binder-mcp.exe .
 - aibow は MCP のツールを全部、実行する前に確認する。読むだけのツール（`list_binders`・`get_tree`・`read`・`search`・`history`）は「確認しない」にしておくと楽。
   書くツールは確認を残しておくと、何をしようとしているかが見える
 
-### aibow ではシステムプロンプトに説明を貼る
+### サーバの説明（instructions）が渡っているか
 
 binder-mcp は、Binder の使い方（ツリーの形・本文で使える `{{drawDiagram "ID"}}` などの関数・終わったら `record` で記録する・消すのは頼まれたときだけ）を、
-MCP のサーバの説明（instructions）としてクライアントに渡している。**今の aibow は、この説明をモデルに渡していない**（2026-11-26 に aibow のコードで確かめた）。
-そのため aibow で使うときは、`mcptool/instructions.go` の `Instructions` の文をそのまま、会話かプロファイルのシステムプロンプトに貼る。
-貼らなくてもツールの説明だけで動くが、関数の書き方や記録のしかたを外しやすい。
+MCP のサーバの説明（instructions）としてクライアントに渡している。
 
-aibow がサーバの説明をモデルに渡すようになれば、この手順は要らない（aibow の側の改善の候補。汎用の MCP の機能なので、Binder の事情は書かずに頼める）。
+aibow は、0.10.0 の次の版からこの説明をモデルに渡す（aibow の仕様 0066。2026-11-26 に aibow の `features` に入った）。
+会話で `binder` のツールを選んでいれば、システムプロンプトのいちばん後ろに `# MCP server instructions` → `## binder` として入る。
+渡ったかは、会話の「モデルに渡した文字列」で見る。
+
+0.10.0 までの aibow は説明を渡さない。その版で使うときは、`mcptool/instructions.go` の `Instructions` の文をそのまま、会話かプロファイルのシステムプロンプトに貼る。
+貼らなくてもツールの説明だけで動くが、関数の書き方や記録のしかたを外しやすい。
 
 ### モデル
 
