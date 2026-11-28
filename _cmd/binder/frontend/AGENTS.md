@@ -42,7 +42,9 @@
 - AuthFields.jsx / AuthAccordion.jsx / RemoteSelect.jsx — リモート接続まわりの共通部品（ImportPanel / SendForm / Binder.jsx で共用）
 - components/editor/ — エディタ画面（`/editor/:mode/:id`）
   - **Component.jsx** — エディタ本体。画面の組み立て、入力の処理（キー操作・貼り付け・挿入・検索と置換）、保存、設定の同期を持つ（約 1500 行）。
-    打鍵以外で本文へ入れるとき（ツールバー・メニュー・置換・オートコンプリート）は `insertIntoEditor` を通す（読み込み中は入れない・Ctrl+Z で戻せる）。
+    打鍵以外で本文へ入れるとき（ツールバー・メニュー・置換・オートコンプリート・表の編集）は `insertIntoEditor` を通す（読み込み中は入れない・Ctrl+Z で戻せる）。
+    `textarea.value` へ代入すると Ctrl+Z で戻せなくなるので、本文を変える新しい処理でも代入はしない。
+    キー操作（共有の `handleMarkdownKeyDown`）は `replaceTextareaValue`（`@shared/editor/markdown-keys`）で入れている。
     入力中として本文を差し替えるとき（打鍵・貼り付け・キー操作）は `editText`、すぐプレビューを作り直すときは `setText`
   - **useEditorDocument.js** — 開いているもの。本文・名前などの読み込み（種類ごとの `openNote` / `openDiagram` / `openTemplate` / `openWithoutEditor`）と、
     いつプレビューを作るか（開いた直後は即時・入力中は 500ms デバウンス・読み込み中は作らない）。
@@ -80,7 +82,7 @@
 - **バインダーに書くボタン・メニュー・キー操作を足したら、読み取り専用では出さない**（保存・作成・名前の変更・削除・移動・記録・公開・取り込み・復元・設定の保存）。
   出し忘れても Go が断る（「読み取り専用で開いています」）ので壊れはしないが、押せるのに失敗するボタンになる
 - 見る・コピー・ダウンロード・ブラウザで開く・アプリの設定（`setting.json`）は読み取り専用でも使える
-- エディタの本文は共有の `EditorArea` に `readOnly` を渡す。キーで本文を書き換える処理（`handleMarkdownKeyDown` など）は `textarea.value` を直接書くので、`readOnly` 属性だけでは止まらない。呼ぶ側で止める
+- エディタの本文は共有の `EditorArea` に `readOnly` を渡す。キーで本文を書き換える処理（`handleMarkdownKeyDown` など）は `execCommand` が効かないと `textarea.value` へ代入するので、`readOnly` 属性だけでは止まらない。呼ぶ側で止める
 
 ## テーマ・言語の利用
 

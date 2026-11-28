@@ -17,7 +17,9 @@ _cmd/shared/frontend/editor/
   useViewZoom.js       表示倍率のフック（ペインに付けて Ctrl+ホイール・Ctrl+0 を拾う）
   ZoomIndicator.jsx    表示倍率を変えたときに出す枠（110% / − / ＋ / リセット）
   view-state.js        textarea のカーソル・選択範囲・スクロールの取り出しと復元（Lite のタブ切り替え）
-  markdown-keys.js     Markdown 入力支援（リスト継続・引用継続等）
+  markdown-keys.js     Markdown 入力支援（リスト継続・引用継続等）。本文は replaceTextareaValue で変える
+                       （execCommand で入れて Ctrl+Z で戻せるようにする。input イベントは止める）。
+                       テストは Binder 側の src/__tests__/markdownKeysUndo.test.js
   useAutocomplete.js   汎用オートコンプリートフック
   mermaid-candidates.js Mermaidオートコンプリートのデータ定義
   engines/

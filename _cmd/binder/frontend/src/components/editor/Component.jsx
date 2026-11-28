@@ -139,6 +139,8 @@ function Editor(props) {
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [tableDialogLines, setTableDialogLines] = useState([]);
   const [tableRange, setTableRange] = useState({ start: 0, end: 0 });
+  // 閉じたときの表（閉じ切ってから入れる。handleTableExited）
+  const tableResultRef = useRef(null);
 
   // スニペット
   const [snippets, setSnippets] = useState({ markdowns: [], diagrams: [], templates: [] });
@@ -938,11 +940,12 @@ function Editor(props) {
     }
 
     // 読み取り専用では、本文を書き換えるキー操作（リストの続き・Tab・Ctrl+B など）をしない。
-    // 共有のハンドラは textarea.value を直接書き換えるので、readOnly 属性だけでは止まらない
+    // 共有のハンドラは execCommand が効かないと textarea.value へ代入するので、readOnly 属性だけでは止まらない
     if (readOnly) return;
 
     // Enter（リストの続き・インデント）/ Tab / Ctrl+B・I・K は、Lite と同じ共有のハンドラに任せる。
-    // textarea.value を直接書き換えるので、変わった本文をここで state と保存へ反映する
+    // 本文は execCommand で変わる（Ctrl+Z で戻せる）が、input イベントは止めて onChange に届かないので、
+    // 変わった本文をここで state と保存へ反映する
     handleMarkdownKeyDown(e, composingRef, applyTyped, editorSettingRef.current?.tabSize || 4);
   }
 
@@ -1017,18 +1020,24 @@ function Editor(props) {
    */
   const handleTableClose = (newMarkdown) => {
     setTableDialogOpen(false);
-    if (newMarkdown === null) return;
+    tableResultRef.current = newMarkdown === null ? null : { markdown: newMarkdown, range: tableRange };
+  };
+
+  /**
+   * テーブル編集ダイアログが閉じ切ったら、編集した表を本文へ入れる。
+   * ダイアログが開いている間は textarea にフォーカスを移せず execCommand が効かないので、閉じ切るのを待つ。
+   * insertIntoEditor で入れるので、元に戻す（Ctrl+Z）の対象になる
+   */
+  const handleTableExited = () => {
+    const result = tableResultRef.current;
+    tableResultRef.current = null;
+    if (!result) return;
     const textarea = document.querySelector("#editor");
     if (!textarea) return;
-    const newText =
-      textarea.value.substring(0, tableRange.start) +
-      newMarkdown +
-      textarea.value.substring(tableRange.end);
-    textarea.value = newText;
-    setTimeout(() => {
-      setText(newText);
-      saveText(mode, id, newText);
-    }, 500);
+    const { markdown, range } = result;
+    // 変えずに閉じたときは入れない（未記録にしない・元に戻すの記録を増やさない）
+    if (textarea.value.substring(range.start, range.end) === markdown) return;
+    insertIntoEditor(markdown, range);
   };
 
   /**
@@ -1218,6 +1227,7 @@ function Editor(props) {
     // ダイアログ
     fontDialogClose: handleFontDialogClose,
     tableClose: handleTableClose,
+    tableExited: handleTableExited,
     closeParseError: () => setParseErrorDlg(false),
     closeParseWarning: () => setParseWarningDlg(false),
   });
@@ -1455,6 +1465,7 @@ function Editor(props) {
         open={tableDialogOpen}
         tableLines={tableDialogLines}
         onClose={h.tableClose}
+        onExited={h.tableExited}
       />
 
       {/** パースエラー・警告の詳細ダイアログ */}

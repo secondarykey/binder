@@ -308,6 +308,60 @@ export function scrollCaretIntoView(textarea, options = {}) {
 }
 
 /**
+ * textarea の本文を value に変える。元に戻す（Ctrl+Z）の対象になるように、
+ * 今の本文と value で違う範囲だけを選んで execCommand で入れる。
+ *
+ * textarea.value へ代入するとブラウザの元に戻すの記録に残らない。
+ * execCommand が使えない・効かなかったとき（テストの jsdom など）は代入にする。
+ *
+ * execCommand が出す input イベントは textarea で止める（React の onChange に届けない）。
+ * 反映は呼び出し側が受け取った値で行うため。届くと打鍵と同じに扱われ、
+ * オートコンプリートが開く（図の編集では Enter のたびに候補が出て、次の Enter で候補が入る）。
+ *
+ * @param {HTMLTextAreaElement} textarea - 対象の textarea 要素
+ * @param {string} value - 入れたあとの本文
+ */
+export function replaceTextareaValue(textarea, value) {
+  const old = textarea.value;
+  if (old === value) return;
+
+  // 前と後ろの同じ部分を除いた範囲だけを置き換える（記録が小さく、スクロールも動きにくい）
+  let start = 0;
+  const max = Math.min(old.length, value.length);
+  while (start < max && old[start] === value[start]) start++;
+  let oldEnd = old.length;
+  let newEnd = value.length;
+  while (oldEnd > start && newEnd > start && old[oldEnd - 1] === value[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  const insert = value.substring(start, newEnd);
+
+  let done = false;
+  if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+    // React はルートで拾うので、textarea で止めれば onChange は呼ばれない（execCommand は同期で input を出す）
+    const stopInput = (ev) => ev.stopPropagation();
+    textarea.addEventListener('input', stopInput);
+    try {
+      if (document.activeElement !== textarea) textarea.focus();
+      textarea.setSelectionRange(start, oldEnd);
+      // 空文字の insertText で選択範囲を消せない WebView があるので、消すだけのときは delete にする
+      if (insert === '') {
+        document.execCommand('delete', false);
+      } else {
+        document.execCommand('insertText', false, insert);
+      }
+      done = textarea.value === value;
+    } catch {
+      done = false;
+    } finally {
+      textarea.removeEventListener('input', stopInput);
+    }
+  }
+  if (!done) textarea.value = value;
+}
+
+/**
  * textarea の keydown イベントハンドラ。
  * IME 入力中は無視し、Enter キーおよび Ctrl+B/I/K、Tab/Shift+Tab を処理する。
  *
@@ -329,7 +383,7 @@ export function handleMarkdownKeyDown(e, composingRef, onChange, tabSize = 4) {
       const textarea = e.target;
       const result = handleMarkdownFormat(textarea, key);
       if (result.handled) {
-        textarea.value = result.value;
+        replaceTextareaValue(textarea, result.value);
         textarea.selectionStart = result.selectionStart;
         textarea.selectionEnd = result.selectionEnd;
         onChange(result.value);
@@ -349,7 +403,7 @@ export function handleMarkdownKeyDown(e, composingRef, onChange, tabSize = 4) {
     const textarea = e.target;
     const result = handleMarkdownTab(textarea, e.shiftKey, tabSize);
     if (result.handled) {
-      textarea.value = result.value;
+      replaceTextareaValue(textarea, result.value);
       textarea.selectionStart = result.selectionStart;
       textarea.selectionEnd = result.selectionEnd;
       onChange(result.value);
@@ -372,7 +426,7 @@ export function handleMarkdownKeyDown(e, composingRef, onChange, tabSize = 4) {
   const result = handleMarkdownEnter(textarea);
 
   if (result.handled) {
-    textarea.value = result.value;
+    replaceTextareaValue(textarea, result.value);
     textarea.selectionStart = result.cursor;
     textarea.selectionEnd = result.cursor;
     onChange(result.value);

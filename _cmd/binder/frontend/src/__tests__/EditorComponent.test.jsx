@@ -69,6 +69,77 @@ describe('EditorComponent', () => {
     expect(container.querySelector('#dataViewer').classList.contains('hidden')).toBe(false);
   });
 
+  // 表の編集は、ダイアログが閉じ切ってから insertIntoEditor（execCommand）で入れる（Ctrl+Z で戻せる）
+  it('表の編集を閉じたら、閉じ切ってから表の範囲へ入れる', async () => {
+    const body = 'x\n\n|a|b|\n|-|-|\n|1|2|\n\ny';
+    OpenNote.mockImplementation(() => Promise.resolve(body));
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container, getByRole } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/note/table']}>
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+    await waitFor(() => expect(editor().value).toBe(body));
+
+    const calls = [];
+    document.execCommand = vi.fn((cmd, _ui, str) => {
+      calls.push({ cmd, str, start: editor().selectionStart, end: editor().selectionEnd });
+    });
+    editor().setSelectionRange(4, 4);
+    fireEvent.click(container.querySelector('#editorMenu button[aria-label="table-edit"]'));
+    const dialog = getByRole('dialog');
+    fireEvent.click(dialog.querySelector('button[aria-label="close"]'));
+    // ダイアログが閉じ切るまでは入れない
+    expect(document.execCommand).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.execCommand).toHaveBeenCalled());
+    const start = body.indexOf('|a|');
+    const end = body.indexOf('\n\ny');
+    expect(calls).toEqual([{
+      cmd: 'insertText',
+      str: '| a | b |\n| --- | --- |\n| 1 | 2 |',
+      start, end,
+    }]);
+
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
+  it('表を変えずに閉じたら、本文へ入れない', async () => {
+    const body = '| a | b |\n| --- | --- |\n| 1 | 2 |';
+    OpenNote.mockImplementation(() => Promise.resolve(body));
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container, getByRole, queryByRole } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/note/table2']}>
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+    await waitFor(() => expect(editor().value).toBe(body));
+
+    document.execCommand = vi.fn();
+    editor().setSelectionRange(2, 2);
+    fireEvent.click(container.querySelector('#editorMenu button[aria-label="table-edit"]'));
+    fireEvent.click(getByRole('dialog').querySelector('button[aria-label="close"]'));
+    await waitFor(() => expect(queryByRole('dialog')).toBeNull());
+    await act(async () => {});
+    expect(document.execCommand).not.toHaveBeenCalled();
+    expect(editor().value).toBe(body);
+
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
   // ノートからノートへ移るとき、読み終えるまで前の本文を出したままにする（空を挟むと点滅する）
   it('ノートを切り替えても、読み終えるまで本文を空にしない', async () => {
     const pending = {};
