@@ -120,6 +120,10 @@ Multi-OS Build の結果と配布物を確認し、問題なければこの節�
   リリースノートに「この版で開いたバインダーは 0.17.3 以前の Binder では開けなくなります」と必ず書く。
   同じ版で、binder-organize が書いている間のロック（開こうとすると「binder-organize が編集しています」）と、
   開いたときの外部の変更の知らせ（「前に閉じたあと、ほかで N 件記録されています」）が入る。どちらも画面ではまだ見ていないので、リリース版で表示を確かめる
+- **binder-mcp を別の zip で出す**（2026-11-29。`binder-mcp-<版>_<OS>_<arch>.zip` が 3 OS 分、本体の zip と並ぶ）。
+  タグビルドではまだ通していない。macOS は `_cmd/mcp` の `sign:notarize`（codesign と notarytool を直接呼ぶ）で署名・notarize する。
+  リリースに 6 つの zip が並ぶこと、macOS で落とした binder-mcp がターミナルから起動できること（`_docs/macos-signing.md` の「検証」）、
+  Windows・Linux で `-h` が出ることを確かめる。リリースノートに binder-mcp の zip の説明（エージェントの設定に書く exe。`_docs/binder-mcp.md`）を書く
 
 ## リリース時の注意（Linux: ランナーの固定）
 

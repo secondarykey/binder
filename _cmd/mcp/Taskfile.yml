@@ -23,3 +23,39 @@ tasks:
       - go build -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" .
     env:
       CGO_ENABLED: '1'
+
+  # macOS 用: Developer ID で署名して notarize する（release.yml が Secrets のあるときに呼ぶ。_docs/macos-signing.md）。
+  # wails3 tool sign は素の実行ファイルに --timestamp を付けず notarize もしないので、codesign と notarytool を直接呼ぶ。
+  # notarize には hardened runtime（--options runtime）と secure timestamp が要る。
+  # 素の実行ファイルには staple できないので、Gatekeeper は起動したときに Apple のサーバへ確かめに行く
+  sign:notarize:
+    summary: Signs binder-mcp with Developer ID and notarizes it (macOS)
+    platforms: [darwin]
+    deps:
+      - task: build
+    vars:
+      BIN: "{{.BIN_DIR}}/{{.APP_NAME}}"
+      ZIP: "{{.BIN_DIR}}/notarize.zip"
+      RESULT: "{{.BIN_DIR}}/notarize.json"
+    cmds:
+      - codesign --force --options runtime --timestamp --sign "{{.SIGN_IDENTITY}}" "{{.BIN}}"
+      - codesign --verify --strict --verbose=2 "{{.BIN}}"
+      - ditto -c -k --keepParent "{{.BIN}}" "{{.ZIP}}"
+      # 結果は終了コードではなく status で見る（Invalid でも submit 自体は成功することがあるため）
+      - |
+        xcrun notarytool submit "{{.ZIP}}" --keychain-profile "{{.KEYCHAIN_PROFILE}}" --wait --output-format json > "{{.RESULT}}"
+        cat "{{.RESULT}}"; echo
+        status=$(plutil -extract status raw -o - "{{.RESULT}}")
+        if [ "$status" != "Accepted" ]; then
+          id=$(plutil -extract id raw -o - "{{.RESULT}}")
+          xcrun notarytool log "$id" --keychain-profile "{{.KEYCHAIN_PROFILE}}" || true
+          echo "notarize: $status"
+          exit 1
+        fi
+      # bin/ に残すのは exe だけ（release.yml が bin/ をそのまま zip にする）
+      - rm -f "{{.ZIP}}" "{{.RESULT}}"
+    preconditions:
+      - sh: '[ -n "{{.SIGN_IDENTITY}}" ]'
+        msg: "SIGN_IDENTITY が要ります（release.yml は Secrets の MACOS_SIGN_IDENTITY を渡す）"
+      - sh: '[ -n "{{.KEYCHAIN_PROFILE}}" ]'
+        msg: "KEYCHAIN_PROFILE が要ります（xcrun notarytool store-credentials で作った名前）"

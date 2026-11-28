@@ -81,7 +81,7 @@ binder-mcp。エージェント（aibow・Claude Desktop・Claude Code など）
 |---|---|
 | `main.go` | 入口。ログ（ファイルだけ。標準出力はプロトコル専用）、`fs.SetOpenTool`、`mcptool` の `Manager` とサーバを作って stdio で動かす。`-binder` で既定のバインダー |
 | `version` | 版（`main.go` が `//go:embed` で読む。Binder・Lite と同じ番号で、`version.go` が一緒に書き換える）。移行が要るバインダー・新しすぎるバインダーを断るのに使う |
-| `Taskfile.yml` | `build` タスク（`go build`）。Wails のアプリではないが、`wails3 build` と `local:install` を Binder・Lite と同じように使えるようにしている |
+| `Taskfile.yml` | `build` タスク（`go build`）。Wails のアプリではないが、`wails3 build` と `local:install` を Binder・Lite と同じように使えるようにしている。macOS 用の `sign:notarize`（Developer ID 署名と notarize。release.yml が使う）もここ |
 
 ```bash
 cd _cmd/mcp && wails3 build    # bin/binder-mcp.exe に出る（中身は go build -trimpath -buildvcs=false -ldflags="-w -s"）

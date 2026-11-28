@@ -27,6 +27,20 @@ ad-hoc 署名にフォールバックするため、証明書がなくてもワ�
 | notarize / staple | あり | なし |
 | 実機での起動 | そのまま起動可能 | `xattr` での回避が必要 |
 
+### binder-mcp（素の実行ファイル）
+
+binder-mcp は `.app` ではない素の実行ファイルなので、`_cmd/mcp/Taskfile.yml` の `sign:notarize` で別に署名する。
+`wails3 tool sign` は素の実行ファイルに `--timestamp` を付けず notarize もしないため、`codesign` と `notarytool` を直接呼んでいる。
+
+| ステップ | 署名あり | 署名なし（フォールバック） |
+|---|---|---|
+| ビルド | `wails3 task sign:notarize`（`_cmd/mcp`） | `wails3 build` |
+| 署名 | Developer ID + hardened runtime + secure timestamp | リンカが付ける ad-hoc |
+| notarize | あり（結果の status が `Accepted` でなければ失敗にし、ログを出す） | なし |
+| staple | できない（素の実行ファイルは ticket を持てない。Gatekeeper は起動時に Apple のサーバへ確かめる） | なし |
+
+成果物は `binder-mcp-<版>_darwin_arm64.zip`（本体の zip とは別）。
+
 ## 必要な Secrets
 
 | Secret 名 | 内容 |
@@ -110,6 +124,14 @@ spctl -a -vvv -t install binder.app
 
 # notarization ticket が staple されているか
 xcrun stapler validate binder.app
+```
+
+binder-mcp は staple できないので、ブラウザで zip を落として Finder で展開し（quarantine が付いた状態）、ターミナルから起動して確かめる。
+
+```bash
+codesign -dv --verbose=4 binder-mcp   # Authority が Developer ID Application、flags に runtime、Timestamp がある
+xattr -p com.apple.quarantine binder-mcp   # 付いていることを確かめる
+./binder-mcp -h                        # 止められずに使い方が出れば配布できている
 ```
 
 ## 注意点
