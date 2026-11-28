@@ -82,15 +82,38 @@ aibow は、0.10.0 の次の版からこの説明をモデルに渡す（aibow �
 
 ## 3'. Claude Code・Claude Desktop に足す（aibow の代わりに）
 
-**Claude Code**（https://code.claude.com/docs/en/mcp。2026-11-26 に確かめた）:
+### Claude Code
+
+https://code.claude.com/docs/en/mcp（2026-11-26 に確かめた）。
+
+**バインダーのフォルダで足す（おすすめ）**。そのバインダーのフォルダで Claude Code を起動したときだけ使える。aibow の作業フォルダ（`${workdir}`）と同じ使い方になる:
 
 ```powershell
-claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe -binder D:/binders/試し用
+cd D:\binders\試し用
+```
+```powershell
+claude mcp add --transport stdio binder -- D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe -binder D:/binders/試し用
 ```
 
-- オプションは名前（`binder`）の前、`--` のあとに exe と引数。`--scope` は `local`（既定。そのフォルダだけ）・`user`（どこでも）・`project`（`.mcp.json` に書く）
-- 消すときは `claude mcp remove binder`
+- `--scope` を書かなければ `local`（そのフォルダだけ）。設定は Claude Code の自分用の設定に入り、バインダーの中には何もできない
+- `--scope project` は使わない。バインダーに `.mcp.json` ができる（バインダーに AI 向けのファイルを置かない方針。[ai-editing.md](ai-editing.md) の「方針」）
+- あとはそのフォルダで `claude` を起動し、「ツリーを見せて」のように頼む
+- 別のバインダーでも使うなら、そのフォルダでも同じように足す（`-binder` をそのフォルダにする）
+
+**どこからでも使う**。`--scope user` で足し、`-binder` を省く。モデルが `list_binders`（Binder で開いた履歴）から選ぶか、パスを聞いてくる:
+
+```powershell
+claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe
+```
+
+- オプションは名前（`binder`）の前、`--` のあとに exe と引数
+- 消すときは `claude mcp remove binder`（足したときの scope が複数あれば `--scope` も付ける）
 - Claude Code はサーバの説明（instructions）を読む（4,096 文字まで。binder-mcp のものは 1,604 文字）。システムプロンプトに貼らなくてよい
+
+### Claude Desktop
+
+https://modelcontextprotocol.io/docs/develop/connect-local-servers。`%APPDATA%\Claude\claude_desktop_config.json` に書き、Claude Desktop を起動し直す。
+作業フォルダの考え方が無いので、バインダーは `-binder` で決めるか、省いて会話の中でパスを伝える。
 
 **Claude Desktop**（https://modelcontextprotocol.io/docs/develop/connect-local-servers）: `%APPDATA%\Claude\claude_desktop_config.json` に書き、Claude Desktop を起動し直す。
 
@@ -107,6 +130,10 @@ claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_c
 
 - JSON の中の `\` は `\\` と書く。ログは `%APPDATA%\Claude\logs`（`mcp*.log`）
 - Claude Desktop がサーバの説明を使うかは、公式の文書では確かめられなかった。説明が効いていないようなら、会話の最初に `mcptool/instructions.go` の文を貼る
+
+### claude.ai（ブラウザ）
+
+使えない。binder-mcp はこの PC で動く stdio のサーバで、claude.ai がつなげるのはインターネットから届くサーバだけ。
 
 ## 4. 頼んでみる
 
