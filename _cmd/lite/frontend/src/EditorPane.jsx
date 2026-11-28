@@ -75,8 +75,13 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
       if (active && active !== textarea && active !== document.body && active !== hiddenFocusRef.current) return;
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
-      hiddenFocusRef.current.focus();
+      const relay = hiddenFocusRef.current;
+      relay.focus();
       requestAnimationFrame(() => {
+        // 中継は readOnly にしていないので、中継にいる間に打った文字が入ることがある。捨てる
+        relay.value = '';
+        // 戻す前にクリック等で別の欄へ移っていれば奪い返さない
+        if (document.activeElement !== relay) return;
         textarea.focus();
         textarea.setSelectionRange(start, end);
       });
@@ -257,14 +262,16 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
 
   return (
     <Box id="editorContent" ref={view.ref} sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-      {/* IME リセット用 hidden input */}
+      {/* IME リセット用 hidden input。
+        * readOnly にしない: Wails v3.0.0 ではウィンドウに戻るたびに Wails も WebView へフォーカスを戻し、
+        * そこに readOnly の欄への中継が重なると、元の欄に戻しても IME が無効のまま残る */}
       <input
         ref={hiddenFocusRef}
         type="text"
         tabIndex={-1}
         aria-hidden="true"
+        autoComplete="off"
         style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
-        readOnly
       />
       <Autocomplete
         isOpen={ac.isOpen}
