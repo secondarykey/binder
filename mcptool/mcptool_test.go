@@ -341,6 +341,9 @@ func TestIdleClose(t *testing.T) {
 func TestBinderArg(t *testing.T) {
 	s := newSession(t, "mcp_arg", time.Hour)
 	s.fails("get_tree", map[string]any{"binder": t.TempDir()}, "is not a binder")
+	// 引用符ごと渡されても外して読む（相対パスとしてカレントフォルダに足さない）
+	s.ok("get_tree", map[string]any{"binder": `"` + s.dir + `"`})
+	s.ok("get_tree", map[string]any{"binder": ` '` + s.dir + `' `})
 	if out := s.ok("list_binders", nil); !strings.Contains(out, s.dir) || !strings.Contains(out, "(default)") {
 		t.Fatalf("list_binders = %s", out)
 	}

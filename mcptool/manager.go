@@ -84,6 +84,7 @@ func NewManager(opts Options) (*Manager, error) {
 			return nil, xerrors.Errorf("version %q error: %w", opts.AppVersion, err)
 		}
 	}
+	opts.DefaultBinder = cleanPath(opts.DefaultBinder)
 	m := &Manager{
 		opts:    opts,
 		version: v,
@@ -204,10 +205,11 @@ func (m *Manager) use(path string, write bool) (*entry, error) {
 
 // resolve はツールに渡されたパス（空なら既定のバインダー）を、バインダーの絶対パスにする。
 func (m *Manager) resolve(path string) (string, error) {
-	if strings.TrimSpace(path) == "" {
+	path = cleanPath(path)
+	if path == "" {
 		path = m.opts.DefaultBinder
 	}
-	if strings.TrimSpace(path) == "" {
+	if path == "" {
 		return "", errors.New("binder is required: pass the binder path (list_binders shows the binders opened in Binder)")
 	}
 	dir, err := filepath.Abs(path)
@@ -218,6 +220,22 @@ func (m *Manager) resolve(path string) (string, error) {
 		return "", xerrors.Errorf("%s is not a binder (no %s)", dir, fs.BinderMetaFile)
 	}
 	return dir, nil
+}
+
+// cleanPath は、パスの前後の空白と、前後を囲む引用符（" か '）を外す。
+// 設定の args にシェルの癖で "${workdir}" と引用符ごと書く・モデルが引用符ごと渡すことがある。
+// 引用符が付いたままだと相対パスとして読まれ、カレントフォルダ（aibow では作業フォルダ）に足されて
+// 「作業フォルダ\"作業フォルダ"」のように重なる。
+func cleanPath(path string) string {
+	path = strings.TrimSpace(path)
+	for len(path) >= 2 {
+		f, l := path[0], path[len(path)-1]
+		if (f != '"' && f != '\'') || f != l {
+			break
+		}
+		path = strings.TrimSpace(path[1 : len(path)-1])
+	}
+	return path
 }
 
 // checkCompat は、このプログラムでそのまま開けるバインダーかを確かめる。
