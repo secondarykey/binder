@@ -9,11 +9,12 @@ binder-mcp は、バインダーを MCP のツールとしてエージェント�
 `main` に入れたあと、リポジトリのフォルダで:
 
 ```powershell
-cd _cmd/mcp; go build -ldflags="-w -s" -o bin/binder-mcp.exe .
+cd _cmd/mcp; wails3 build
 ```
 
-- `-ldflags="-w"` は外さない。外すと Windows で「この OS で実行できるアプリケーションではない」となり起動しない（`_cmd/README.md`）
+- 中身は `go build -ldflags="-w -s"`（`_cmd/mcp/Taskfile.yml`）。手で `go build` するときも `-ldflags="-w"` は外さない。外すと Windows で「この OS で実行できるアプリケーションではない」となり起動しない（`_cmd/README.md`）
 - できた exe の場所（例 `D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe`）を、下の設定に書く
+- ローカルデプロイ（AGENTS.md）を使っているなら、`go run ./_cmd/install.go` で Binder・Lite と同じ場所へ入る。設定にはそちらのパスを書いてもよい
 - 確かめるなら `bin/binder-mcp.exe -h`（`-binder` と `-debug` が出る）
 
 ## 2. 試し用のバインダーを用意する

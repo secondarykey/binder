@@ -14,7 +14,7 @@
 | [`mcp/`](#mcp) | binder-mcp（バインダーを MCP のツールとしてエージェントに見せる exe） |
 | [`gen/`](#gen) | DAO（`db/*_dao.go`）の生成器 |
 | [`version.go`](#versiongo) | バージョンの変更・同期 |
-| [`install.go`](#installgo) | Binder と Lite をまとめてローカルに入れる |
+| [`install.go`](#installgo) | Binder・Lite・binder-mcp をまとめてローカルに入れる |
 | `go.mod` | `version.go` / `install.go` のためのモジュール。今は標準ライブラリだけを使う |
 
 ## binder/
@@ -81,9 +81,10 @@ binder-mcp。エージェント（aibow・Claude Desktop・Claude Code など）
 |---|---|
 | `main.go` | 入口。ログ（ファイルだけ。標準出力はプロトコル専用）、`fs.SetOpenTool`、`mcptool` の `Manager` とサーバを作って stdio で動かす。`-binder` で既定のバインダー |
 | `version` | 版（`main.go` が `//go:embed` で読む。Binder・Lite と同じ番号で、`version.go` が一緒に書き換える）。移行が要るバインダー・新しすぎるバインダーを断るのに使う |
+| `Taskfile.yml` | `build` タスク（`go build`）。Wails のアプリではないが、`wails3 build` と `local:install` を Binder・Lite と同じように使えるようにしている |
 
 ```bash
-cd _cmd/mcp && go build -ldflags="-w -s" -o bin/binder-mcp.exe .
+cd _cmd/mcp && wails3 build    # bin/binder-mcp.exe に出る（中身は go build -trimpath -buildvcs=false -ldflags="-w -s"）
 ```
 
 **`-ldflags="-w"` は外さない**。ルートのパッケージが cgo（`chai2010/webp`）を使うので外部リンカ（MinGW）を通り、Go のデバッグ情報（DWARF）を残すと、
@@ -119,12 +120,12 @@ go run ./_cmd/version.go         # version ファイルの版をほかのファ�
 
 ## install.go
 
-Binder と Lite の `wails3 task local:install` を続けて動かす（Binder → Lite）。
-両方の `Taskfile.local.yml` が要る。ワークツリーでは動かさない（`wails3 build` の npm install が node_modules の Junction を壊す）。
+Binder・Lite・binder-mcp の `wails3 task local:install` を続けて動かす（Binder → Lite → binder-mcp）。
+3 つの `Taskfile.local.yml` が要る。ワークツリーでは動かさない（`wails3 build` の npm install が node_modules の Junction を壊す）。
 詳しくは AGENTS.md の「ローカルデプロイ」。
 
 ```bash
 go run ./_cmd/install.go
-go run ./_cmd/install.go -only lite             # 片方だけ
-go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数は両方の task へ渡す
+go run ./_cmd/install.go -only mcp              # 1 つだけ（binder / lite / mcp）
+go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数はどの task へも渡す
 ```

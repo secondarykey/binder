@@ -1,0 +1,25 @@
+version: '3'
+
+# binder-mcp のビルド。Wails のアプリではないが、Binder・Lite と同じく
+# `wails3 build`（= このファイルの build タスク）と `wails3 task local:install` で動かせるようにしている。
+
+includes:
+  # 個人用のローカルデプロイ（git 管理外。無ければ何も増えない）。作り方は AGENTS.md「ローカルデプロイ」
+  local:
+    taskfile: Taskfile.local.yml
+    optional: true
+
+vars:
+  APP_NAME: "binder-mcp"
+  BIN_DIR: "bin"
+
+tasks:
+  build:
+    summary: Builds binder-mcp
+    cmds:
+      # -ldflags の -w は外さない。ルートのパッケージが cgo（chai2010/webp）を使うので外部リンカを通り、
+      # DWARF を残すと Windows が起動しない exe になる（_cmd/README.md）。
+      # 標準入出力でつなぐので -H windowsgui は付けない
+      - go build -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" .
+    env:
+      CGO_ENABLED: '1'

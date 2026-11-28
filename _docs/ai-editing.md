@@ -369,8 +369,11 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
 - **まだのこと**:
   - aibow・Claude Desktop・Claude Code から実際に使う（モデルがツールと説明で迷わずに編集できるか）。設定の書き方と試す手順は [binder-mcp.md](binder-mcp.md)。
     aibow は 0.10.0 の次の版からサーバの説明（instructions）をモデルに渡す（2026-11-26 に aibow の `features` へ入った）。0.10.0 まではシステムプロンプトに貼る
-  - 配り方（リリースの zip に入れるか・別にするか）と、設定の書き方をどこに書くか（README か、マニュアルか）
-  - 手元の `Taskfile.local.yml` の `local:deploy` は、決めたファイルだけをコミットするので、`_cmd/mcp/version` を足す
+  - 配り方: ローカルは `_cmd/install.go` で Binder・Lite と同じ場所へ入れる（2026-11-29。`_cmd/mcp/Taskfile.yml` と手元の `Taskfile.local.yml`。`local:deploy` のコミットの対象に `_cmd/mcp/version` も足した）。
+    GitHub のリリースでは、本体の zip に入れず、使う人だけが落とす別の zip（`binder-mcp-<版>_<OS>_<arch>.zip`）を同じリリースに並べる方針。
+    版を Binder と揃えるため、別のリリースには分けない。まだ作っていない（macOS の署名・notarize をするか、Windows・Linux だけにするかが未決）
+  - 設定の書き方をどこに書くか（README か、マニュアルか）
+  - 先の案: Binder の中で MCP を動かす（上の「アプリの中でも動かせる形にしておく」）。そのときも binder-mcp は残し、Binder が動いていれば中継・いなければ自分で開く橋渡しにする案
   - 画面の「binder-mcp が編集しています」の表示（穴 1 の画面の確認と一緒に）
 
 ### aibow の部品を使う案
