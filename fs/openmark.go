@@ -62,18 +62,47 @@ type OpenInfo struct {
 	Host     string    `json:"host"`
 	App      string    `json:"app"`
 	OpenedAt time.Time `json:"openedAt"`
+	// Tool は、Binder ではない外部のツールがロックを持っているときの名前（例: "binder-organize"）。
+	// 外部のツールが同じロックを持つときに自分で書く。Binder 自身は書かない（空）。
+	// 入っていれば、開けなかったときのメッセージで「別の Binder」ではなくこの名前を出す
+	Tool string `json:"tool,omitempty"`
 }
 
 type openEntry struct {
 	file  *os.File
 	git   string
 	count int
+	// start は印を立てたとき（最初の 1 つ）の様子。TakeOpenStart で一度だけ取り出す
+	start *OpenStart
+	// skipLast が true なら、印を下ろすときに binder-last.json を書かない（SkipLastClose）
+	skipLast bool
+}
+
+// OpenStart は、このプロセスが印を立てたときに見つけたもの（lastclose.go）。
+// 開いたときに「前に Binder が閉じたあとの外部の変更」を知らせるのに使う。
+type OpenStart struct {
+	// Last は前に Binder が印を下ろしたときのブランチと HEAD。無ければ nil（初めて・古い版で閉じた）
+	Last *LastClose
+	// Stale は印を立てる前に残っていた binder-open.json。正しく閉じれば消えるので、
+	// 残っていれば前に開いていたもの（Binder か外部のツール）が落ちた
+	Stale *OpenInfo
 }
 
 var (
 	openMu      sync.Mutex
 	openEntries = map[string]*openEntry{}
+	// openTool は、このプロセスが立てる印の binder-open.json に書くツールの名前（SetOpenTool）。Binder 本体は空
+	openTool string
 )
+
+// SetOpenTool は、このプロセスが立てる「開いている」印に、Binder ではない外部のツールとしての名前を入れる
+// （binder-open.json の tool）。binder-mcp など、Binder のコードでバインダーを開く別のプログラムが、起動したときに一度呼ぶ。
+// 入れておくと、そのツールが開いている間に Binder で開こうとしたとき「{{tool}} が編集しています」と出る。
+func SetOpenTool(name string) {
+	openMu.Lock()
+	defer openMu.Unlock()
+	openTool = name
+}
 
 // openKey は同じバインダーを同じキーで引けるようにパスを正規化する。
 func openKey(dir string) string {
@@ -124,13 +153,50 @@ func AcquireOpen(dir string) error {
 		return xerrors.Errorf("tryLock(%s) error: %w", lockPath, err)
 	}
 
+	// 書き換える前に、前に開いていたものの印と、前に閉じたときの HEAD を控える
+	start := &OpenStart{}
+	if info, err := ReadOpenInfo(dir); err == nil {
+		start.Stale = info
+	}
+	if last, err := ReadLastClose(dir); err != nil {
+		log.Warnf("binder-last.json を読めません:\n%+v", err)
+	} else {
+		start.Last = last
+	}
+
 	// 情報の書き込みは失敗しても続ける（判定はロックで行うため）
 	if err := writeOpenInfo(gitDir); err != nil {
 		log.Warnf("binder-open.json の書き込みに失敗（開くのは続けます）:\n%+v", err)
 	}
 
-	openEntries[key] = &openEntry{file: f, git: gitDir, count: 1}
+	openEntries[key] = &openEntry{file: f, git: gitDir, count: 1, start: start}
 	return nil
+}
+
+// TakeOpenStart は、このプロセスが dir の印を立てたときの様子を返す（一度だけ。次からは nil）。
+// 印をすでに持っているときの AcquireOpen（閉じて開き直す操作の間など）では立て直さないので、
+// そのあとの Load では nil になる。そのときの HEAD の動きは Binder 自身のもの。
+func TakeOpenStart(dir string) *OpenStart {
+	openMu.Lock()
+	defer openMu.Unlock()
+	e, ok := openEntries[openKey(dir)]
+	if !ok {
+		return nil
+	}
+	s := e.start
+	e.start = nil
+	return s
+}
+
+// SkipLastClose は、印を下ろすときに binder-last.json を書かないようにする。
+// TakeOpenStart で様子を取り出したあと、外部の変更を知らせる前に開くのに失敗したときに使う
+// （書くと、知らせていない外部の変更が「Binder が見たもの」になってしまう）。
+func SkipLastClose(dir string) {
+	openMu.Lock()
+	defer openMu.Unlock()
+	if e, ok := openEntries[openKey(dir)]; ok {
+		e.skipLast = true
+	}
 }
 
 // IsOpenedElsewhere は、別のプロセスが dir を開いている（ロックを持っている）かを返す。
@@ -192,6 +258,17 @@ func ReleaseOpen(dir string) {
 	}
 	delete(openEntries, key)
 
+	// Binder が見た最後のブランチと HEAD を残す（次に開いたときに外部の変更と比べる）。
+	// 書くのは、開いたときの様子を Load が取り出した（＝外部の変更を確かめた）とき、または比べる相手がまだ無いときだけ。
+	// バインダーを開かずに書く操作（LockRepository・移行）で書くと、まだ知らせていない外部の変更が消える。
+	// 書けなくても閉じるのは続ける
+	unchecked := e.start != nil && e.start.Last != nil
+	if !e.skipLast && !unchecked {
+		if err := writeLastClose(e.git); err != nil {
+			log.Warnf("binder-last.json の書き込みに失敗:\n%+v", err)
+		}
+	}
+
 	// 情報を先に消し、ロックを外してからロックファイルを消す。
 	// Windows では開いているファイルは消せないため、閉じてから消す。
 	// 消せなくても（他のプロセスが覗いている瞬間など）、ロックが外れていれば「開いていない」と判定される
@@ -222,6 +299,7 @@ func writeOpenInfo(gitDir string) error {
 		Host:     host,
 		App:      app,
 		OpenedAt: time.Now(),
+		Tool:     openTool, // 呼び出し元（AcquireOpen）が openMu を持っている
 	}
 	buf, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {
@@ -255,5 +333,9 @@ func describeOpenInfo(info *OpenInfo) string {
 	if info == nil {
 		return "unknown process"
 	}
-	return fmt.Sprintf("pid=%d host=%s since=%s", info.PID, info.Host, info.OpenedAt.Format(time.RFC3339))
+	s := fmt.Sprintf("pid=%d host=%s since=%s", info.PID, info.Host, info.OpenedAt.Format(time.RFC3339))
+	if info.Tool != "" {
+		s += " tool=" + info.Tool
+	}
+	return s
 }

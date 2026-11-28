@@ -87,6 +87,10 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - **search.go** — 未実装スタブ
 - **index_recovery.go** — `Load()` 時の gitインデックス破損検出・自動復旧（詳細下記トラブルシュート節）
 - **openmark.go**（+ `openmark_windows.go` / `openmark_unix.go`）— 「開いている」印（下記）
+- **lastclose.go** — 外部の変更の知らせ（`_docs/ai-editing.md` の穴 3）。`.git/binder-last.json`（前に Binder が印を下ろしたときのブランチと HEAD）、
+  `CommitsSince`（そこから増えた記録。システム署名は数えない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
+  `binder-last.json` は `ReleaseOpen` の最後で書くが、`binder.Load` が `TakeOpenStart` で開いたときの様子を取り出したとき（か比べる相手がまだ無いとき）だけ。
+  バインダーを開かずに書く操作で書くと、まだ知らせていない外部の変更が消えるため
 - **readonly.go** — 読み取り専用で開く（`LoadReadOnly`）。書き込みを `ErrReadOnly` で断る `billy.Filesystem`（`readOnlyFS`）で開くので、
   ワークツリーも `.git` も一番下で止まる。billy を通らずに `os` で書く処理を足すときは、先頭で `checkWritable()` を呼ぶ（今は `merge.go` の取り込みの解決だけ）。
   エラーは `%w` で包む（`fmt.Errorf("...%+v")` で包むと `errors.Is(err, ErrReadOnly)` が届かず、画面に「異常が発生しました」が出る）
@@ -109,6 +113,8 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - 最後の `ReleaseOpen` で両方のファイルを消す（消せなくてもロックが外れていれば「開いていない」と判定される）
 - クラッシュで残ったファイルはロックされていないので「開いている」とは判定されない（次に開くときに書き換える）
 - ロックは Windows が `LockFileEx`（中身の読み取りを妨げないよう遠いオフセットの 1 バイト）、それ以外が `flock`
+- **外部のツールも同じロックを持つ**: binder-organize スキル（`scripts/Lock.ps1`）は書いている間だけ同じ範囲をロックし、`binder-open.json` の `tool`（`OpenInfo.Tool`）に自分の名前を書く。
+  Binder は `tool` を書かない。Binder のコードでバインダーを開く別のプログラム（binder-mcp）は、起動したときに `SetOpenTool(名前)` を呼ぶと、そのプロセスが立てる印に `tool` が入る。`tool` があれば API 層は「{{tool}} が編集しています」（`go.error.openedByToolAt`）を出す。ロックの範囲を変えるとスキルとぶつからなくなるので、変えるならスキル（`OpenMarker.ps1` の `$BinderLockStart`）も直す（`_docs/ai-editing.md` の穴 1）
 
 ## トラブルシュート: gitインデックス破損（index file corrupt）
 

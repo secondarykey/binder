@@ -81,14 +81,24 @@ func userError(err error) error {
 // openedElsewhereError は「別の Binder で開かれている」を、どのバインダーかが分かる文にする。
 // 起動時に前回のバインダーを自動で開いたときは、画面にどのバインダーかが出ていないため。
 // 本文にバインダーのパスを入れる。バインダー一覧（BinderHistory.jsx）もパスで並んでいるので、同じ書き方にする。
+//
+// 開いているのが Binder ではない外部のツール（binder-open.json に tool がある。binder-organize スキル等）なら、
+// 「別の Binder」ではなくそのツールの名前を出す（_docs/ai-editing.md の穴 1）。
 func openedElsewhereError(err error) error {
 	const atKey = "go.error.openedElsewhereAt"
+	const toolKey = "go.error.openedByToolAt"
 	var oe *fs.OpenedElsewhereError
-	at := settings.T(atKey)
 	// 言語ファイルが古い（~/.binder へ配り直す前）とキーがそのまま返るので、これまでの文で出す
 	body := settings.T("go.error.openedElsewhere")
-	if errors.As(err, &oe) && oe.Dir != "" && at != atKey {
-		body = strings.ReplaceAll(at, "{{path}}", oe.Dir)
+	if errors.As(err, &oe) && oe.Dir != "" {
+		if at := settings.T(atKey); at != atKey {
+			body = strings.ReplaceAll(at, "{{path}}", oe.Dir)
+		}
+		if oe.Info != nil && oe.Info.Tool != "" {
+			if by := settings.T(toolKey); by != toolKey {
+				body = strings.NewReplacer("{{path}}", oe.Dir, "{{tool}}", oe.Info.Tool).Replace(by)
+			}
+		}
 	}
 	// フロントはこの Code を見て、スナックバーに「読み取り専用で開く」を出す
 	return &MessageError{Body: body, Code: CodeOpenedElsewhere, Cause: err}

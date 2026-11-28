@@ -9,6 +9,7 @@ import { OpenFileDialog, SaveFileDialog, Terminate, OpenInNewWindow, CopyToClipb
 import { setThemeMode } from './theme';
 import Mermaid from '@shared/editor/engines/Mermaid';
 import { errorMessage } from '@shared/error-message';
+import { samePath } from '@shared/file-path';
 
 import TabBar from './TabBar';
 import EditorPane from './EditorPane';
@@ -63,11 +64,6 @@ function App() {
     console.error(titleKey, err);
     setError({ title: t(titleKey), detail: errorMessage(err) });
   }, [t]);
-
-  // textarea はタブ間で使い回すため、切り替え時は先頭に戻す
-  useEffect(() => {
-    setCursorLine(1);
-  }, [activeTabId]);
 
   // フォント設定を読み込む
   const loadFont = useCallback((theme) => {
@@ -169,12 +165,34 @@ function App() {
 
   // --- ファイル操作 ---
 
+  // ダイアログを伴う操作（開く・保存・名前を付けて保存）は一度に 1 つだけ動かす。
+  // ダイアログが開いていてもキー入力は届くので、止めないと Ctrl+S を押した数だけダイアログが開く
+  const busyRef = useRef(false);
+  const exclusive = useCallback(async (fn) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      await fn();
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  // 保存先のファイルを別のタブで開いていたら知らせて止める。
+  // 同じファイルを 2 つのタブで持つと、あとから保存した方が黙って上書きする
+  const checkOpenInOtherTab = useCallback((tab, savePath) => {
+    const other = tabsRef.current.find(o => o.id !== tab.id && samePath(o.path, savePath));
+    if (!other) return false;
+    showError('lite.error.save', new Error(t('lite.openInOtherTab', { name: other.filename })));
+    return true;
+  }, [showError, t]);
+
   // パスを指定してファイルを開く（ダイアログ・ドロップ共通）
   const openFilePath = useCallback(async (path) => {
     if (!path) return;
 
     // 既に開いているファイルならタブをアクティブにするだけ
-    const existing = tabs.find(tab => tab.path === path);
+    const existing = tabs.find(tab => samePath(tab.path, path));
     if (existing) {
       setActiveTabId(existing.id);
       return;
@@ -206,7 +224,7 @@ function App() {
     }
   }, [tabs, showError]);
 
-  const openFile = useCallback(async () => {
+  const openFile = useCallback(() => exclusive(async () => {
     let path;
     try {
       path = await OpenFileDialog();
@@ -214,8 +232,8 @@ function App() {
       showError('lite.error.open', err);
       return;
     }
-    openFilePath(path);
-  }, [openFilePath, showError]);
+    await openFilePath(path);
+  }), [exclusive, openFilePath, showError]);
 
   // 新規タブはワークとして即座にファイル化する。
   // 名前（Untitled / Untitled-2 ...）は Go 側が未使用のものを選んで予約するため、
@@ -267,7 +285,7 @@ function App() {
     ));
   }, [showError]);
 
-  const saveActiveTab = useCallback(async () => {
+  const saveActiveTab = useCallback(() => exclusive(async () => {
     if (!activeTab) return;
 
     let savePath = activeTab.path;
@@ -281,6 +299,7 @@ function App() {
         return;
       }
       if (!savePath) return; // キャンセル
+      if (checkOpenInOtherTab(activeTab, savePath)) return;
     }
 
     // 既にパスがある場合は内容が変わっていなければスキップ
@@ -293,9 +312,9 @@ function App() {
     } catch (err) {
       showError('lite.error.save', err);
     }
-  }, [activeTab, applySavedPath, showError]);
+  }), [exclusive, activeTab, applySavedPath, checkOpenInOtherTab, showError]);
 
-  const saveAsActiveTab = useCallback(async () => {
+  const saveAsActiveTab = useCallback(() => exclusive(async () => {
     if (!activeTab) return;
 
     const defaultPath = activeTab.path || 'untitled.md';
@@ -308,6 +327,7 @@ function App() {
       return;
     }
     if (!savePath) return;
+    if (checkOpenInOtherTab(activeTab, savePath)) return;
 
     try {
       const content = await relocateImages(activeTab, savePath);
@@ -316,7 +336,7 @@ function App() {
     } catch (err) {
       showError('lite.error.save', err);
     }
-  }, [activeTab, applySavedPath, showError]);
+  }), [exclusive, activeTab, applySavedPath, checkOpenInOtherTab, showError]);
 
   // 貼り付けた画像を、今のファイル（保存前ならワーク）の隣の <ファイル名>.assets/ に保存する
   const saveImage = useCallback(({ data, ext }) => {
@@ -577,6 +597,7 @@ function App() {
             }}>
               {dragging && <Box sx={{ position: 'absolute', inset: 0, zIndex: 10, cursor: 'col-resize' }} />}
               <EditorPane
+                viewKey={activeTab.id}
                 text={activeTab.content}
                 onChange={updateContent}
                 wordWrap={wordWrap}

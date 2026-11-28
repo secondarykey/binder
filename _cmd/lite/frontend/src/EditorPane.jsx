@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Box, IconButton, Tooltip } from '@mui/material';
 import WrapTextIcon from '@mui/icons-material/WrapText';
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
@@ -8,6 +8,10 @@ import Autocomplete from '@shared/editor/Autocomplete';
 import { handleMarkdownKeyDown } from '@shared/editor/markdown-keys';
 import { useAutocomplete } from '@shared/editor/useAutocomplete';
 import { clipboardImage, fileToBase64, markdownImage } from '@shared/editor/image-paste';
+import { captureViewState, restoreViewState } from '@shared/editor/view-state';
+import { useViewZoom } from '@shared/editor/useViewZoom';
+import { zoomFontSize } from '@shared/editor/view-zoom';
+import ZoomIndicator from '@shared/editor/ZoomIndicator';
 import { useScrollbarOffset, useHScrollbarOffset } from './useHasScrollbar';
 import { Events } from '@wailsio/runtime';
 
@@ -21,9 +25,16 @@ import { useTranslation } from 'react-i18next';
  * onSaveImage を渡すと、画像の貼り付けを受け付ける。
  * onSaveImage({ data, ext }) は画像を保存し、本文に書く相対パスを返す。
  * onError(titleKey, err) は貼り付けた画像を保存できなかったときに呼ぶ。
+ *
+ * viewKey は今のタブの ID。textarea は全タブで使い回すため、カーソル・選択範囲・スクロールを
+ * viewKey ごとに覚えておき、viewKey が変わったら（タブを切り替えたら）そのタブの位置へ戻す。
+ *
+ * Ctrl+ホイールで表示倍率を変えられる（フォントサイズに掛けるだけで、設定は変えない）。
+ * 倍率はタブを切り替えてもそのまま。
  */
-function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumbers, onLineNumbersToggle, font, tabSize = 4, autocompleteTriggers = [], onCursorLineChange, onSaveImage, onError }) {
+function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showLineNumbers, onLineNumbersToggle, font, tabSize = 4, autocompleteTriggers = [], onCursorLineChange, onSaveImage, onError }) {
   const { t } = useTranslation();
+  const view = useViewZoom();
   const wrapBtnRight = useScrollbarOffset('#editor', 6, text);
   const wrapBtnBottom = useHScrollbarOffset('#editor', 6, text);
   const [showSearch, setShowSearch] = useState(false);
@@ -64,8 +75,13 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
       if (active && active !== textarea && active !== document.body && active !== hiddenFocusRef.current) return;
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
-      hiddenFocusRef.current.focus();
+      const relay = hiddenFocusRef.current;
+      relay.focus();
       requestAnimationFrame(() => {
+        // 中継は readOnly にしていないので、中継にいる間に打った文字が入ることがある。捨てる
+        relay.value = '';
+        // 戻す前にクリック等で別の欄へ移っていれば奪い返さない
+        if (document.activeElement !== relay) return;
         textarea.focus();
         textarea.setSelectionRange(start, end);
       });
@@ -123,17 +139,47 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
     onCursorLineChange(line);
   }, [onCursorLineChange]);
 
+  // --- タブごとのカーソル・スクロール位置 ---
+  // 操作のたびに今のタブの分を書き留める。切り替えの瞬間に読むと、textarea の中身が
+  // 次のタブに入れ替わったあとになるため
+  const viewStatesRef = useRef(new Map());
+  const viewKeyRef = useRef(viewKey);
+  const recordViewState = useCallback((textarea) => {
+    if (textarea) viewStatesRef.current.set(viewKeyRef.current, captureViewState(textarea));
+  }, []);
+
+  // タブを切り替えたら、そのタブで最後に見ていた位置へ戻す（初めてなら先頭）。
+  // 描画の前に戻して、先頭が一瞬見えないようにする
+  useLayoutEffect(() => {
+    viewKeyRef.current = viewKey;
+    const textarea = document.querySelector('#editor');
+    if (!textarea) return;
+    textarea.focus({ preventScroll: true });
+    restoreViewState(textarea, viewStatesRef.current.get(viewKey));
+    reportCursorLine(textarea);
+  }, [viewKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSelect = useCallback((e) => {
+    recordViewState(e.target);
+  }, [recordViewState]);
+
+  const handleScroll = useCallback((e) => {
+    recordViewState(e.target);
+  }, [recordViewState]);
+
   // クリック・キー操作でのカーソル移動
   const handleCursorMove = useCallback((e) => {
     reportCursorLine(e.target);
-  }, [reportCursorLine]);
+    recordViewState(e.target);
+  }, [reportCursorLine, recordViewState]);
 
   const handleChange = useCallback((e) => {
     onChange(e.target.value);
     // 貼り付け・IME確定など keyup を伴わない入力でも追従させる
     reportCursorLine(e.target);
+    recordViewState(e.target);
     ac.handleInput();
-  }, [onChange, ac, reportCursorLine]);
+  }, [onChange, ac, reportCursorLine, recordViewState]);
 
   // 画像を貼り付けたら保存し、カーソル位置に ![](相対パス) を入れる
   const handlePaste = useCallback((e) => {
@@ -209,21 +255,23 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
 
   const editorStyle = {
     fontFamily: font?.name || 'monospace',
-    fontSize: (font?.size || 14) + 'px',
+    fontSize: zoomFontSize(font?.size || 14, view.zoom),
     color: font?.color || 'var(--text-primary)',
     backgroundColor: font?.backgroundColor || 'var(--bg-editor)',
   };
 
   return (
-    <Box id="editorContent" sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
-      {/* IME リセット用 hidden input */}
+    <Box id="editorContent" ref={view.ref} sx={{ height: '100%', display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      {/* IME リセット用 hidden input。
+        * readOnly にしない: Wails v3.0.0 ではウィンドウに戻るたびに Wails も WebView へフォーカスを戻し、
+        * そこに readOnly の欄への中継が重なると、元の欄に戻しても IME が無効のまま残る */}
       <input
         ref={hiddenFocusRef}
         type="text"
         tabIndex={-1}
         aria-hidden="true"
+        autoComplete="off"
         style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
-        readOnly
       />
       <Autocomplete
         isOpen={ac.isOpen}
@@ -251,6 +299,8 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
           wordWrap={wordWrap}
           onKeyDown={handleKeyDown}
           onChange={handleChange}
+          onSelect={handleSelect}
+          onScroll={handleScroll}
           onPaste={handlePaste}
           onCursorMove={handleCursorMove}
           onCompositionStart={handleCompositionStart}
@@ -281,6 +331,8 @@ function EditorPane({ text, onChange, wordWrap, onWordWrapToggle, showLineNumber
           <FormatListNumberedIcon sx={{ fontSize: '16px' }} />
         </IconButton>
       </Tooltip>
+
+      <ZoomIndicator view={view} labels={{ zoomIn: t('viewZoom.zoomIn'), zoomOut: t('viewZoom.zoomOut'), reset: t('viewZoom.reset') }} />
 
       {/* 折り返しトグル（右下） */}
       <Tooltip title={t(wordWrap ? 'lite.wordWrapOn' : 'lite.wordWrapOff')} placement="top">

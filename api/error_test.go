@@ -121,6 +121,42 @@ func TestUserErrorOpenedElsewhere(t *testing.T) {
 	}
 }
 
+// 外部のツール（binder-open.json に tool がある）が持っているときは、ツールの名前とパスを出す。
+// 「読み取り専用で開く」を出すため、Code は Binder のときと同じ
+func TestUserErrorOpenedByTool(t *testing.T) {
+	if err := defaults.InstallLanguages(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.InitI18n("ja"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "技術メモ")
+
+	var me *MessageError
+	tool := &fs.OpenedElsewhereError{Dir: dir, Info: &fs.OpenInfo{PID: 1, Tool: "binder-organize"}}
+	got := userError(fmt.Errorf("binder.Load() error: %w", tool))
+	if !errors.As(got, &me) {
+		t.Fatal("result is not *MessageError")
+	}
+	if !strings.Contains(me.Body, dir) || !strings.Contains(me.Body, "binder-organize") {
+		t.Errorf("body = %q: パスかツールの名前が入っていない", me.Body)
+	}
+	if strings.Contains(me.Body, "{{") {
+		t.Errorf("body = %q: 置き換えていない箇所がある", me.Body)
+	}
+	if me.Code != CodeOpenedElsewhere {
+		t.Errorf("code = %q", me.Code)
+	}
+
+	// tool が無ければ（別の Binder）、今までの文
+	binder := &fs.OpenedElsewhereError{Dir: dir, Info: &fs.OpenInfo{PID: 1, App: "Binder.exe"}}
+	got = userError(fmt.Errorf("binder.Load() error: %w", binder))
+	want := strings.ReplaceAll(settings.T("go.error.openedElsewhereAt"), "{{path}}", dir)
+	if !errors.As(got, &me) || me.Body != want {
+		t.Errorf("binder: body = %q, want %q", me.Body, want)
+	}
+}
+
 func TestUserErrorInfoKind(t *testing.T) {
 	got := userError(fs.UpdatedFilesError)
 	var me *MessageError

@@ -16,6 +16,8 @@ import { EventContext } from '../Event';
 import { resolveBinderLink } from '../components/editor/binder-link';
 import HTMLFrame from '../components/editor/HTMLFrame';
 import PreviewContextMenu from '@shared/editor/PreviewContextMenu';
+import ZoomIndicator from '@shared/editor/ZoomIndicator';
+import { useViewZoom } from '@shared/editor/useViewZoom';
 import Mermaid from '../components/editor/engines/Mermaid';
 
 import '../assets/App.css';
@@ -49,6 +51,8 @@ function PreviewApp() {
   const [scriptsBlocked, setScriptsBlocked] = useState(false);
   // エディタ閲覧履歴の可否（メインウィンドウが持つ状態の写し）
   const [historyState, setHistoryState] = useState({ canBack: false, canForward: false });
+  // 表示倍率（Ctrl+ホイール）。保存しない。ダイアグラムはホイールを図の拡大に使うので除く
+  const view = useViewZoom({ enabled: typ === 'note' || typ === 'template' });
 
   useEffect(() => {
     GetPreviewScrollbar().then((v) => setPreviewScrollbar(!!v)).catch(() => {});
@@ -199,9 +203,10 @@ function PreviewApp() {
       </Toolbar>
 
       {/** プレビューエリア */}
-      <div id="previewArea">
+      <div id="previewArea" ref={view.ref}>
+        <ZoomIndicator view={view} labels={{ zoomIn: t('viewZoom.zoomIn'), zoomOut: t('viewZoom.zoomOut'), reset: t('viewZoom.reset') }} />
         {(typ === 'note' || typ === 'template') &&
-          <HTMLFrame html={html} cursorLine={null} colorSchemeAttr={colorSchemeConfig?.attribute} colorSchemeValue={colorSchemeConfig?.values[colorSchemeIndex]} customScrollbar={previewScrollbar} allowScripts={allowScripts} onScriptsBlocked={setScriptsBlocked} onLinkExternal={handleLinkExternal} onLinkInternal={handleLinkInternal} onContextMenu={handleContextMenu} unresolvedLabel={t("preview.unresolvedResource")} unresolvedHints={{ diagram: t("preview.unresolvedHint.diagram"), layer: t("preview.unresolvedHint.layer"), asset: t("preview.unresolvedHint.asset") }} />
+          <HTMLFrame html={html} zoom={view.zoom} onZoomWheel={view.wheel} onZoomReset={view.reset} cursorLine={null} colorSchemeAttr={colorSchemeConfig?.attribute} colorSchemeValue={colorSchemeConfig?.values[colorSchemeIndex]} customScrollbar={previewScrollbar} allowScripts={allowScripts} onScriptsBlocked={setScriptsBlocked} onLinkExternal={handleLinkExternal} onLinkInternal={handleLinkInternal} onContextMenu={handleContextMenu} unresolvedLabel={t("preview.unresolvedResource")} unresolvedHints={{ diagram: t("preview.unresolvedHint.diagram"), layer: t("preview.unresolvedHint.layer"), asset: t("preview.unresolvedHint.asset") }} />
         }
         {typ === 'diagram' &&
           <div id="previewMermaidViewer" style={{

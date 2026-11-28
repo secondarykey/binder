@@ -193,3 +193,19 @@ func TestOpenMarkNotRepository(t *testing.T) {
 	}
 	ReleaseOpen(dir)
 }
+
+// SetOpenTool の名前は、立てた印の binder-open.json の tool に入る（Binder 本体は空のまま）
+func TestOpenMarkTool(t *testing.T) {
+	dir := newOpenMarkDir(t)
+	SetOpenTool("binder-mcp")
+	defer SetOpenTool("")
+
+	if err := AcquireOpen(dir); err != nil {
+		t.Fatalf("AcquireOpen() error: %v", err)
+	}
+	defer ReleaseOpen(dir)
+	info, err := ReadOpenInfo(dir)
+	if err != nil || info == nil || info.Tool != "binder-mcp" {
+		t.Fatalf("ReadOpenInfo() = %+v, %v", info, err)
+	}
+}

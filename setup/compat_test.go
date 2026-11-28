@@ -63,6 +63,39 @@ func TestCheckCompatNeedConvertAtMinSupported(t *testing.T) {
 	}
 }
 
+// 作ったバインダー（minAppVersion = MinRequiredAppVersion）は、「開いている」印を出さない
+// 0.17.3 以前の Binder では開けない（CompatTooOld）。0.17.4 なら開ける（_docs/ai-editing.md の穴 2）
+func TestCheckCompatMinAppVersionOpenMarker(t *testing.T) {
+	dir := filepath.Join(test.Dir, "compat_open_marker")
+	if err := setup.Install(dir, test.LatestVersion, "simple", ""); err != nil {
+		t.Fatalf("Install error: %v", err)
+	}
+	meta, err := fs.LoadMeta(dir)
+	if err != nil {
+		t.Fatalf("LoadMeta error: %v", err)
+	}
+	if meta.MinAppVersion != "0.17.4" {
+		t.Errorf("minAppVersion = %q, want 0.17.4", meta.MinAppVersion)
+	}
+
+	for _, tc := range []struct {
+		app  string
+		want setup.CompatStatus
+	}{
+		{"0.17.3", setup.CompatTooOld},
+		{"0.10.2", setup.CompatTooOld},
+		{"0.17.4", setup.CompatOK},
+	} {
+		res, err := setup.CheckCompat(dir, test.NewVer(tc.app))
+		if err != nil {
+			t.Fatalf("CheckCompat(%s) error: %v", tc.app, err)
+		}
+		if res.Status != tc.want {
+			t.Errorf("app %s: Status = %v, want %v", tc.app, res.Status, tc.want)
+		}
+	}
+}
+
 // TestCheckCompatOK はアプリと同一バージョンのバインダーが
 // CompatOK と判定されることを検証する。
 func TestCheckCompatOK(t *testing.T) {

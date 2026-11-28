@@ -2,7 +2,7 @@
 name: binder-version-up
 description: >
   Binderのバージョン変更（バージョンアップ）手順を提供する。
-  _cmd/version.go による6ファイルの一括更新、バージョンの実体ファイル（_cmd/binder/version）、
+  _cmd/version.go による7ファイルの一括更新、バージョンの実体ファイル（_cmd/binder/version）、
   wails3 update build-assets によるプラットフォームバージョン（info.json / Info.plist）の同期、
   その必須フラグ（-name / -binaryname を APP_NAME と一致させる）と nfpm.yaml homepage の巻き戻り、
   CI（versionup.yml / release.yml）との関係、macOS 署名・notarize の有無による配布物の違いを扱う。
@@ -18,10 +18,11 @@ description: >
 go run ./_cmd/version.go 0.0.0
 ```
 
-以下の6ファイルのバージョンが引数のバージョンに変更される:
+以下の7ファイルのバージョンが引数のバージョンに変更される:
 
 - `./_cmd/binder/version`
 - `./_cmd/lite/version`
+- `./_cmd/mcp/version`（binder-mcp。開けるバインダーの判定に使う）
 - `./_cmd/binder/build/config.yml`
 - `./_cmd/binder/frontend/package.json`
 - `./_cmd/lite/build/config.yml`
@@ -47,7 +48,7 @@ go run ./_cmd/version.go 0.0.0
 go run ./_cmd/version.go -auto
 ```
 
-`v` + 今のバージョンのタグがあれば patch を 1 つ上げて 6 ファイルを書き換え、無ければ何もしない。
+`v` + 今のバージョンのタグがあれば patch を 1 つ上げて 7 ファイルを書き換え、無ければ何もしない。
 判定は versionup.yml と同じで、`local:deploy` の最初に呼ばれる。上げた先のタグもすでにあるとき
 （`version` が古いタグに追いついていない）は止まるので、`version` を手で直す。
 
@@ -110,11 +111,15 @@ Multi-OS Build の結果と配布物を確認し、問題なければこの節�
   （`objdump -T binder | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1`）
 - **Go バージョン: `.github/variables` の `GO_VERSION` を参照するよう変更**。v0.16.4 のビルドは成功済み
 - **「開いている」印（`fs/openmark.go`）を 0.17.3 の次の版で出す前提**（2026-11-10 に追加）。
-  binder-organize の `scripts/OpenMarker.ps1` が `$BinderOpenMarkerSince = 0.17.3`（これより新しい版が印を出す）で判定している。
-  この機能を含まない版を 0.17.3 の次に出すなら、この値を直す。README の Skills 節の「Binder 0.17.4 and later」も版に合わせる。
+  印は v0.17.4 で出た。binder-organize の `scripts/OpenMarker.ps1` は `$BinderOpenMarkerMinApp = 0.17.4`（`binder.json` の `minAppVersion` がこれ以上なら印を信じる）で判定している。
+  README の Skills 節の「Binder 0.17.4 and later」もこの版。
   macOS / Linux の `flock` は実機で未確認（バインダーを開いて `.git/binder-open.lock` ができ、閉じると消えること、
   2 つ目の Binder で同じバインダーを開くと断られること）。
   同じ版で入れた修復の通知・AGENTS.md の雛形と合わせて、マニュアルの「更新情報」とバインダー設定の「ファイル」の行（雛形から作れること）を直す
+- **`MinRequiredAppVersion` を 0.10.2 → 0.17.4 に上げた**（2026-11-26。`_docs/ai-editing.md` の穴 2・`setup/convert/AGENTS.md`）。
+  リリースノートに「この版で開いたバインダーは 0.17.3 以前の Binder では開けなくなります」と必ず書く。
+  同じ版で、binder-organize が書いている間のロック（開こうとすると「binder-organize が編集しています」）と、
+  開いたときの外部の変更の知らせ（「前に閉じたあと、ほかで N 件記録されています」）が入る。どちらも画面ではまだ見ていないので、リリース版で表示を確かめる
 
 ## リリース時の注意（Linux: ランナーの固定）
 

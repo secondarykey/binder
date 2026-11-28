@@ -1,0 +1,404 @@
+# AI による編集
+
+AI のエージェントにバインダーを編集させるときに、Binder の側で何を持ち、何を持たないか。
+
+設計中（2026-11-26 に書き始めた）。これまでの相談は設計バインダーの「MCP構築」ノートにある
+（2026-09-04 の相談 3 本と、2026-11-10 の「結論」。11-11 に見直した）。ここはその方針を引き継ぎ、続きの設計を書く場所。
+
+## 方針（決めたこと）
+
+- **Binder にチャット画面（ペイン・モーダル・別ウィンドウ）は持たない**
+  - どの AI を使うか・API キー・課金を Binder が抱えることになり、特定のエージェントを前提にしない方針とぶつかる
+  - 開いているバインダー 1 つしか扱えない（`Binder` は 1 つで、`LoadBinder` / `CloseBinder` で入れ替える）。
+    外のエージェントなら、バインダー間の処理や大きな構造の変更（`structures.csv` の組み替え）も苦にならない
+- **AI に指示するのは外のエージェント**（`_docs/skills/binder-organize` スキル、AGENTS.md を読むエージェント）。
+  **Binder が持つのは「結果を確かめて戻す」側**。Binder は変更をすべて記録していて「履歴」から戻せる
+- **MCP サーバは急がない**（下の「MCP サーバにする場合」）。2026-11-26 に、スキル無しでプロンプトだけで編集できるようにするため、別の exe で作ると決めた
+- **バインダーはユーザのディレクトリなので、AI 向けのファイルを勝手に置かない**。
+  新しいバインダーの雛形・doctor・移行で足さない。置くのはユーザが選んだときだけ（バインダー設定のファイルタブの「雛形から追加」）
+
+## 今あるもの
+
+| もの | 場所 | 役目 |
+|---|---|---|
+| 「開いている」印 | `fs/openmark.go`（`fs/AGENTS.md`） | 開いている間 `.git/binder-open.lock` に OS のロックを掛け、`.git/binder-open.json` に誰が開いているかを書く。外のツールはロックで判定する |
+| 修復の知らせ | `TakeDoctorReport` / `app/doctorReport.js` | 開いたときに Doctor が食い違いを直したら、件数をスナックバーで知らせ、「履歴」から確かめられる |
+| AGENTS.md の雛形 | `setup/_assets/rootfiles/{ja,en}/AGENTS.md` | スキルを使わないエージェント向けに、印・書き込みの順番・CSV の決まりを書いたもの。選んだときだけ書き出す |
+| binder-organize スキル | `_docs/skills/binder-organize/` | 整理の手順と、Preflight / Validate（`scripts/OpenMarker.ps1` で印を見る） |
+| 読み取り専用で開く | `_docs/readonly-open.md` | 別の Binder がロックを持つバインダーを、書かずに開く。エージェント向けに作ったものではないが、下の「穴 1」で使える |
+
+## 今の流れ
+
+1. ユーザが Binder でバインダーを閉じる
+2. エージェント（binder-organize）が Preflight で印を見る。開いていれば止まる
+3. エージェントが **実体ファイル → 実体テーブル → `structures.csv`** の順に書く（逆にすると、途中で止まったときに Doctor が空のファイルを作り、本文が消える）
+4. Validate で確かめて記録する
+5. ユーザが Binder で開く。Doctor が直したら知らせる
+
+UI と同じ経路を通らないので、書き込みの順番・UUID v7・CSV のエスケープ・記録はスキル（と Validate・Doctor）頼み。
+
+## 残っている穴
+
+### 穴 1: 印が片方向
+
+エージェントはロックを持たない。Preflight を通ったあとの作業中でも、Binder でそのバインダーを開けてしまう。
+開くと Doctor が書きかけの状態を「修復」して記録する（`structures` の行がまだ無いノートを index 直下へ登録する、など）。
+Validate が記録の前にもう一度確かめるが、気づくのは後から。
+
+塞ぐには、エージェントが書いている間だけ、アプリと同じロックを持つ。2026-11-26 に設計して作った（「決めたこと」「作るもの」。作ったあとのことは最後の「作ったこと」）。
+
+#### ロックの掛け方
+
+`fs/openmark.go` と同じ範囲をロックする。Windows は遠い位置（`OffsetHigh = 0x7FFFFFFF`）の 1 バイト、ほかは `flock`。
+
+- PowerShell 5.1 では、`.git/binder-open.lock` を `FileShare` `ReadWrite, Delete` で開き、`FileStream.Lock(0x7FFFFFFF * 2^32, 1)` で掛ける
+  （中は Win32 の `LockFile`。排他で、取れなければすぐ失敗する）。
+  2026-11-26 に確かめた: このロックを持っている間、`fs.AcquireOpen` は `ErrOpenedElsewhere`、`fs.IsOpenedElsewhere` は `true`、
+  今の `OpenMarker.ps1`（`FileShare.None` で開けるか）は `live` になる。外すとどれも元に戻る
+- `FileShare.None` で開いて握るのは不可。Binder の `os.OpenFile` が共有違反で失敗し、「別の Binder で開かれています」ではなく汎用のエラーになる
+- **Binder の側は直さなくても効く**。開こうとすると `ErrOpenedElsewhere` で断り、「読み取り専用で開く」を出す（`_docs/readonly-open.md`）。
+  読み取り専用なら、エージェントが書いている途中を見られる（鍵のボタンで読み直す。途中の状態を読んで失敗することはあるが、読む側は書かないので壊れない）。
+  エージェントが外したあとに鍵のボタンを押すと、「ロックが解除されています。開き直しますか？」が出る
+- 2 つ目のエージェント（別のセッション）も、Preflight の判定で `live` になって止まる
+- macOS / Linux: スキルは今 Windows PowerShell 5.1 だけで動かしている（`powershell -ExecutionPolicy Bypass`・`$env:USERPROFILE`）。
+  .NET（Core）の `FileStream.Lock` は Unix では `flock` ではなく `fcntl` のロックなので、Binder の `flock` とぶつからないかもしれない（確かめていない）。
+  スキルを macOS / Linux で動かすときに見直す
+
+#### 持ち続ける仕組み
+
+スクリプトは呼ぶたびに終わるので、ロックを持ち続ける**常駐のプロセス**を別に立てる。
+
+- `Lock.ps1` が `Start-Process powershell -WindowStyle Hidden` で常駐側（`LockHolder.ps1`）を起動し、ロックが取れたかの返事を待つ
+- 常駐側はロックを取ったら `.git/binder-open.json` に自分のこと（`pid` / `host` / `app: "binder-organize"` / `openedAt`）を書き、
+  `.git/binder-organize.hold`（外す合図と期限）が消えるか期限が来るまで待つ。終わるときは `ReleaseOpen` と同じ順に片付ける（`binder-open.json` → ロックを外す → 閉じる → ロックファイルを消す）
+- `Unlock.ps1` は `.git/binder-organize.hold` を消し、常駐側が終わるのを待つ
+- 置き場所はどれも `.git/` の中（記録・複製・`git status` に出ない。AI 向けのファイルを見えるところに置かない方針とも合う）
+- エージェントが途中で止まっても、常駐側は残る（親のプロセスとは切り離される）。外れるのは期限・`Unlock.ps1`・常駐側のプロセスを止めたとき・PC の再起動
+
+#### スキルの流れ（変わるところ）
+
+| ステップ | 今 | 変えたあと |
+|---|---|---|
+| 0. Preflight | 印を見る | 同じ。加えて HEAD を出す（`HEAD=`） |
+| 1〜3. 読み込み・設問・計画の承認 | ロックなし | ロックなし（2.5 でユーザに Binder を開いてプラグインを入れてもらうことがあるため。待ち時間も長い） |
+| 4. 実行の直前 | — | `Lock.ps1 -ExpectHead <Preflight の HEAD>`。ロックが取れたら、ワークツリーがクリーンで HEAD が変わっていないことを確かめる（計画は Preflight の時点の中身で立てたため）。変わっていれば外して、読み込みからやり直す |
+| 5. Validate | 印が `live` ならエラー | 印が `live` でも、`binder-open.json` の `pid` が自分の常駐側（`.git/binder-organize.hold` に書いた pid）で、そのプロセスが生きていればよい |
+| 6. 記録 | `git commit` | 同じ（ロックを持ったまま） |
+| 6 のあと | — | `Unlock.ps1`。Validate でエラーになり `git checkout -- .` で戻した場合も、戻してから外す |
+
+Validate の「作業中にアプリで開かれた」エラーは、ロックを持つようになると起きなくなる（他の PC の印・`unknown` は残る）。
+
+#### 決めたこと（2026-11-26）
+
+1. **ロックを持つ期間** — 計画の承認のあと（ステップ 4 の直前）〜記録まで。Preflight から持つと、2.5 でユーザに Binder を開いてもらえなくなり、待ち時間の分だけ止め忘れの影響も大きい
+2. **止め忘れ** — 期限は 60 分。期限が来たら常駐側が自分で外す。作業が長引くときは `Lock.ps1` をもう一度呼ぶと延びる（`.git/binder-organize.hold` の期限を書き換える）
+3. **Binder のメッセージ** — 出し分ける。誰が持っているかは `binder-open.json`（`fs.OpenInfo`。`OpenedElsewhereError.Info` で API 層まで届いている）で見る
+   - 今の `app` は Binder 自身の実行ファイル名（`os.Executable` の名前。OS で違う）なので、それで見分けるのではなく、`OpenInfo` に任意の項目（たとえば `tool`）を足し、常駐側がそこに `binder-organize` を書く。Binder は書かない
+   - `tool` が入っていれば、新しいキー（たとえば `go.error.openedByToolAt`：「バインダー「{{path}}」は {{tool}} が編集しています」）で出す。`Code` は今と同じ `openedElsewhere` のままにして、「読み取り専用で開く」のボタンを出す
+   - 新しい `go.error.*` は、言語ファイルが古いとキーがそのまま出る。`openedElsewhereError` と同じく、キーが返ったら今の文に戻す
+4. **スキルを使わないエージェント** — AGENTS.md の雛形にはロックの持ち方を書かない（Windows のロックの範囲など込み入っていて、雛形には重い）。
+   雛形は binder-organize を案内するだけにし、スキルを使わないエージェントでは穴 1 が残ることを受け入れる
+
+#### 作るもの
+
+- スキル（`_docs/skills/binder-organize/` と開発時の実体の両方）: `scripts/Lock.ps1` / `scripts/LockHolder.ps1` / `scripts/Unlock.ps1`、
+  Preflight の `HEAD=`、Validate の「自分の常駐側なら `live` でもよい」、SKILL.md の手順（ステップ 4 の直前と 6 のあと、Validate のエラーの扱い）。
+  PowerShell 5.1 なので `.ps1` は UTF-8 の BOM 付きで書く
+- Binder: `fs.OpenInfo` の `tool`、`openedElsewhereError` の出し分け、`go.error.openedByToolAt`（ja / en）
+- 実機で確かめること: エージェント（Claude Code など）のシェルから `Start-Process` で立てた常駐側が、シェルの終了で止まらないこと・シェルを待たせないこと。
+  ロックを持っている間に Binder で開くと出し分けたメッセージと「読み取り専用で開く」が出て、`Unlock.ps1` のあとに鍵のボタンで開き直せること。期限で外れること
+
+#### 作ったこと（2026-11-26）
+
+- Binder: `fs.OpenInfo.Tool`（JSON は `tool`）と、`api/error.go` の `openedElsewhereError` の出し分け（`go.error.openedByToolAt`）。テストは `api/error_test.go` の `TestUserErrorOpenedByTool`
+- スキル: `scripts/Lock.ps1` / `LockHolder.ps1` / `Unlock.ps1`。共通の関数（ロックの範囲・`.git/binder-organize.hold` の読み書き・外す）は `OpenMarker.ps1` に置いた。
+  Preflight は `HEAD=` を出し、前の作業のロックが残っていればそう言う。Validate は自分の常駐側のロックなら OK、ロックを取っていなければ WARN
+- 期限の書き換えは一時ファイルから `File.Replace` で置き換える（常駐側が毎秒読むので、書きかけを読ませない）。
+  PowerShell 5.1 は `$null` を空文字にして渡すので、バックアップなしは `[NullString]::Value`
+- 試し用のバインダー（`fs/testing_work/remote` の写し）と、`fs.AcquireOpen` / `fs.IsOpenedElsewhere` を呼ぶ小さな Go のプログラムで確かめたこと（Windows）:
+  - `Lock.ps1` は 1 秒ほどで返り、PowerShell からも Bash からも呼んだシェルを待たせない。返ったあとも常駐側はロックを持ち続ける
+  - ロック中は `AcquireOpen` が `ErrOpenedElsewhere`（`Info.Tool` が `binder-organize`）。Preflight は前の作業のロックとして止まり、Validate は OK
+  - もう一度 `Lock.ps1` で期限が延びる。`Unlock.ps1` で外れ、`.git/` に何も残らない。期限（1 分で試した）が来ても同じ
+  - HEAD が変わっていれば・未記録の変更があれば、`BINDER_LOCK=changed` で外して止まる
+  - Binder（と同じ掛け方の Go）がロックを持っていれば、`Lock.ps1` は `busy`、常駐側を直接起動すると終了コード 3、Validate はエラー
+- まだ確かめていないこと: 画面のアプリで開いたときのスナックバー（出し分けた文と「読み取り専用で開く」）と、外したあとの鍵のボタン。
+  エージェントのセッションを閉じたあとも常駐側が残ること（Claude Code のシェルが終わっても残ることは確かめた）
+
+### 穴 2: 古い版で開き直すと「印が無い＝閉じている」が外れる
+
+`OpenMarker.ps1` は `binder.json` の version を「最後に開いた Binder の版」とみなし、印を出す版（0.17.3 より新しい）なら「印が無い＝閉じている」を信じる。
+実際の version は**開いたことのある最も新しい版**。新しい版で開くと上がる（版だけが違うときもフロントが黙って `Convert` を呼び、`convert.Run` が書き換える）が、古い版で開いても下がらない。
+`minAppVersion`（`setup/convert/convert.go` の `MinRequiredAppVersion`）は 0.10.2 のままなので、
+新しい版で一度開いたバインダーを 0.17.3 以前（印を出さない）で開いていても、Preflight は「開いていない」と判定する。
+穴 1 のロックも、印を出さない版には効かない（ロックを見ずに開いて書く）。
+
+#### 設計案（2026-11-26）
+
+**`MinRequiredAppVersion` を 0.17.4 に上げ、スキルは version ではなく `minAppVersion` で信じるかを決める。**
+
+- 「開いている」印（29bc2831）が入ったのは v0.17.4。ロックの範囲（`fs/openmark_windows.go`）はそれから変わっていない。
+  0.17.4 以降の Binder は、印を出し、穴 1 のロックも見る（開くのを断る。読み取り専用で開けるのは新しい版だけ）
+- `convert.Run` は開くたびに（版だけが違うときも）`binder.json` の `minAppVersion` に `MinRequiredAppVersion` を書く。
+  上げた版で一度開いたバインダーは `minAppVersion` が 0.17.4 になり、0.10.2〜0.17.3 の Binder は `CompatTooOld`（アプリの更新を求めるダイアログ）で開けなくなる。
+  0.10.2 より古い Binder は `minAppVersion` を知らないので塞げない（今は無視する）
+- スキル（`OpenMarker.ps1` の `Test-BinderOpenMarkerTrusted`）は、`minAppVersion` が 0.17.4 以上なら「印が無い＝閉じている」を信じる。
+  `minAppVersion` は古い版では書き換わらない（古い版は開けない）ので、version と違って当てにできる。
+  それより小さければ今までどおり `ASK_USER=yes`（上げた版でまだ開いていないバインダー）
+- 代わりに失うもの: 上げた版で一度開いたバインダーは、0.17.3 以前の Binder では開けない。
+  リモートで共有していれば、相手の PC の Binder も 0.17.4 以上が要る。
+  手元のバインダー（`Documents\binder`）は、今の `minAppVersion` がどれも 0.10.2（無いものもある）で、version は 0.7.3〜0.18.1
+
+#### 決めたこと（2026-11-26）
+
+1. **`MinRequiredAppVersion` を上げる**（スキルが毎回聞く・穴を残す、は採らない）
+2. **上げる先は 0.17.4**（印とロックを見る最小の版。開けなくなる版を最小にする）。
+   読み取り専用で開く（0.18.2）や穴 3（次の版）を揃えるために上げることはしない
+
+#### 作るもの
+
+- `setup/convert/convert.go` の `MinRequiredAppVersion` を `"0.17.4"` に。コメントに理由（「開いている」印とロックを見る最小の版。外部のツールとの同時編集を防ぐ）を書く
+- `OpenMarker.ps1` の `Test-BinderOpenMarkerTrusted` を `minAppVersion` で判定する（0.17.4 以上なら信じる）。Preflight の WARN の文と SKILL.md の説明（今は version で判定と書いてある）も直す。開発時の実体へ写す
+- `setup/convert/AGENTS.md` の「最小サポートバージョン」の節に、`MinRequiredAppVersion` を上げた理由と、上げたときに起きること（上げた版で開いたバインダーは古い版で開けない）を書く
+- テスト: `CheckCompat` で `minAppVersion` 0.17.4 のバインダーを 0.17.3 で見ると `CompatTooOld`・0.17.4 で `CompatOK` になること（あれば既存のテストに足す）。
+  スキルは試し用のバインダーで、`minAppVersion` が 0.10.2 なら `ASK_USER=yes`、0.17.4 なら `ASK_USER=no` になること
+- リリースノート（次の版）: 「この版で開いたバインダーは 0.17.3 以前の Binder では開けなくなります」
+
+#### 作ったこと（2026-11-26）
+
+- `MinRequiredAppVersion` を `"0.17.4"` にし、理由をコメントと `setup/convert/AGENTS.md`（「バインダーを開くのに要るアプリの版」）に書いた。
+  テストは `setup/compat_test.go` の `TestCheckCompatMinAppVersionOpenMarker`（作ったバインダーの `minAppVersion` が 0.17.4、0.17.3 と 0.10.2 は `CompatTooOld`、0.17.4 は `CompatOK`）
+- スキル: `OpenMarker.ps1` の `Test-BinderOpenMarkerTrusted` は `minAppVersion` が 0.17.4 以上かで決める（`$BinderOpenMarkerMinApp`）。
+  Preflight は `minAppVersion` も出し、WARN の文を直した。SKILL.md と `reference/render-functions.md`（`link` 関数が使えるかの判断も version に頼っていた）も直した
+- 試し用のバインダーで確かめた: `minAppVersion` が無い・0.10.2・0.17.3 なら `ASK_USER=yes`、0.17.4・0.18.1 なら `ASK_USER=no`
+- 残り: 次の版のリリースノートに書くこと。上げた版がリリースされるまで、手元のバインダーは `minAppVersion` が 0.10.2 のままなので、スキルは毎回確かめる（`ASK_USER=yes`）
+
+### 穴 3: 外部の変更に気づかない
+
+Binder が開いたときに知らせるのは、Doctor が食い違いを直した場合だけ。次の 2 つは開いても何も出ない。
+
+- エージェントが正しく編集して記録した（履歴を見れば分かるが、知らされない）
+- エージェントが `db/*.csv` を書いたまま記録しなかった（`fs` の `Status` は `db/` を見ないので、未記録一覧にも出ない）
+
+印を見ないエージェントに対する最後の守りでもある。
+
+#### 記録されていない `db/` が危ないわけ（2026-11-26 に確かめた）
+
+Binder は操作ごとに、触ったテーブルの CSV を**ファイルごと**記録する（`note.go` の作成は `fs.NoteTableFile()` と `fs.StructureTableFile()` を `Commit` に渡す）。
+エージェントが `db/notes.csv` を書いたまま記録しないと、その行は画面には出る（csvq は今のファイルを読む）が、
+**次にユーザがノートを 1 つ作ったときの記録に、ユーザの操作として黙って混ざる**。あとから履歴で見ても、エージェントの変更とは分からない。
+
+#### 設計案
+
+開いたとき（`binder.Load()`）に 2 つを確かめ、Doctor の知らせと一緒に 1 つのスナックバーで知らせる。
+
+1. **前に Binder が閉じたあとに記録が増えていないか**
+   - Binder が「開いている」印を下ろすとき（`fs.ReleaseOpen` の最後の 1 つ）に、そのときのブランチと HEAD を `.git/binder-last.json` に書く。
+     印を下ろすのは、閉じたとき・バインダーを開かずに書く操作（`*ByPath`・`Convert`）のあと・閉じて開き直す操作（`holdOpen`）のあと。
+     どれも Binder 自身が HEAD を動かす操作なので、「Binder の知らない HEAD の動き」だけが残る
+   - 開いたら、書いてあった HEAD から今の HEAD までの記録を並べる。前の HEAD が今の HEAD の祖先でなければ（ブランチの切り替え・巻き戻し）、件数ではなく「ほかでブランチの切り替えか巻き戻しがありました」とだけ出す
+   - `.git/binder-last.json` が無ければ（初めて・古い版で閉じた）、書くだけで知らせない
+   - 置き場所を `.git/` にするのは、記録・複製・`git status` に出ず、フォルダと一緒に動くため。アプリの設定（`setting.json`）だと、同じバインダーを別の場所に写したときにずれる
+2. **記録されていない `db/*.csv` と `binder.json` が無いか**（未記録一覧に出ないもの）
+   - あれば、Doctor より前に、システム署名で記録する（例: `DB External : unrecorded tables`）。Doctor の修復と同じく「そのまま実行して記録し、履歴から戻す」
+   - 記録すれば、ユーザの次の操作に混ざらず、履歴で区別できる。中身がエージェントの書きかけ（行が欠けている等）なら、続く Doctor が直して、それも別の記録になる
+
+知らせの形:
+
+- 今の `TakeDoctorReport` を、開いたときの知らせ全体（ほかでの記録・記録されていなかったテーブル・Doctor の修復）に広げる。スナックバーは 1 つずつしか出せない（`Message.jsx` は後から出したもので置き換わる）ので、1 つのメッセージにまとめる
+- 本文の例: 「前に閉じたあと、ほかで 3 件記録されています」。詳細（ダブルクリック）に記録の一覧（日時・記録した人・メッセージ）。ボタンは今と同じ「履歴」
+- 読み取り専用で開いたときは、どちらもしない（書かない・知らせない）
+
+#### 決めたこと（2026-11-26）
+
+1. **前の HEAD の置き場所** — `.git/binder-last.json`。`fs.ReleaseOpen` の最後の 1 つで書く
+2. **記録されていない `db/*.csv` と `binder.json`** — 開いたときに、Doctor より前にシステム署名で記録して知らせる。ユーザには選ばせない（開く処理の途中で待たない）
+3. **Binder が落ちたあと** — 知らせる。「前回正しく閉じなかったので、Binder での記録も含みます」と添える。
+   落ちたことは、開いたとき（`AcquireOpen` で印を書き換える前）に `binder-open.json` が残っていて `tool` が無いことで分かる。
+   `tool` があれば外部のツール（binder-organize）が落ちたものなので、添え書きは要らない
+4. **確かめるのは開いたときだけ** — 開いている間はロックで守る。ロックを見ないエージェントが開いている間に書くと壊れるが、それは知らせても防げない
+
+#### 作るもの
+
+- fs: `ReleaseOpen` の最後で `.git/binder-last.json`（ブランチ・HEAD・書いた時刻・アプリの版）を書く。書けなくても閉じるのは続ける。
+  `AcquireOpen` は、印を書き換える前の `binder-open.json` が残っていたか（と `tool`）を覚えておき、`Load` が読めるようにする
+- ルート（`binder.go` の `Load`）: 印を立てたあと、Doctor より前に
+  1. `.git/binder-last.json` と今の HEAD を比べ、増えた記録を集める（祖先でなければ「切り替えか巻き戻し」）
+  2. 記録されていない `db/*.csv` / `binder.json` を記録する
+  
+  `LoadReadOnly` ではどちらもしない
+- 知らせ: `TakeDoctorReport` / `json.DoctorReport` / `app/doctorReport.js` を、開いたときの知らせ全体に広げる（名前を変えるかは作るときに決める）。言語ファイルにキーを足す
+- テスト: 閉じたあとに外で記録 → 開くと件数と一覧が出る／外で巻き戻し → 件数でなく切り替えの知らせ／`db/` を書いたまま → 開くと記録されて知らせる・次のノート作成の記録に混ざらない／
+  `binder-last.json` が無い → 知らせない／落ちたあと（`binder-open.json` が残っている）→ 添え書き／読み取り専用 → 何も書かない（`api/readonly_test.go` のハッシュ比較に `.git/binder-last.json` が入らないこと）
+
+#### 作ったこと（2026-11-26）
+
+- fs（`fs/lastclose.go`・`fs/openmark.go`）
+  - `ReleaseOpen` の最後の 1 つで `.git/binder-last.json`（`branch` / `head` / `closedAt`）を書く。アプリの版は入れなかった（fs は版を知らない。比べるのに要らない）
+  - `AcquireOpen` が印を立てるとき（最初の 1 つだけ）、書き換える前の `binder-open.json` と `binder-last.json` を `OpenStart` に控える。`TakeOpenStart` で一度だけ取り出す。
+    印をすでに持っているとき（閉じて開き直す操作の間）は控えないので、そのあとの `Load` は何もしない
+  - **`binder-last.json` を書くのは、`Load` が `OpenStart` を取り出したとき（＝外部の変更を確かめた）か、比べる相手がまだ無いときだけ**。
+    設計では「印を下ろすたびに書く」だったが、それだとバインダーを開かずに書く操作（`LockRepository` の復元・ブランチ切替、`Convert`）が、まだ知らせていない外部の変更を上書きして消す。
+    `Load` が途中で失敗したときも書かない（`SkipLastClose`）
+  - `CommitsSince` は、前の HEAD から辿れる記録を除いて今の HEAD から辿る（取り込みで枝が合流しても数え過ぎない）。**システム署名（`Binder System`）の記録は数えない**。
+    開かずに書く操作の復元・移行の記録はシステム署名なので、知らせに混ざらない。開かずにブランチを切り替えたときは、次に開いたときに「切り替えか巻き戻し」と出る（Binder 自身の操作だが、区別しない）
+  - `UnrecordedTableFiles` / `CommitUnrecordedTables`: `db/*.csv` と `binder.json` の中身を HEAD の blob と比べ（Windows で Status が mtime で誤検知するため）、違えばシステム署名で `DB External : unrecorded tables` として記録する
+- ルート（`external.go`）: `Load` が印を立てた直後に `TakeOpenStart`、`CheckDirectory` のあと・スキーマの修復と Doctor の前に `checkExternal`。結果は `Binder.TakeExternalReport`
+- API: 名前は変えず、`TakeDoctorReport` の `json.DoctorReport` に `external`（`count` / `commits`〔記録した人付き。最大 20 件〕/ `rewound` / `unrecorded` / `crashed`）を足した。ブランチの名前が変わったのも `rewound` で見せる
+- 画面（`app/doctorReport.js`）: 外部の記録 → 記録したテーブル → Doctor の修復の順に 1 つの本文にまとめる。全角の句点で終わる文のあとは空白を入れずにつなぐ。
+  詳細に記録の一覧（日時・記録した人・1 行目）と記録したファイル。本文が失われた修復があれば warning、無ければ info。言語ファイルに `external.*`
+- テスト: `external_test.go`（件数と順・システム署名を数えない・何も無い・巻き戻し・比べる相手が無い・記録されていない `binder.json`・落ちたあと〔Binder / 外部のツール〕・開き直しの間・`LockRepository` で上書きしない）、
+  `api/external_test.go`、`src/__tests__/doctorReport.test.js`。`LockRepository` で上書きしない条件を外すとテストが落ちることを確かめた
+- 手元の実際のバインダー（`Documents\binder` の 9 つ）は、どれも記録されていない `db/` が無かった（普段の操作で誤って知らせることは無さそう）
+- まだ確かめていないこと: 画面のアプリで開いたときのスナックバーと詳細の見え方。
+  エージェントが git の `core.autocrlf` で改行を変えて記録した CSV は、中身が HEAD と違って見え、開いたときに 1 度だけ「記録されていなかった」として記録し直されるかもしれない
+
+## MCP サーバにする場合（binder-mcp。最初の版を作った）
+
+MCP で得られるのは 2 つで、どちらも今は別の手段で代わりにしている。
+
+- 同時に書いて壊れるのを防ぐ → 印で防いでいる。ただし印は排他で、「アプリを開いたまま書ける」にはならない
+- UI と同じ経路を通る（書き込みの順番・UUID・CSV のエスケープ・記録が自動で守られる） → 印では埋まらない。Validate と Doctor が後から確かめている
+
+MCP サーバにしても binder-organize は置き換えられない（開いているバインダー 1 つしか扱えないので、バインダー間の処理と大きな構造変更は外のエージェントのまま）。
+MCP 経由の編集では穴 1 は起きない（アプリ自身が UI と同じ経路で書く）。穴 3 は残る。
+
+### 進める理由と、決めたこと（2026-11-26）
+
+**目指すもの**: aibow の画面やほかのエージェント（MCP に対応していればどれでも）から、スキルを読ませずに、文章をどうしたいかをプロンプトで頼むだけで編集できること。
+Binder の決まり（書き込みの順番・UUID・CSV・記録）はツールの後ろで Binder が守り、ノートの構成などはツールの説明とサーバの instructions で伝える。
+上の 2 つの効果のうち「UI と同じ経路を通る」がこれにあたり、印（ロック）では得られない。
+aibow は MCP のクライアントを持っている（stdio で子プロセスを起動する形と Streamable HTTP の両方）ので、aibow 専用のものは要らない。
+
+- **別の exe（stdio）で作る**（仮の名前 `binder-mcp`）。エージェントの設定に exe のパスを書けば、エージェントが起動する。
+  `binder.Load` で開くので「開いている」印を取り、Binder で開いている間は断られる（Binder を閉じて任せる使い方）。
+  引数でバインダーを指定するので、複数のバインダーも扱える
+- **アプリの中でも動かせる形にしておく**。ツールの定義と中身（バインダーへの読み書き）を、つなぎ方（stdio / Streamable HTTP）から分けたパッケージに置く。
+  exe は stdio + 自分で開いたバインダー、アプリの中なら Streamable HTTP + 今開いているバインダー、と外側だけを差し替える。
+  アプリの中で動かすときに足すもの: 決まったポート（今のプレビュー用の HTTP サーバはポートが毎回変わる）、画面の操作との排他、書き換えたあとに画面を更新する知らせ
+
+### 設計案（2026-11-26）
+
+#### 置き場所と使うもの
+
+- **SDK は `github.com/modelcontextprotocol/go-sdk` を直接使う**（v1.8.0。aibow と同じもの。`go 1.25.0` なので Binder の 1.26 のままでよい。stdio と Streamable HTTP のサーバを持つ）。
+  aibow の部品（下の節）は import しない。import すると Binder が Go 1.27 に上がるため。`tool.Replace` と同じ考え（1 か所に決まらなければエラー）は自分で書く
+- **ツールの層**: ルートのパッケージ（仮に `binder/mcptool`。SDK のパッケージ名 `mcp` と重ねない）。ルートの `binder.Binder` のメソッドを呼ぶ（`api.App` は使わない。`LoadBinder` が開いた履歴を `setting.json` に書くなど、画面のための動きを持つため）。
+  つなぎ方を知らない（`*mcp.Server` にツールを登録する関数と、バインダーを渡す口だけを持つ）
+- **exe**: `_cmd/mcp/`（`_cmd/binder`・`_cmd/lite` と同じく `module main` + `replace binder`）。stdio でつなぐ。仮の名前 `binder-mcp`
+- **標準出力はプロトコル専用**。ログは `binder/log` からファイル（と標準エラー）へ。`fmt.Print` や標準出力に出すライブラリを混ぜると、つながりが壊れる
+- 呼び出しは 1 つずつ通す（ツールの層で排他）。SDK は並行して呼ぶことがある
+
+#### Binder との関係
+
+- 開くのは `binder.Load`（UI と同じ）。「開いている」印に**ツールの名前（`binder-mcp`）を入れる**（`fs.OpenInfo.Tool`。穴 1 で足したもの）。
+  Binder で開こうとすると「binder-mcp が編集しています」になり、読み取り専用で開ける。今の `AcquireOpen` は `tool` を書かないので、プロセスごとに名前を持たせる口（例: `fs.SetOpenTool`）を足す
+- 印を下ろすときは `binder-last.json` を書かない（`SkipLastClose`）。書くと、次に Binder で開いたときに MCP での記録が「外部の記録」として知らされない（穴 3）。
+  記録の署名はバインダーのユーザ（Binder で記録したときと同じ）なので、知らせに出る
+- Binder がそのバインダーを開いているときは、読むだけなら `LoadReadOnly` で応じ、書くツールは「Binder で開いているので書けません。Binder で閉じてから頼んでください」で断る
+- 公開・送信・取り込み・ブランチ・テンプレート・プラグインは扱わない（画面でする）
+
+#### ツール（最初の版）
+
+本文は Markdown（ノート）と Mermaid（図）。ID は UUID v7 で、ツールはすべて ID で指す（名前は人に見せる用）。結果はモデルが読みやすい文（行番号付きの本文・アウトライン）で返す。
+
+| ツール | 中身（Binder のメソッド） | 読む/書く |
+|---|---|---|
+| `list_binders` — Binder で開いた履歴のバインダー（パス・名前） | `settings` の `histories`・`binder.json` | 読む |
+| `get_tree` — ツリーをアウトラインで返す（ID・種類・名前・非公開・行数）。根と深さを指定できる | `GetBinderTree` | 読む |
+| `read` — ノート・図の本文（行番号付き。行の範囲を指定できる）と名前・説明・親 | `GetNote` / `ReadNote`・`GetDiagram` / `ReadDiagram` | 読む |
+| `search` — 本文を行単位で探す | `Search` | 読む |
+| `history` — 最近の記録（日時・記録した人・メッセージ） | `GetOverallHistory` | 読む |
+| `create_note` — 親・名前・本文・説明・兄弟の中の位置を指定して作る | `EditNote`（作成。ここで記録される）→ `SaveNote` → `MoveNode`（位置） | 書く |
+| `create_diagram` — 同じく図を作る。ノートに差し込むときは本文に `{{drawDiagram "ID"}}` を書く | `EditDiagram` → `SaveDiagram` | 書く |
+| `replace_text` — ノート・図の本文の一部を置き換える（1 か所に決まらなければエラー） | `ReadNote` → `SaveNote`（図も同じ） | 書く |
+| `write_text` — 本文を丸ごと置き換える | `SaveNote` / `SaveDiagram` | 書く |
+| `update_info` — 名前・説明・非公開を変える | `EditNote` / `EditDiagram` | 書く |
+| `move` — 親と兄弟の中の位置を変える | `MoveNode`（並びは今の兄弟から作る） | 書く |
+| `record` — ここまでの変更を記録する（メッセージを付ける） | `CommitFiles`（`GetModifiedIds` の分） | 書く |
+| `delete` — 消す（頼まれたときだけ。決めること 3） | `RemoveNote` / `RemoveDiagram` | 書く |
+
+書くツールには MCP の注釈（`readOnlyHint` / `destructiveHint`）を付ける。確認するかはクライアントに任せ、Binder は記録して履歴から戻せる形にする（「結果を確かめて戻す」）。
+
+#### サーバの説明（instructions）に書くこと
+
+スキルの手順書の代わり。モデルが最初に受け取る。長くしない（詳しいことはツールの説明に書く）。
+
+- バインダーは、ノート（Markdown）と図（Mermaid）とアセットのツリー。`index` が根。ツールは ID で指す
+- 本文の中で使える関数: `{{drawDiagram "ID"}}`（図を描く）、`{{assetsImage "ID"}}`、`{{link "ID"}}` / `{{url "ID"}}`（ほかのノートへのリンク）、`{{embed "ID"}}`。
+  ID は `get_tree` で調べる。存在しない ID を書くと描画が失敗する（binder-organize の `reference/render-functions.md` から要るものだけ）
+- 自分で用意できない箇所（スクリーンショットなど）は `TODO:` を含む書式で残す
+- 消すのは頼まれたときだけ。公開・送信はしない
+- 終わったら `record` で、何をしたかが分かるメッセージを付けて記録する。ユーザは Binder の「履歴」から確かめ、戻せる
+
+#### 決めたこと（2026-11-26）
+
+1. **記録は `record` でまとめて** — 書くツールは未記録で残し（Binder の画面で保存したのと同じ）、エージェントが終わりに `record` でメッセージを付けて記録する。
+   履歴では 1 回の依頼が 1 つの記録になり、「1 つ前」を復元すれば戻る。
+   記録し忘れたときは、バインダーを閉じるとき（下の 3。サーバが終わるときも）に残りを記録する（メッセージは「binder-mcp での変更（記録し忘れ）」のようなもの）。
+   ノートと図の作成は、今の `EditNote` / `EditDiagram` が作るときに記録まで行うので、そこだけは別の記録になる
+2. **バインダーはツールの引数で指定する** — 全部のツールに `binder`（パス）を持たせ、`list_binders`（Binder で開いた履歴 `setting.json` の `histories` と、各バインダーの名前）を足す。
+   exe の起動引数で既定のバインダーを指定でき、そのときは `binder` を省ける。バインダー間の処理（「メモから技術メモへ移して」）は、読んで・作って・消す、の組み合わせでできる
+3. **開くのは使う間だけ** — 呼ばれたときに開き、しばらく（例: 1 分）呼ばれなければ閉じる。閉じるときに未記録が残っていれば記録する。
+   aibow などがサーバを起動したままにしても、頼んでいないときは Binder で開ける。頼んでいる最中に Binder で開くと「binder-mcp が編集しています」で、読み取り専用でだけ開ける
+4. **`delete` を入れる** — `destructiveHint` を付け、説明で「頼まれたときだけ」と伝える。子を持つノートは消さない（`withChildren` は false で呼ぶ）。記録されるので履歴から戻せる
+
+#### 作ったこと（2026-11-26）
+
+名前は仮のまま（`mcptool`・`_cmd/mcp`・`binder-mcp`）で作った。
+
+- **`mcptool/`**: `manager.go`（開いて閉じる・呼び出しを 1 つずつ通す・使わなければ閉じる・閉じるときに残りを記録する）、
+  `tools.go`（13 のツール）、`instructions.go`（サーバの説明）。ツールの説明・結果・エラーは英語で書いた（どの言語のモデルでも読みやすい。ユーザへの返事はモデルがユーザの言葉でする）
+- **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/version.go` が `_cmd/mcp/version` も書き換える（7 ファイル）
+- **Binder 側に足したもの**:
+  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは Binder 自身の印なので）
+  - `Binder.CommitModified`（自動保存の記録を、メッセージを渡せる形に分けた。`record` と閉じるときの記録が使う）
+  - MCP の Go SDK（`github.com/modelcontextprotocol/go-sdk` v1.8.0）
+- **作りで決めたこと**:
+  - 開く前に `setup.CheckCompat` を見て、移行が要る・新しすぎるバインダーは断る（移行は Binder の画面で）。そのために exe も版を持つ
+  - Binder が開いている（`ErrOpenedElsewhere`）なら、読むツールは `LoadReadOnly` で答え（`get_tree` は「read-only」と書き添える）、書くツールは断る。
+    読み取り専用で開いたあとに書く呼び出しが来たら、開き直してみる（Binder が閉じていれば書ける）
+  - 開いたときに `binder.Load` が集める外部の変更・修復の知らせ（穴 3）は捨てる（Binder の画面で知らせるもの。`binder-last.json` を書かないので、次に Binder で開いたときにも出る）
+  - `create_note` / `create_diagram` / `move` / `update_info` / `delete` は、今の Binder のメソッドが記録まで行う。未記録で残るのは本文（`create_*` の本文・`replace_text`・`write_text`）
+  - `replace_text` は、本文が CRLF で `old_text` が LF だけなら、改行を揃えてから探す
+- **ビルドの注意**: ルートのパッケージが cgo（`chai2010/webp`）を使うので、`-ldflags="-w"` を付けないと Windows で起動しない exe になる（`_cmd/README.md`）
+- **確かめたこと**:
+  - `mcptool/mcptool_test.go`（MCP のクライアントからメモリ上でつないで呼ぶ）: 作る・読む・置き換え（1 か所に決まらない・見つからない・全部）・探す・記録と履歴、図、位置の指定・並べ替え・ほかの親へ・自分の下へは断る、
+    名前・説明・非公開、消す（子があれば断る・index は断る）、閉じるときに残りを記録して `binder-last.json` は変わらず Binder で開くと MCP での記録が知らされる、使わなければ閉じる、binder の指定、移行が要るバインダーは断る
+  - ビルドした exe を、別の Go のプログラムから stdio で起動して確かめた: ツール 13 個と説明（1604 文字）が届く（標準出力が汚れていない）、開いている間は別のプロセスから見てロックされていて `tool` が `binder-mcp`、
+    サーバが終わるとロックが外れる、別のプロセス（Binder の代わり）がロックを持つと読むのは読み取り専用・書くのは断る、外れたら書ける、記録し忘れはサーバが終わるときに記録される
+- **まだのこと**:
+  - aibow・Claude Desktop・Claude Code から実際に使う（モデルがツールと説明で迷わずに編集できるか）。設定の書き方と試す手順は [binder-mcp.md](binder-mcp.md)。
+    aibow は 0.10.0 の次の版からサーバの説明（instructions）をモデルに渡す（2026-11-26 に aibow の `features` へ入った）。0.10.0 まではシステムプロンプトに貼る
+  - 配り方（リリースの zip に入れるか・別にするか）と、設定の書き方をどこに書くか（README か、マニュアルか）
+  - 手元の `Taskfile.local.yml` の `local:deploy` は、決めたファイルだけをコミットするので、`_cmd/mcp/version` を足す
+  - 画面の「binder-mcp が編集しています」の表示（穴 1 の画面の確認と一緒に）
+
+### aibow の部品を使う案
+
+aibow（別リポジトリ）の `tool` と `mcp/server` を import して簡単にする案がある（aibow 側の仕様は `_docs/features/0045-as-parts.md`）。
+**aibow の側には、使い手が Binder だと教えない**（汎用の部品として作ってほしいため。Binder 固有の検討はこちらに書く）。
+
+- 使えるもの
+  - `tool.Replace`（ノート本文の一部を書き換える。1 か所に決まらなければエラー）。全文を上書きさせるより安全で、一番役に立つ
+  - `mcp/server`（引数の確かめ・時間の上限・失敗を isError で返す）。SDK を直接使っても書ける量
+  - `tool.UnifiedDiff` はあれば使う程度（`fs/diff.go` がある）
+- aibow 側で先に要るもの（まだ無い）: `Options.Custom`（組み込みのツールの代わりに自分のツールだけを出す）、`tool.Hinted`（確認は要らないが読むだけでもない、の印）
+- 確認は Binder の側で受け持つ。「そのまま実行して記録し、履歴から戻す」。クライアントに確認させる形は、対応していないクライアントでは書き換えが全部断られる
+
+### 入れる前に決めること
+
+- **Go の版**: aibow は 1.27。Binder は今 1.26（ルート・`_cmd` の各モジュール。CI は `.github/variables` の `GO_VERSION`）。import すると 1.27 に上がる
+- **つなぎ方**: 画面のアプリは標準入出力を持たないので Streamable HTTP。プレビューの HTTP サーバは `127.0.0.1:0` でポートが毎回変わる。
+  クライアントの設定には決まった URL が要るので、ポートを決めるか、橋渡しの小さな exe を作る
+- **時間の上限**: `mcp/server` の既定は 10 秒。記録を伴うツールは大きなバインダーで超えるかもしれない
+- **画面との同居**: MCP の呼び出しは画面の操作と並行して届く。排他と、書き換えたあとに画面を更新する知らせが要る
+- **依存**: `tool` を import すると `x/net`・`pkg/diff` などが付いてくる。ログは `slog.Default()` に出る（Binder は `log/` から出す決まり）。aibow を CI から取得できるか
+
+## 決めること
+
+1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
+2. ~~穴 2~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りはリリースノート
+3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
+4. MCP サーバに進むか（進むなら、上の「入れる前に決めること」）
+
+ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。

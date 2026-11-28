@@ -55,7 +55,8 @@ setup/defaults/, settings/（Binder と共有）
 - **App.jsx** — メインコンポーネント。タブ管理、スプリッター、プレビュー折りたたみ、テーマモード、確認ダイアログ
 - **TitleBar.jsx** — フレームレスウィンドウ用カスタムタイトルバー。ファイル操作ボタン（New/Open/Save）+ テーマ切り替え + ウィンドウ操作（最小化/最大化/閉じる）
 - **TabBar.jsx** — ファイルタブバー。オーバーフロー時の左右スクロールボタン付き
-- **EditorPane.jsx** — エディタラッパー。共有 EditorArea + SearchBar + Markdown入力支援 + 行番号トグル（左上）+ 折り返しトグル（右下）。カーソル行を `onCursorLineChange` で親へ通知する
+- **EditorPane.jsx** — エディタラッパー。共有 EditorArea + SearchBar + Markdown入力支援 + 行番号トグル（左上）+ 折り返しトグル（右下）。カーソル行を `onCursorLineChange` で親へ通知する。
+  textarea は全タブで使い回すので、カーソル・選択範囲・スクロールを `viewKey`（タブID）ごとに覚え、タブを切り替えたら戻す（`@shared/editor/view-state`）
 - **PreviewPane.jsx** — プレビュー。共有 HTMLFrame + Marked/Mermaid エンジン。Markdown/Mermaid 切り替えボタン（右上）。`MutationObserver` でテーマ変更を検知し再描画。コードブロックのコピーボタン（`onCopyCode` に `CopyToClipboard` を渡す）と ```mermaid の図描画（`inlineMermaid`。Markdown モード時のみ）
 - **ConfirmDialog.jsx** — カスタム確認ダイアログ（Promise ベース）
 - **ErrorSnackbar.jsx** — 操作の失敗を画面下に出す（閉じるまで残す）。`App.jsx` の `showError(titleKey, err)` で出す。
@@ -76,10 +77,12 @@ setup/defaults/, settings/（Binder と共有）
 - Markdown/Mermaid プレビュー切り替え（タブごとに保持）
 - Markdown プレビュー内の ```mermaid コードブロックを図として描画（実体は `@shared/editor/inline-mermaid.js`。構文エラー時はコードブロックのまま）
 - 図の拡大・移動（実体は `@shared/editor/pan-zoom.js`）。Mermaid モードはホイール、文章中の図は Ctrl+ホイールで拡大。ドラッグで移動、ダブルクリックで元に戻す。図の左上に操作ボタン（− / 元に戻す / ＋）
+- エディタ・プレビューの表示倍率（Ctrl+ホイール。Ctrl+0 で 100%。保存しない。実体は `@shared/editor/useViewZoom.js`。`_cmd/shared/frontend/AGENTS.md`）
 - プレビューのコードブロック（``` で囲んだ部分）をコピーするボタン（ホバーで表示。実体は `@shared/editor/code-copy.js`）。図に置き換わった Mermaid・Mermaid モードの図も元ソースをコピーできる
 - Markdown 入力支援（リスト・チェックリスト・引用・番号リストの自動継続）
 - エディタのカーソル行にプレビューのスクロール位置を追従（`Marked.parseWithSourceLines` の `data-src-line` を使う。追従の粒度はトップレベルブロック単位。Mermaid モードは対象外）
-- Ctrl+S 明示的保存（アトミック書き込み）、未保存マーク表示
+- Ctrl+S 明示的保存（アトミック書き込み）、未保存マーク表示。開く・保存・名前を付けて保存は一度に 1 つだけ動かす（`App.jsx` の `exclusive`。ダイアログが開いていてもキーは届くため）
+- 別のタブで開いているファイルへは保存しない（`lite.openInOtherTab` を出して止める）。同じファイルかは `@shared/file-path` の `samePath`（Windows は大文字・小文字と `\` `/` を無視）
 - テーマ切り替え（system/light/dark）
 - ファイルドロップ対応（`EnableFileDrop` + `data-file-drop-target`）
 - 画像の貼り付け（下記「画像の貼り付け」）

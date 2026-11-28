@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Browser } from '@wailsio/runtime';
 import HTMLFrame from '@shared/editor/HTMLFrame';
 import PreviewContextMenu from '@shared/editor/PreviewContextMenu';
+import ZoomIndicator from '@shared/editor/ZoomIndicator';
+import { useViewZoom } from '@shared/editor/useViewZoom';
 import Marked from '@shared/editor/engines/Marked';
 import Mermaid from '@shared/editor/engines/Mermaid';
 import { GetPreviewHTML, ReadImage } from '../bindings/binder/api/lite/app';
@@ -29,12 +31,14 @@ const IMAGE_CACHE_MAX = 100;
  * mermaidMode に応じて Markdown または Mermaid でプレビューする。
  * 切り替えは親（App）がタブごとに管理する。
  * path（ファイル）か work（保存前のワーク）を基準に、相対パスの画像を読み込んで表示する。
+ * Ctrl+ホイールで表示倍率を変えられる（図の上では図の拡大が先）。
  */
 function PreviewPane({ text, mermaidMode, onToggleMode, cursorLine, path, work, onError }) {
   const { t, i18n } = useTranslation();
   const [html, setHtml] = useState('');
   const [currentTheme, setCurrentTheme] = useState(document.documentElement.dataset.theme || 'dark');
   const timerRef = useRef(null);
+  const view = useViewZoom();
 
   // コードブロックのコピーボタン用ラベル。
   // 参照が変わると HTMLFrame がラベルを差し替えるため、言語が変わった時だけ作り直す
@@ -136,7 +140,7 @@ function PreviewPane({ text, mermaidMode, onToggleMode, cursorLine, path, work, 
   });
 
   return (
-    <Box sx={{ height: '100%', overflow: 'hidden', position: 'relative' }}>
+    <Box ref={view.ref} sx={{ height: '100%', overflow: 'hidden', position: 'relative' }}>
       <HTMLFrame
         html={html}
         onLinkExternal={handleLinkExternal}
@@ -151,7 +155,12 @@ function PreviewPane({ text, mermaidMode, onToggleMode, cursorLine, path, work, 
         inlinePanZoomHint={inlinePanZoomHint}
         panZoomLabels={panZoomLabels}
         customScrollbar
+        zoom={view.zoom}
+        onZoomWheel={view.wheel}
+        onZoomReset={view.reset}
       />
+
+      <ZoomIndicator view={view} labels={{ zoomIn: t('viewZoom.zoomIn'), zoomOut: t('viewZoom.zoomOut'), reset: t('viewZoom.reset') }} />
 
       <PreviewContextMenu
         state={menu}

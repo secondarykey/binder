@@ -711,6 +711,14 @@
         "preview" : "プレビュー",
         "modifiedSection" : "ファイル"
     },
+    "external" : {
+        "commits" : "前に閉じたあと、ほかで {{count}} 件記録されています。",
+        "rewound" : "前に閉じたあと、ほかでブランチの切り替えか巻き戻しがありました。",
+        "crashed" : "前回正しく閉じなかったため、Binder での記録も含みます。",
+        "more" : "ほか {{count}} 件",
+        "unrecorded" : "記録されていなかったバインダーの情報を {{count}} 件記録しました。",
+        "unrecordedFiles" : "記録したファイル: {{files}}"
+    },
     "doctor" : {
         "repaired" : "開いたときにバインダーの食い違いを {{count}} 件直しました",
         "repairedLost" : "開いたときにバインダーの食い違いを {{count}} 件直しました。本文が失われたものがあります",
@@ -725,6 +733,11 @@
         "reloaded" : "読み直しました",
         "unlocked" : "ロックが解除されています。開き直しますか？",
         "reopen" : "開き直す"
+    },
+    "viewZoom" : {
+        "zoomIn" : "拡大",
+        "zoomOut" : "縮小",
+        "reset" : "リセット"
     },
     "go" : {
         "window" : {
@@ -773,6 +786,7 @@
             "notBinder" : "このフォルダはバインダーではありません",
             "openedElsewhere" : "このバインダーは別の Binder で開かれています。そちらを閉じてから開いてください",
             "openedElsewhereAt" : "バインダー「{{path}}」は別の Binder で開かれています。そちらを閉じてから開いてください",
+            "openedByToolAt" : "バインダー「{{path}}」は {{tool}} が編集しています。終わってから開いてください",
             "readOnly" : "読み取り専用で開いています",
             "readOnlyIncompatible" : "このバインダーは移行が必要なため、読み取り専用では開けません",
             "uncommitted" : "未記録の変更があります。先に記録してください",
@@ -784,6 +798,7 @@
         "imageNotFound" : "画像を読み込めません",
         "openFileHint" : "Ctrl+O でファイルを開く、Ctrl+N で新規作成",
         "unsavedConfirm" : "保存されていない変更があります。破棄しますか？",
+        "openInOtherTab" : "「{{name}}」は別のタブで開いています。そのタブを閉じてから保存してください。",
         "confirmTitle" : "確認",
         "error" : {
             "open" : "ファイルを開けませんでした",

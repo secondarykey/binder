@@ -31,6 +31,9 @@ import { useTranslation } from 'react-i18next';
 
 import HTMLFrame from "./HTMLFrame.jsx";
 import PreviewContextMenu from "@shared/editor/PreviewContextMenu";
+import ZoomIndicator from "@shared/editor/ZoomIndicator";
+import { useViewZoom } from "@shared/editor/useViewZoom";
+import { zoomFontSize } from "@shared/editor/view-zoom";
 import { resolveBinderLink } from "./binder-link";
 import { watchExternalEditor } from "./external-editor";
 import { editorHistory, editorHistoryURL, emitHistoryState } from "./editor-history";
@@ -319,6 +322,20 @@ function Editor(props) {
 
   const [editorFont, setEditorFont] = useState(undefined);
   const [editorStyle, setEditorStyle] = useState({});
+
+  // 表示倍率（Ctrl+ホイール）。エディタとプレビューで別々に持ち、保存しない。
+  // エディタはフォントサイズに掛けるだけで、フォントの設定は変えない
+  const editorView = useViewZoom();
+  const zoomedEditorStyle = useMemo(() => {
+    if (editorView.zoom === 1) return editorStyle;
+    const fontSize = zoomFontSize(editorStyle.fontSize, editorView.zoom);
+    return fontSize ? { ...editorStyle, fontSize } : editorStyle;
+  }, [editorStyle, editorView.zoom]);
+  // プレビューは HTMLFrame で出すもの（ノート・テンプレート）だけ。
+  // ダイアグラムの表示はホイールを自分の拡大に使っている
+  const previewView = useViewZoom({
+    enabled: mode === Mode.note || (mode === Mode.template && templateType !== "diagram"),
+  });
 
   const [parseErrorDlg, setParseErrorDlg] = useState(false);
   const [parseWarningDlg, setParseWarningDlg] = useState(false);
@@ -1070,8 +1087,13 @@ function Editor(props) {
       if (active && active !== textarea && active !== document.body && active !== hiddenFocusRef.current) return;
       const start = textarea.selectionStart;
       const end = textarea.selectionEnd;
-      hiddenFocusRef.current.focus();
+      const relay = hiddenFocusRef.current;
+      relay.focus();
       requestAnimationFrame(() => {
+        // 中継は readOnly にしていないので、中継にいる間に打った文字が入ることがある。捨てる
+        relay.value = '';
+        // 戻す前にクリック等で別の欄へ移っていれば奪い返さない
+        if (document.activeElement !== relay) return;
         textarea.focus();
         textarea.setSelectionRange(start, end);
       });
@@ -1135,6 +1157,9 @@ function Editor(props) {
   // エディタルートではツリーパネルを常に表示する
   const showTree = true;
 
+  // 表示倍率のポップアップの文言
+  const zoomLabels = { zoomIn: t("viewZoom.zoomIn"), zoomOut: t("viewZoom.zoomOut"), reset: t("viewZoom.reset") };
+
   // プレビュー（HTMLFrame）へ渡すもの。ノートとテンプレートで同じ
   const frameProps = {
     html, cursorLine,
@@ -1148,6 +1173,9 @@ function Editor(props) {
     onContextMenu: handlePreviewContextMenu,
     unresolvedLabel: t("preview.unresolvedResource"),
     unresolvedHints: { diagram: t("preview.unresolvedHint.diagram"), layer: t("preview.unresolvedHint.layer"), asset: t("preview.unresolvedHint.asset") },
+    zoom: previewView.zoom,
+    onZoomWheel: previewView.wheel,
+    onZoomReset: previewView.reset,
   };
 
   // memo にした部品（ツールバー・ダイアログ）へ渡すハンドラ。
@@ -1234,19 +1262,24 @@ function Editor(props) {
             </div>
           )}
 
-          {/** IME リセット用 hidden input（Tab フォーカス経由と同等の TSF コンテキストリセットに使う） */}
+          {/** IME リセット用 hidden input（Tab フォーカス経由と同等の TSF コンテキストリセットに使う）。
+            * readOnly にしない: Wails v3.0.0 ではウィンドウに戻るたびに Wails も WebView へフォーカスを戻し、
+            * そこに readOnly の欄への中継が重なると、元の欄に戻しても IME が無効のまま残る */}
           <input
             ref={hiddenFocusRef}
             type="text"
             tabIndex={-1}
             aria-hidden="true"
+            autoComplete="off"
             style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
-            readOnly
           />
 
           {/** エディタ */}
           {editor &&
-            <div id="editorWrapper" className={!viewer ? 'viewer-hidden' : ''} style={{ width: (width - 4) + 'px' }}>
+            <div id="editorWrapper" ref={editorView.ref} className={!viewer ? 'viewer-hidden' : ''} style={{ width: (width - 4) + 'px' }}>
+
+              {/** 表示倍率（変えたときだけ出す）。ツールバーの下に置く */}
+              <ZoomIndicator view={editorView} labels={zoomLabels} top={46} />
 
               {/** テキスト用のメニュー */}
               {/** 本文（text）は渡さない。渡すと打鍵のたびに描き直される。アウトラインは開いたときに textarea から読む */}
@@ -1296,7 +1329,7 @@ function Editor(props) {
               {/** テキスト編集（行番号ガター + textarea） */}
               <EditorArea
                 text={text}
-                style={editorStyle}
+                style={zoomedEditorStyle}
                 showLineNumbers={showLineNumbers}
                 wordWrap={wordWrap}
                 activeLine={activeMatchLine}
@@ -1374,7 +1407,8 @@ function Editor(props) {
               />
 
               {/** プレビューコンテンツ */}
-              <div id="previewContent">
+              <div id="previewContent" ref={previewView.ref}>
+                <ZoomIndicator view={previewView} labels={zoomLabels} />
                 {(mode === Mode.note) &&
                   <HTMLFrame {...frameProps}
                     onHeadingClick={editor ? handlePreviewHeadingClick : undefined}

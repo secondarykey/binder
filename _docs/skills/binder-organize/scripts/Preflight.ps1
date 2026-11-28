@@ -28,8 +28,9 @@ if (Test-Path $metaPath) {
     try {
         $meta = Get-Content $metaPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $v = $meta.version
+        $minApp = $meta.minAppVersion
         $n = $meta.name
-        Add-Ok "binder.json あり (version=$v, name=$n)"
+        Add-Ok "binder.json あり (version=$v, minAppVersion=$minApp, name=$n)"
     } catch {
         Add-Err "binder.json を JSON として読めない: $($_.Exception.Message)"
     }
@@ -53,7 +54,12 @@ $askUser = $false
 $open = Get-BinderOpenState $root
 switch ($open.State) {
     'live' {
-        Add-Err "Binder アプリがこのバインダーを開いている。アプリでバインダーを閉じてから再実行すること ($($open.Detail))"
+        if ($open.Tool) {
+            # このスキルの前の作業が持っている（Lock.ps1 のあと Unlock.ps1 をしていない）
+            Add-Err "$($open.Tool) の前の作業がロックを持っている。その作業が続いていれば終わるのを待つ。止まっているなら Unlock.ps1 で外してから再実行すること ($($open.Detail))"
+        } else {
+            Add-Err "Binder アプリがこのバインダーを開いている。アプリでバインダーを閉じてから再実行すること ($($open.Detail))"
+        }
     }
     'other-host' {
         Write-Output "WARN : 別のPCの Binder の印が残っている。そのPCで開いたままか、そのPCで正しく閉じなかった ($($open.Detail))"
@@ -67,10 +73,10 @@ switch ($open.State) {
         Add-Ok "Binder は開いていない（前回正しく閉じなかった印が残っているが、ロックされていない）"
     }
     'none' {
-        if (Test-BinderOpenMarkerTrusted $v) {
+        if (Test-BinderOpenMarkerTrusted $minApp) {
             Add-Ok "Binder は開いていない"
         } else {
-            Write-Output "WARN : このバインダーを最後に開いた Binder (version=$v) は「開いている」印を出さない版。開いているかを判定できない"
+            Write-Output "WARN : このバインダーは「開いている」印を出さない古い Binder（0.17.3 以前）でも開ける (minAppVersion=$minApp)。開いているかを判定できない"
             $askUser = $true
         }
     }
@@ -95,6 +101,13 @@ if (Test-Path $gitPath) {
         } else {
             Add-Err "未コミットの変更がある。先に Binder アプリで記録するか git commit すること:"
             $st | ForEach-Object { Write-Output "       $_" }
+        }
+        # Lock.ps1 -ExpectHead に渡す。計画を立てたあとで Binder に記録されていないかを、ロックを取ったときに確かめる
+        $head = (& git rev-parse HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $head) {
+            Write-Output "HEAD=$head"
+        } else {
+            Write-Output "WARN : HEAD を読めない（記録が 1 つも無い？）"
         }
     } finally {
         Pop-Location

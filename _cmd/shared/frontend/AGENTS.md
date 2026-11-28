@@ -13,6 +13,10 @@ _cmd/shared/frontend/editor/
   code-copy.js         プレビュー内コードブロックのコピーボタン付与
   inline-mermaid.js    ```mermaid コードブロックの図としての描画
   pan-zoom.js          SVG（図）の拡大・移動操作
+  view-zoom.js         エディタ・プレビューの表示倍率（Ctrl+ホイール）の計算
+  useViewZoom.js       表示倍率のフック（ペインに付けて Ctrl+ホイール・Ctrl+0 を拾う）
+  ZoomIndicator.jsx    表示倍率を変えたときに出す枠（110% / − / ＋ / リセット）
+  view-state.js        textarea のカーソル・選択範囲・スクロールの取り出しと復元（Lite のタブ切り替え）
   markdown-keys.js     Markdown 入力支援（リスト継続・引用継続等）
   useAutocomplete.js   汎用オートコンプリートフック
   mermaid-candidates.js Mermaidオートコンプリートのデータ定義
@@ -22,6 +26,9 @@ _cmd/shared/frontend/editor/
     Mermaid.jsx        mermaid.js ラッパー
 _cmd/shared/frontend/licenses.js
                        ライセンス文（ルートの LICENSE / THIRD_PARTY_LICENSES を ?raw で取り込む）
+_cmd/shared/frontend/file-path.js
+                       2 つのパスが同じファイルかを返す（samePath。Lite のタブの重なりの判定）。
+                       テストは Binder 側の src/__tests__/filePath.test.js（view-state.js は viewState.test.js）
 _cmd/shared/frontend/error-message.js
                        Wails から返ったエラーを画面に出す文字列にする（errorMessage）。
                        MarshalError の無い Lite 用。Binder は MessageError を扱う src/error.js の parseError を使う。
@@ -124,6 +131,26 @@ Markdown 中の ```mermaid コードブロックを図に置き換える。`HTML
 - 適用先: `div.binderSVG`（Lite の Mermaid モード。修飾キー無し）と
   `div.binderMermaid`（```mermaid 由来。Ctrl 併用）。
   Binder のノート内ダイアグラム（`data-mermaid` からパースするもの）は従来どおり対象外
+
+## 表示倍率（view-zoom.js / useViewZoom.js / ZoomIndicator.jsx）
+
+エディタ・プレビューの上で Ctrl+ホイール（macOS は ⌘・ピンチ）を回すと、そのペインだけ表示倍率が変わる。
+Ctrl+0 で 100% に戻す。設定には残さない（起動し直すと 100%）。テストは Binder 側の `src/__tests__/ViewZoom.test.jsx`。
+
+- WebView のページ全体のズーム（Wails の `ZoomControlEnabled`）は使わない。ツリーやツールバーまで大きくなるため。
+  両アプリとも指定していないので無効のまま
+- 刻みは Chrome と同じ並びの 50%〜300%（`ZOOM_STEPS`）。トラックパッドの小さいホイールは溜めてから 1 段動かす
+- `useViewZoom({ enabled })` が返す `ref` をペインの要素に付ける。`enabled` が false の間は拾わない
+  （Binder のダイアグラムの表示はホイールを図の拡大に使うので除いている）
+- 中の部品が先に処理したホイール（`defaultPrevented`）は使わない。文章中の図（pan-zoom.js の `wheelModifier`）は
+  Ctrl+ホイールで図だけを拡大するので、図の上では図が先、それ以外ではプレビューの倍率になる
+- エディタはフォントサイズに倍率を掛けて渡すだけ（`zoomFontSize`）。フォントの設定は変えない。
+  行番号ガターも同じ style を使うので一緒に変わる
+- プレビューは `HTMLFrame` に `zoom` / `onZoomWheel` / `onZoomReset` を渡す。iframe の文書の根元に CSS の `zoom` を掛け、
+  スクロールは変える前と同じ割合の位置に保つ。iframe の中のホイール・キーは親に届かないので、中で拾ってコールバックで返す。
+  図の拡大・移動（pan-zoom.js）はマウスの移動量を `cssZoomOf` で割って、倍率を掛けた後でもカーソル位置からずれないようにする
+- `ZoomIndicator` は操作のたびに出し、最後の操作から 3 秒で消す（カーソルを乗せている間は消さない）。
+  ボタンを押してもエディタのフォーカスを奪わない。文言は `viewZoom.*`（Binder・Lite 共通）
 
 ## Marked/Mermaid エンジンの初期化
 

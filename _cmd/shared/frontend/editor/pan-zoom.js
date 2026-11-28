@@ -17,6 +17,19 @@ const STEP = 1.1;
 const BUTTON_STEP = 1.25;
 
 const CONTROLS_CLASS = 'binderPanZoom';
+
+/**
+ * 要素に掛かっている CSS の zoom（プレビューの表示倍率）。
+ * マウスの座標は zoom を掛けた後の大きさなので、移動量を要素の中の px に直すのに使う。
+ */
+export function cssZoomOf(el) {
+  const z = el?.currentCSSZoom;
+  if (typeof z === 'number' && z > 0) return z;
+  // currentCSSZoom の無いエンジン向け。文書の根元に掛けた倍率だけを見る
+  const root = el?.ownerDocument?.documentElement;
+  const v = parseFloat(root?.style?.zoom);
+  return v > 0 ? v : 1;
+}
 const CONTROL_BUTTON_CLASS = 'binderPanZoomBtn';
 
 /**
@@ -118,8 +131,9 @@ export function attachPanZoom(container, options = {}) {
     const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, next));
     if (clamped === scale) return;
     const rect = svg.getBoundingClientRect();
-    left += (clientX - rect.left) * (1 - clamped / scale);
-    top += (clientY - rect.top) * (1 - clamped / scale);
+    const z = cssZoomOf(svg);
+    left += (clientX - rect.left) * (1 - clamped / scale) / z;
+    top += (clientY - rect.top) * (1 - clamped / scale) / z;
     scale = clamped;
     apply();
   };
@@ -166,8 +180,9 @@ export function attachPanZoom(container, options = {}) {
 
   container.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    left += e.clientX - lastX;
-    top += e.clientY - lastY;
+    const z = cssZoomOf(svg);
+    left += (e.clientX - lastX) / z;
+    top += (e.clientY - lastY) / z;
     lastX = e.clientX;
     lastY = e.clientY;
     apply();
