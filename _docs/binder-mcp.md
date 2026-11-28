@@ -38,6 +38,24 @@ cd _cmd/mcp; go build -ldflags="-w -s" -o bin/binder-mcp.exe .
 
 - 「接続テスト」でツールが 13 個（`create_diagram` … `write_text`）出ることを確かめてから保存する
 - `-binder` は既定のバインダー。書かなければ、モデルが `list_binders`（Binder で開いた履歴）から選ぶか、パスを聞いてくる
+
+### 会話の作業フォルダをバインダーにする
+
+aibow は `args` の `${workdir}` を会話の作業フォルダに置き換える。バインダーのフォルダを作業フォルダにした会話で、そのバインダーを扱える:
+
+```json
+{
+  "binder": {
+    "command": "D:/Go/Projects/binder/_cmd/mcp/bin/binder-mcp.exe",
+    "args": ["-binder", "${workdir}"]
+  }
+}
+```
+
+- 作業フォルダは、`binder.json` のあるフォルダ（バインダーそのもの）にする。その親のフォルダや、バインダーでないフォルダだと、ツールが「... is not a binder (no binder.json)」で断る
+- aibow は作業フォルダごとに binder-mcp を起動する。作業フォルダを決めていない会話では、このサーバーは使えない
+- 「接続テスト」では、aibow が空の一時フォルダを渡す。binder-mcp はバインダーを最初に使うときまで確かめないので、ツールの一覧はそのまま出る
+- 作業フォルダの外のバインダーも、モデルがパスを渡せば扱える（`list_binders` にも出る）
 - ツールの名前は aibow では `binder__get_tree` のように頭に `binder__` が付く
 - 足したばかりのサーバーは「選べば使える」なので、会話の入力欄の上のレンチから `binder` を選ぶ（いつも使うならプロファイルで「最初から使う」）
 - aibow は MCP のツールを全部、実行する前に確認する。読むだけのツール（`list_binders`・`get_tree`・`read`・`search`・`history`）は「確認しない」にしておくと楽。
