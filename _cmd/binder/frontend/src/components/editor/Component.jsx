@@ -15,6 +15,7 @@ import EditorArea from "./EditorArea.jsx";
 import SearchBar from "./SearchBar.jsx";
 import Autocomplete from "./Autocomplete.jsx";
 import { handleMarkdownKeyDown, scrollCaretIntoView, linkFromPaste } from "@shared/editor/markdown-keys";
+import { useUndoHistory } from "@shared/editor/useUndoHistory";
 import { countChars } from "@shared/editor/char-count";
 import { idInsertText, isInsideTemplate } from "./id-insert";
 import { extractHeadings, findHeadingLine } from "@shared/editor/outline";
@@ -221,6 +222,10 @@ function Editor(props) {
   // エディタ設定（setting.json の editor）。開くときにプレビューの表示を戻すのにも使う
   const editorSettingRef = useRef(null);
 
+  // 元に戻す記録の鍵（種類と ID）。読み込み中は null にし、読み終えたときの本文から記録を始める。
+  // 読み込みの結果（setText）と同じ描画で変わるので、記録は読み込んだ本文に揃う
+  const [undoKey, setUndoKey] = useState(null);
+
   // 開いているもの: 本文・名前などの読み込みと、プレビューの生成。
   // 開く（useEffect([id, restoredAt])）・いつプレビューを作るか（useEffect([text, openSeq])）もこの中。
   // 上の modeRef / idRef を合わせる useEffect より後ろに置く（読み込みが idRef を見るため）
@@ -231,6 +236,22 @@ function Editor(props) {
   } = useEditorDocument({
     mode, id, restoredAt, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
     setEditor, setViewer, editorSettingRef, evt, t,
+    onOpenStart: () => setUndoKey(null),
+    // 読んでいる間に別のものを開いていたら記録を始めない
+    onOpened: (m, i) => { if (idRef.current === i) setUndoKey(m + ":" + i); },
+  });
+
+  // 元に戻す・やり直す（Ctrl+Z / Ctrl+Y）。ノートを切り替えて戻ってきても戻せる。
+  // 戻した本文は打鍵と同じ扱いで反映する（未記録の印・保存・プレビュー）。
+  // 読み取り専用と外部エディタで編集している間は戻さない
+  useUndoHistory({
+    docKey: undoKey,
+    text,
+    readOnly: readOnly || editorLocked,
+    onApply: () => {
+      const textarea = document.querySelector("#editor");
+      if (textarea) handleChangeText({ target: textarea });
+    },
   });
   const { noteId: previewNoteId, otherTemplateId: previewOtherTemplateId, diagramId: previewDiagramId } = targets;
   useEffect(() => { nameRef.current = name; }, [name]);

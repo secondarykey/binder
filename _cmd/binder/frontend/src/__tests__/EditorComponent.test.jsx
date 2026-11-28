@@ -140,6 +140,81 @@ describe('EditorComponent', () => {
     OpenNote.mockImplementation(() => Promise.resolve(''));
   });
 
+  // 元に戻す記録はノートごと。切り替えて戻ってきても Ctrl+Z で戻せる
+  it('ノートを切り替えて戻ってきても、Ctrl+Z で戻せる', async () => {
+    const bodies = { u1: 'ONE', u2: 'TWO' };
+    OpenNote.mockImplementation((id) => Promise.resolve(bodies[id]));
+    let nav;
+    const Nav = () => { nav = useNavigate(); return null; };
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/note/u1']}>
+          <Nav />
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+    await waitFor(() => expect(editor().value).toBe('ONE'));
+    fireEvent.change(editor(), { target: { value: 'ONE!' } });
+    // 保存した本文を次に開いたときに返す
+    bodies.u1 = 'ONE!';
+
+    await act(async () => { nav('/editor/note/u2'); });
+    await waitFor(() => expect(editor().value).toBe('TWO'));
+    // 別のノートでは、前のノートの記録で戻さない
+    fireEvent.keyDown(editor(), { key: 'z', ctrlKey: true });
+    expect(editor().value).toBe('TWO');
+
+    await act(async () => { nav('/editor/note/u1'); });
+    await waitFor(() => expect(editor().value).toBe('ONE!'));
+    fireEvent.keyDown(editor(), { key: 'z', ctrlKey: true });
+    expect(editor().value).toBe('ONE');
+    fireEvent.keyDown(editor(), { key: 'y', ctrlKey: true });
+    expect(editor().value).toBe('ONE!');
+
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
+  it('戻ってきたノートが外で変わっていたら、前の記録では戻さない', async () => {
+    const bodies = { v1: 'ONE', v2: 'TWO' };
+    OpenNote.mockImplementation((id) => Promise.resolve(bodies[id]));
+    let nav;
+    const Nav = () => { nav = useNavigate(); return null; };
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/note/v1']}>
+          <Nav />
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+    await waitFor(() => expect(editor().value).toBe('ONE'));
+    fireEvent.change(editor(), { target: { value: 'ONE!' } });
+
+    await act(async () => { nav('/editor/note/v2'); });
+    await waitFor(() => expect(editor().value).toBe('TWO'));
+    // 離れている間に外（AI・別のツールなど）で書き換わった
+    bodies.v1 = 'CHANGED';
+    await act(async () => { nav('/editor/note/v1'); });
+    await waitFor(() => expect(editor().value).toBe('CHANGED'));
+    fireEvent.keyDown(editor(), { key: 'z', ctrlKey: true });
+    expect(editor().value).toBe('CHANGED');
+
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
   // ノートからノートへ移るとき、読み終えるまで前の本文を出したままにする（空を挟むと点滅する）
   it('ノートを切り替えても、読み終えるまで本文を空にしない', async () => {
     const pending = {};

@@ -20,6 +20,8 @@ _cmd/shared/frontend/editor/
   markdown-keys.js     Markdown 入力支援（リスト継続・引用継続等）。本文は replaceTextareaValue で変える
                        （execCommand で入れて Ctrl+Z で戻せるようにする。input イベントは止める）。
                        テストは Binder 側の src/__tests__/markdownKeysUndo.test.js
+  undo-history.js      元に戻す・やり直すの記録（差分・まとめ・上限。DOM に依存しない）。テストは src/__tests__/undoHistory.test.js
+  useUndoHistory.js    元に戻す・やり直すのフック（Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z / メニュー）。テストは src/__tests__/useUndoHistory.test.jsx
   useAutocomplete.js   汎用オートコンプリートフック
   mermaid-candidates.js Mermaidオートコンプリートのデータ定義
   engines/
@@ -165,6 +167,26 @@ Marked.setVendorUrl(markedVendorUrl)
 Marked.setVendorVersion(MARKED_VENDOR_VERSION)
 ```
 Binder は追加で CDN 対応の `init()` を main.jsx で上書きする。
+
+## 元に戻す（undo-history.js / useUndoHistory.js）
+
+Ctrl+Z（元に戻す）と Ctrl+Y / Ctrl+Shift+Z（やり直す）は、ブラウザの textarea の記録を使わず、本文ごとにアプリ側で記録する。
+ブラウザの記録は、本文をプログラムから差し替える（ノート・タブを切り替える）と捨てられるため。
+Binder はノートごと（`undoKey` = `種類:ID`）、Lite はタブごと（`viewKey`）に持つ。
+
+- 使う側は `useUndoHistory({ docKey, text, readOnly, onApply })` を呼ぶだけ。キーは `document` の捕捉の段階で取る
+  （React のキー処理・`replaceTextareaValue` が止める input より先）。メニューからの元に戻す（`beforeinput` の `historyUndo` / `historyRedo`）も同じ記録で戻す
+- 記録は `text` が変わるたびに、前の本文との差分（`{ start, removed, inserted }`）で残す（`useLayoutEffect`）。
+  打鍵・貼り付け・挿入・キー操作・外部エディタからの反映のどれでも、使う側が `text` を変えれば残る。textarea だけを書き換えて `text` を変えないと、
+  次に `text` が変わったときにまとめて 1 回分になる
+- IME の変換中は残さず、`compositionend` で 1 回分として残す。変換中の Ctrl+Z は IME に任せる
+- 続けて打った 1 文字ずつの入力・Backspace・Delete は 1 回分にまとめる。空白・改行の手前、1 秒（`MERGE_INTERVAL_MS`）手が止まったところ、
+  離れた位置への入力で区切る。2 文字以上の挿入（ツールバー・貼り付け・Enter のリストの続き）はまとめない
+- `docKey` が変わったら、その本文の記録に切り替える。記録したときの本文と今の本文が違えば（外で変わっていた）記録を捨てる。
+  古い差分を当てると本文が壊れるため。`docKey` が null の間（Binder の読み込み中）は何も残さない
+- 戻したら textarea の本文と選択範囲を差し替え、`onApply(text)` を呼ぶ。使う側は打鍵と同じに反映する（Binder は `handleChangeText`、Lite は `handleChange`）
+- 上限: 1 つの本文につき 500 回分・差分の合計 50 万文字（超えたら古い回から捨てる。いちばん新しい回は残す）。
+  記録を持つ本文は最近の 20 個まで（LRU）。記録はウィンドウで 1 つ（`editorUndoStore`）で、メモリの中だけ（アプリを閉じれば消える）
 
 ## オートコンプリート
 

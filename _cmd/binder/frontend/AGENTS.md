@@ -43,8 +43,9 @@
 - components/editor/ — エディタ画面（`/editor/:mode/:id`）
   - **Component.jsx** — エディタ本体。画面の組み立て、入力の処理（キー操作・貼り付け・挿入・検索と置換）、保存、設定の同期を持つ（約 1500 行）。
     打鍵以外で本文へ入れるとき（ツールバー・メニュー・置換・オートコンプリート・表の編集）は `insertIntoEditor` を通す（読み込み中は入れない・Ctrl+Z で戻せる）。
-    `textarea.value` へ代入すると Ctrl+Z で戻せなくなるので、本文を変える新しい処理でも代入はしない。
-    キー操作（共有の `handleMarkdownKeyDown`）は `replaceTextareaValue`（`@shared/editor/markdown-keys`）で入れている。
+    元に戻す（Ctrl+Z / Ctrl+Y）は共有の `useUndoHistory` がノートごとに記録する（ノートを切り替えて戻ってきても戻せる）。
+    記録は `text` の変化から取るので、本文を変えたら必ず `editText` / `setText` へ反映する（textarea だけ書き換えると、次の変更とまとめて記録される）。
+    Ctrl+Z を本体のキー処理で扱わない（`useUndoHistory` が捕捉の段階で取る）。
     入力中として本文を差し替えるとき（打鍵・貼り付け・キー操作）は `editText`、すぐプレビューを作り直すときは `setText`
   - **useEditorDocument.js** — 開いているもの。本文・名前などの読み込み（種類ごとの `openNote` / `openDiagram` / `openTemplate` / `openWithoutEditor`）と、
     いつプレビューを作るか（開いた直後は即時・入力中は 500ms デバウンス・読み込み中は作らない）。

@@ -7,6 +7,7 @@ import SearchBar from '@shared/editor/SearchBar';
 import Autocomplete from '@shared/editor/Autocomplete';
 import { handleMarkdownKeyDown } from '@shared/editor/markdown-keys';
 import { useAutocomplete } from '@shared/editor/useAutocomplete';
+import { useUndoHistory } from '@shared/editor/useUndoHistory';
 import { clipboardImage, fileToBase64, markdownImage } from '@shared/editor/image-paste';
 import { captureViewState, restoreViewState } from '@shared/editor/view-state';
 import { useViewZoom } from '@shared/editor/useViewZoom';
@@ -28,6 +29,7 @@ import { useTranslation } from 'react-i18next';
  *
  * viewKey は今のタブの ID。textarea は全タブで使い回すため、カーソル・選択範囲・スクロールを
  * viewKey ごとに覚えておき、viewKey が変わったら（タブを切り替えたら）そのタブの位置へ戻す。
+ * 元に戻す（Ctrl+Z）の記録も viewKey ごとに持つので、タブを切り替えて戻ってきても戻せる。
  *
  * Ctrl+ホイールで表示倍率を変えられる（フォントサイズに掛けるだけで、設定は変えない）。
  * 倍率はタブを切り替えてもそのまま。
@@ -180,6 +182,16 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
     recordViewState(e.target);
     ac.handleInput();
   }, [onChange, ac, reportCursorLine, recordViewState]);
+
+  // 元に戻す・やり直す（Ctrl+Z / Ctrl+Y）。記録はタブごと。戻した本文は打鍵と同じ扱いで反映する
+  useUndoHistory({
+    docKey: viewKey ?? null,
+    text,
+    onApply: () => {
+      const textarea = document.querySelector('#editor');
+      if (textarea) handleChange({ target: textarea });
+    },
+  });
 
   // 画像を貼り付けたら保存し、カーソル位置に ![](相対パス) を入れる
   const handlePaste = useCallback((e) => {

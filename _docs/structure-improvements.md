@@ -237,13 +237,22 @@ wc -l Component.jsx; grep -c '= useState(' Component.jsx; grep -c '= useRef(' Co
     今の本文と違う範囲だけを選んで `execCommand` で入れるので、**キー操作も元に戻す（Ctrl+Z）の対象になる**
     （前は `textarea.value` へ代入していて戻せなかった。Lite も同じ関数なので一緒に直った）。
     `execCommand` が出す input イベントは textarea で止め、反映は呼び出し側（`applyTyped` / Lite の `onChange`）だけで行う。
-    届くと打鍵と同じに扱われ、図の編集では Enter のたびにオートコンプリートの候補が開き、次の Enter で候補が入ってしまう
+    届くと打鍵と同じに扱われ、図の編集では Enter のたびにオートコンプリートの候補が開き、次の Enter で候補が入ってしまう。
+    **その後、Ctrl+Z はブラウザの記録を使わず、アプリ側の記録（共有の `useUndoHistory`）で行うように変えた**
+    （ノートやタブを切り替えると、ブラウザの記録は捨てられるため）。記録は `text` の変化から取るので、
+    `execCommand` で入れるかどうかは戻せるかに関係しなくなった。`replaceTextareaValue` はそのまま残している
   - 貼り付けの変換（URL のリンク化・タブ区切りの表）は、貼り付けのイベントの中で `execCommand` で入れ、入力の続きとして扱う
     （プレビューはデバウンス）。反映はキー操作と同じ `applyTyped`（`editText` + 保存）。開いている途中は変換しない
   - 表の編集は、閉じたとき（`handleTableClose`）は結果を覚えるだけにし、ダイアログが閉じ切ったとき（`handleTableExited`。
     `TableDialog` → `ModalWrapper` の `onExited`）に `insertIntoEditor` で表の範囲へ入れる。ダイアログが開いている間は
     textarea へフォーカスを移せず `execCommand` が効かないため。Ctrl+Z で戻せる。表を変えずに閉じたときは入れない
     （前は `textarea.value` を直接書き換え、500ms 待って反映していて、戻せなかった）
+- **元に戻す（Ctrl+Z / Ctrl+Y）はノートごとの記録で行う**（`useUndoHistory`。中身は `_cmd/shared/frontend/AGENTS.md` の「元に戻す」）。
+  鍵は `undoKey`（`種類:ID`）。`useEditorDocument` の `onOpenStart` で null にし、読み終えて `setText` する直前の `onOpened` で付ける。
+  読み込みの結果と同じ描画で変わるので、記録は読み込んだ本文から始まる。戻した本文は `handleChangeText` に通し、打鍵と同じに扱う
+  （未記録の印・保存・プレビュー）。読み取り専用と外部エディタで編集している間（`editorLocked`）は戻さない。
+  外部エディタから反映した本文も 1 回分として残るので、Ctrl+Z で戻せる。
+  戻ってきたノートの本文が離れたときと違えば（AI・別のツールでの変更、履歴からの復元）、そのノートの記録は捨てる
 - `HTMLFrame` に渡す props の繰り返しは、`frameProps` にまとめた
 - `Mode` は `src/mode.js` に分けた（`app/App.jsx` からも同じものを export している）。import していたのは
   `Component.jsx` / `useEditorCandidates.js` / `editor-save.js` の 3 ファイルだった。
