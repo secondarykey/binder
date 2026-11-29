@@ -7,7 +7,7 @@ binder-mcp は、バインダーを MCP のツールとしてエージェント�
 ## 1. ビルドする
 
 リリース（0.18.3 の次の版から）には、本体とは別に `binder-mcp-<版>_<OS>_<arch>.zip` が並ぶ。それを落として展開するなら、ビルドは要らない。
-Binder と同じ版のものを使う（新しい Binder で開いたバインダーは、古い binder-mcp が断る）。
+Binder と同じ版のものを使う。Binder が移行や `minAppVersion` を上げた版で開いたバインダーは、それより古い binder-mcp が断る（`needs a newer binder-mcp`）。
 
 自分でビルドするなら、`main` に入れたあと、リポジトリのフォルダで:
 
@@ -169,7 +169,7 @@ https://modelcontextprotocol.io/docs/develop/connect-local-servers。`%APPDATA%\
 |---|---|
 | exe が起動しない（「有効なアプリケーションではありません」） | `-ldflags="-w"` を付けずにビルドした。付けてビルドし直す |
 | `... needs migration` | 古いバインダー。Binder で一度開いて移行してから |
-| `... needs a newer binder-mcp` | バインダーを、binder-mcp より新しい Binder で開いた。binder-mcp をビルドし直す |
+| `... needs a newer binder-mcp` | バインダーの `minAppVersion` が binder-mcp の版より新しい（それを上げた版の Binder で開いた）。同じ版の binder-mcp にする |
 | `the binder is open in Binder ...` | Binder（か別の binder-mcp）がそのバインダーを開いている。Binder で閉じる |
 | `binder is required` | `-binder` を書いていない・モデルがパスを渡していない。`list_binders` を使うように頼むか、`-binder` を書く |
 | `old_text was not found` / `matches N places` | モデルが本文を写し間違えた・短すぎた。モデルは読み直してやり直す（失敗しても何も書かれていない） |

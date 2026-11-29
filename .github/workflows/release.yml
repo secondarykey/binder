@@ -179,7 +179,8 @@ jobs:
           fi
 
       # binder-mcp（エージェントが起動する MCP のサーバ）。本体の zip には入れず、使う人だけが落とす別の zip にする。
-      # 版は Binder と同じ（自分より新しい Binder で開いたバインダーを断るため、同じリリースで出す）
+      # 版は Binder と同じで、同じリリースで出す。中身はルートの binder パッケージなので、移行の有無と
+      # binder.json に書く minAppVersion がその版の Binder と揃う（揃わないと、どちらかで開けないバインダーができる）
       - name: Build (binder-mcp)
         working-directory: ./_cmd/mcp
         shell: bash
