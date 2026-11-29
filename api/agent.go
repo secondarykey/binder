@@ -236,7 +236,10 @@ func agentArgs(tokens []string, v agentValues) []string {
 // モデルが読むので英語で書く（返事はモデルがユーザの言葉でする）。
 func agentPrompt(prompt, dir, mode, id, selection string) string {
 	var b strings.Builder
+	// Binder は頼む前に読み取り専用で開き直してロックを外している。書いてよいことを伝えないと、
+	// サーバの説明（Binder で開いていたら閉じてもらう）から、ツールを呼ぶ前に閉じてくれと頼んでしまう
 	b.WriteString("The user is asking from the Binder app.\n")
+	b.WriteString("For this request, Binder has handed the binder over to you (it is open read-only in the app), so you can read and change it with the binder tools. Do not ask the user to close it.\n")
 	fmt.Fprintf(&b, "Binder: %s\n", dir)
 	if id != "" {
 		kind := mode

@@ -114,7 +114,7 @@ claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_c
 
 - オプションは名前（`binder`）の前、`--` のあとに exe と引数
 - 消すときは `claude mcp remove binder`（足したときの scope が複数あれば `--scope` も付ける）
-- Claude Code はサーバの説明（instructions）を読む（4,096 文字まで。binder-mcp のものは 1,892 文字）。システムプロンプトに貼らなくてよい
+- Claude Code はサーバの説明（instructions）を読む（4,096 文字まで。binder-mcp のものは 1,945 文字）。システムプロンプトに貼らなくてよい
 
 **足さずに 1 回だけ試す**（`claude -p`。2026-11-29 に Claude Code 2.1.330 で確かめた）。設定を JSON のファイルに書いて渡す。中身は下の Claude Desktop と同じ形:
 

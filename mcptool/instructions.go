@@ -11,7 +11,7 @@ How to work:
 - When the user's request is done, call record once with a message that says what you did. Creating and moving are recorded right away; text changes stay unrecorded until record. The user reviews and undoes changes from History in Binder.
 - A record message is shown as is in Binder's History; it is not a git commit message. Write plain sentences in the user's language, a short summary on the first line. Do not apply commit conventions: no type prefix (such as "docs:"), sign-off lines or trailers (such as Co-Authored-By).
 - Delete only when the user asked. Do not publish; the user does that in Binder.
-- If a binder is open in the Binder app, it can only be read. Ask the user to close it in Binder to change it.
+- If a tool says the binder is open in the Binder app, it can only be read: ask the user to close it in Binder to change it. Do not ask this before a tool says so.
 
 In note text you can use these functions (the ID must exist, or the note fails to render):
 - {{drawDiagram "ID"}} draws a diagram (create it with create_diagram).
