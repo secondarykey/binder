@@ -44,6 +44,9 @@ type Setting struct {
 	TrustedBinders []string `json:"trustedBinders,omitempty"`
 	// Agent は Binder から頼むときに起動する外のエージェントの CLI（agent.go）
 	Agent *Agent `json:"agent,omitempty"`
+	// AgentDirs はバインダーごとに、Binder から頼むときにエージェントへ読ませるフォルダ（agent.go）。
+	// キーはバインダーのディレクトリ（絶対パス）。PC ごとのパスなので binder.json には置かない
+	AgentDirs map[string][]string `json:"agentDirs,omitempty"`
 }
 
 // AutoSave はバインダーを開いている間の自動保存（全体コミット）設定。

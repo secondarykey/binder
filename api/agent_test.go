@@ -127,15 +127,15 @@ func TestAgentArgs(t *testing.T) {
 }
 
 func TestAgentPrompt(t *testing.T) {
-	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2")
-	for _, s := range []string{"handed the binder over", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
+	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2", []string{"D:/src"})
+	for _, s := range []string{"handed the binder over", "read these folders", "- D:/src", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
 		if !strings.Contains(p, s) {
 			t.Errorf("agentPrompt() に %q がない:\n%s", s, p)
 		}
 	}
 	// 開いているものも選んでいる範囲も無ければ、その行は出さない
-	p = agentPrompt("ツリーを見せて", "D:/b", "", "", "  ")
-	if strings.Contains(p, "Open ") || strings.Contains(p, "Selected") {
+	p = agentPrompt("ツリーを見せて", "D:/b", "", "", "  ", nil)
+	if strings.Contains(p, "Open ") || strings.Contains(p, "Selected") || strings.Contains(p, "folders") {
 		t.Errorf("agentPrompt() に余計な行がある:\n%s", p)
 	}
 }
@@ -326,6 +326,71 @@ func TestRunAgentContinue(t *testing.T) {
 	}
 	if got := run(true); got != "second" {
 		t.Errorf("2 通目が %q で起動した", got)
+	}
+}
+// ${dir} を含む引数はフォルダの数だけ繰り返し、フォルダが無ければ消す
+func TestAgentArgsDirs(t *testing.T) {
+	tokens := splitArgs(`-p ${prompt} --add-dir=${dir} --x`)
+	got := agentArgs(tokens, agentValues{prompt: "p", dirs: []string{`D:\a b`, "E:/c"}})
+	want := []string{"-p", "p", `--add-dir=D:\a b`, "--add-dir=E:/c", "--x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("agentArgs() = %#v, want %#v", got, want)
+	}
+	got = agentArgs(tokens, agentValues{prompt: "p"})
+	want = []string{"-p", "p", "--x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("フォルダが無いとき agentArgs() = %#v, want %#v", got, want)
+	}
+}
+
+// 読ませるフォルダはバインダーごとに保存し、今あるものだけを CLI に渡す。前置きにも書く
+func TestAgentDirs(t *testing.T) {
+	app, dir := openAgentBinder(t, "agent_dirs", true)
+	other, _ := openAgentBinder(t, "agent_dirs_other", true)
+	agentHelper(t, "ok", "${prompt} --add-dir=${dir}")
+
+	src := t.TempDir()
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := app.SaveAgentDirs([]string{src, " " + src + " ", "", gone}); err != nil {
+		t.Fatalf("SaveAgentDirs() error: %v", err)
+	}
+	t.Cleanup(func() { app.SaveAgentDirs(nil) })
+	got, err := app.GetAgentDirs()
+	if err != nil || !reflect.DeepEqual(got, []string{filepath.Clean(src), filepath.Clean(gone)}) {
+		t.Fatalf("GetAgentDirs() = %#v, %v", got, err)
+	}
+	// ほかのバインダーには出ない
+	if o, _ := other.GetAgentDirs(); len(o) != 0 {
+		t.Errorf("ほかのバインダーの GetAgentDirs() = %#v", o)
+	}
+	// キーは絶対パス
+	abs, _ := filepath.Abs(dir)
+	if d := settings.GetAgentDirs(filepath.Clean(abs)); len(d) != 2 {
+		t.Errorf("設定のキーが絶対パスでない: %#v", settings.Get().AgentDirs)
+	}
+
+	res, err := app.RunAgent("x", "", "", "", false)
+	if err != nil {
+		t.Fatalf("RunAgent() error: %v", err)
+	}
+	var out struct {
+		Args []string `json:"args"`
+	}
+	if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil {
+		t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+	}
+	if len(out.Args) != 2 || out.Args[1] != "--add-dir="+filepath.Clean(src) {
+		t.Fatalf("引数 = %#v（今あるフォルダだけを渡す）", out.Args)
+	}
+	if !strings.Contains(out.Args[0], "- "+filepath.Clean(src)) || strings.Contains(out.Args[0], "gone") {
+		t.Errorf("前置き = %q", out.Args[0])
+	}
+
+	if err := app.SaveAgentDirs(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := app.GetAgentDirs(); len(got) != 0 {
+		t.Errorf("消したあとの GetAgentDirs() = %#v", got)
 	}
 }
 func sameDir(a, b string) bool {

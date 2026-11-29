@@ -9,7 +9,7 @@ type Agent struct {
 	// Program は起動する CLI の実行ファイル（例: claude）
 	Program string `json:"program"`
 	// Args は引数。外部エディタと同じく、空白区切りでダブルクォートの中は 1 つの引数。
-	// ${prompt} などの置き換えは api.agentArgs を参照
+	// ${prompt} などの置き換えは api.agentArgs を参照。${dir} を含む引数は、読ませるフォルダ（AgentDirs）の数だけ繰り返す
 	Args string `json:"args"`
 	// ContinueArgs は、同じ会話の 2 通目から使う引数（例: Claude Code なら --continue を足したもの）。
 	// 空なら毎回 Args で起動する（前のやり取りを覚えていない）
@@ -36,6 +36,32 @@ func SaveAgent(a *Agent) error {
 	} else {
 		v := *a
 		obj.Agent = &v
+	}
+	return obj.save()
+}
+
+// GetAgentDirs は binderDir のバインダーで、エージェントへ読ませるフォルダを返す。無ければ空。
+func GetAgentDirs(binderDir string) []string {
+	dirs := Get().AgentDirs[binderDir]
+	return append([]string{}, dirs...)
+}
+
+// SaveAgentDirs は binderDir のバインダーで、エージェントへ読ませるフォルダを保存する。空なら消す。
+func SaveAgentDirs(binderDir string, dirs []string) error {
+	if binderDir == "" {
+		return nil
+	}
+	obj := Get()
+	if len(dirs) == 0 {
+		if _, ok := obj.AgentDirs[binderDir]; !ok {
+			return nil
+		}
+		delete(obj.AgentDirs, binderDir)
+	} else {
+		if obj.AgentDirs == nil {
+			obj.AgentDirs = map[string][]string{}
+		}
+		obj.AgentDirs[binderDir] = append([]string{}, dirs...)
 	}
 	return obj.save()
 }

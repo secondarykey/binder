@@ -1,6 +1,7 @@
 package api
 
 import (
+	"binder"
 	"binder/api/json"
 	"binder/log"
 	"binder/settings"
@@ -31,6 +32,8 @@ const (
 	agentNoteMark      = "${note}"
 	agentSelectionMark = "${selection}"
 	agentMcpConfigMark = "${mcpConfig}"
+	// agentDirMark を含む引数は、読ませるフォルダの数だけ繰り返す（無ければ消す）。例: --add-dir=${dir}
+	agentDirMark = "${dir}"
 )
 
 // agentMcpServerName は、書き出す MCP の設定でのサーバの名前。
@@ -129,12 +132,15 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		mcpConfig = p
 	}
 
+	dirs := existingDirs(settings.GetAgentDirs(dir))
+
 	args := agentArgs(tokens, agentValues{
-		prompt:    agentPrompt(prompt, dir, mode, id, selection),
+		prompt:    agentPrompt(prompt, dir, mode, id, selection, dirs),
 		binder:    dir,
 		note:      id,
 		selection: selection,
 		mcpConfig: mcpConfig,
+		dirs:      dirs,
 	})
 
 	cmd := exec.Command(cfg.Program, args...)
@@ -212,10 +218,13 @@ type agentValues struct {
 	note      string
 	selection string
 	mcpConfig string
+	// dirs は読ませるフォルダ（${dir}）
+	dirs []string
 }
 
 // agentArgs は、分けた引数の中の印を置き換える。
 // 分けてから置き換えるので、頼んだ文に空白や引用符があっても 1 つの引数のまま渡る（シェルも通さない）。
+// ${dir} を含む引数は、読ませるフォルダの数だけ繰り返す（フォルダが無ければその引数を消す）。
 func agentArgs(tokens []string, v agentValues) []string {
 	r := strings.NewReplacer(
 		agentPromptMark, v.prompt,
@@ -226,15 +235,85 @@ func agentArgs(tokens []string, v agentValues) []string {
 	)
 	args := make([]string, 0, len(tokens))
 	for _, t := range tokens {
+		if strings.Contains(t, agentDirMark) {
+			for _, d := range v.dirs {
+				args = append(args, r.Replace(strings.ReplaceAll(t, agentDirMark, d)))
+			}
+			continue
+		}
 		args = append(args, r.Replace(t))
 	}
 	return args
 }
 
+// existingDirs は、フォルダとして今あるものだけを返す（消したフォルダを渡して CLI が起動に失敗しないように）。
+func existingDirs(dirs []string) []string {
+	var rtn []string
+	for _, d := range dirs {
+		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+			rtn = append(rtn, d)
+		} else {
+			log.Warn("RunAgent: 読ませるフォルダがありません", "dir", d)
+		}
+	}
+	return rtn
+}
+
+// GetAgentDirs は、開いているバインダーでエージェントへ読ませるフォルダを返す（アプリの設定にバインダーごとに持つ）。
+func (a *App) GetAgentDirs() ([]string, error) {
+	defer log.PrintTrace(log.Func("GetAgentDirs()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return nil, userError(err)
+	}
+	return settings.GetAgentDirs(key), nil
+}
+
+// SaveAgentDirs は、開いているバインダーでエージェントへ読ませるフォルダを保存する。同じフォルダは 1 つにまとめる。
+// 読み取り専用で開いていても保存できる（アプリの設定に書く。会話の途中で足せるように）。
+func (a *App) SaveAgentDirs(dirs []string) error {
+	defer log.PrintTrace(log.Func("SaveAgentDirs()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return userError(err)
+	}
+	var list []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		d = filepath.Clean(d)
+		if seen[strings.ToLower(d)] {
+			continue
+		}
+		seen[strings.ToLower(d)] = true
+		list = append(list, d)
+	}
+	if err := settings.SaveAgentDirs(key, list); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
+}
+
+// agentBinderKey は、読ませるフォルダをアプリの設定に持つときのキー（開いているバインダーの絶対パス）。
+func (a *App) agentBinderKey() (string, error) {
+	if a.current == nil || a.current.Dir() == "" {
+		return "", xerrors.Errorf("binder is not opened: %w", binder.EmptyError)
+	}
+	dir, err := filepath.Abs(a.current.Dir())
+	if err != nil {
+		return "", xerrors.Errorf("filepath.Abs() error: %w", err)
+	}
+	return filepath.Clean(dir), nil
+}
+
 // agentPrompt は、頼んだ文の前に、どのバインダーのどこを見ているかを足す。
 // 外のチャット欄と違い、画面で開いているノートや選んでいる範囲を「このノート」「ここ」で指せるようにする。
 // モデルが読むので英語で書く（返事はモデルがユーザの言葉でする）。
-func agentPrompt(prompt, dir, mode, id, selection string) string {
+func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string {
 	var b strings.Builder
 	// Binder は頼む前に読み取り専用で開き直してロックを外している。書いてよいことを伝えないと、
 	// サーバの説明（Binder で開いていたら閉じてもらう）から、ツールを呼ぶ前に閉じてくれと頼んでしまう
@@ -250,6 +329,13 @@ func agentPrompt(prompt, dir, mode, id, selection string) string {
 	}
 	if strings.TrimSpace(selection) != "" {
 		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
+	}
+	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）
+	if len(dirs) > 0 {
+		b.WriteString("You may also read these folders outside the binder for reference (read only; do not change files there):\n")
+		for _, d := range dirs {
+			fmt.Fprintf(&b, "- %s\n", d)
+		}
 	}
 	b.WriteString("\nRequest:\n")
 	b.WriteString(prompt)
