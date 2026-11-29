@@ -7,6 +7,7 @@ import PublishModal from '../dialogs/PublishModal.jsx';
 import SettingModal from '../dialogs/SettingModal.jsx';
 import BinderModal from '../dialogs/BinderModal.jsx';
 import BranchHistoryModal from './BranchHistoryModal.jsx';
+import AgentModal from '../dialogs/AgentModal.jsx';
 
 import { Box, Toolbar, Typography, IconButton, Tooltip, Dialog, DialogTitle, DialogActions } from '@mui/material';
 import EditNoteIcon from '@mui/icons-material/EditNote';
@@ -91,6 +92,9 @@ function App() {
   const [settingModalOpen, setSettingModalOpen] = useState(false);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [branchModalOpen, setBranchModalOpen] = useState(false);
+  // Binder から頼むモーダル。target は開いたときに見ていたノート・図と選んでいた範囲
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
+  const [agentTarget, setAgentTarget] = useState(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const [needUpdateOpen, setNeedUpdateOpen] = useState(false);
   const [tooOldOpen, setTooOldOpen] = useState(false);
@@ -217,6 +221,7 @@ function App() {
   // openLastData=true の場合、前回開いたデータに遷移する
   // asReadOnly=true の場合、読み取り専用で開く（LoadBinderReadOnly）
   // onLoaded は開けたときに呼ぶ（読み直したことを知らせるなど）
+  // 開けたら true、開けなければ false で解決する Promise を返す
   const loadBinder = (dir, openLastData = false, asReadOnly = false, onLoaded = undefined) => {
     // 切り替え前のバインダーの現在ページをメモリに保存
     if (currentBinderDir) {
@@ -232,7 +237,7 @@ function App() {
     MermaidScript.reset();
     editorHistory.clear();
     const load = asReadOnly ? LoadBinderReadOnly : LoadBinder;
-    load(dir).then((href) => {
+    return load(dir).then((href) => {
       // marked エンジンを起動直後にバックグラウンドで先読み（ウォームアップ）。
       // 初回ノート描画のクリティカルパス上で init()（CDN/vendor 読込 + プラグイン適用）を
       // 走らせると数百ms かかるため、エディタのマウントと並行して温めておく。
@@ -288,9 +293,11 @@ function App() {
         navEditor("/editor/note/index");
         SaveLastData("note", "index").catch(() => {});
       }
+      return true;
     }).catch((err) => {
       setBooting(false);
       showOpenError(err, dir, openLastData);
+      return false;
     });
   };
 
@@ -381,6 +388,18 @@ function App() {
 
   //ブランチ変更モーダルを開く
   useEventListener(Event.OpenBranchModal, () => setBranchModalOpen(true));
+
+  //Binder から頼むモーダルを開く。見ているノート・図と、エディタで選んでいる範囲を控えておく
+  useEventListener(Event.OpenAgentModal, () => {
+    const m = location.pathname.match(/^\/editor\/(note|diagram)\/(.+)$/);
+    let selection = "";
+    const area = document.getElementById("editor");
+    if (m && area && typeof area.selectionStart === "number" && area.selectionEnd > area.selectionStart) {
+      selection = area.value.substring(area.selectionStart, area.selectionEnd);
+    }
+    setAgentTarget(m ? { mode: m[1], id: m[2], selection } : null);
+    setAgentModalOpen(true);
+  });
 
   //バインダーを開く（CheckCompat付き）
   useEventListener(Event.OpenBinder, (dir) => openBinder(dir));
@@ -754,6 +773,11 @@ function App() {
 
       {/** バインダー編集モーダル */}
       <BinderModal open={binderModalOpen} onClose={() => setBinderModalOpen(false)} />
+
+      {/** Binder から頼むモーダル。頼む間は読み取り専用で開き直し（ロックを外し）、終わったら書ける形で開き直す */}
+      <AgentModal open={agentModalOpen} onClose={() => setAgentModalOpen(false)} target={agentTarget}
+        onHandOver={() => currentBinderDir ? loadBinder(currentBinderDir, false, true) : Promise.resolve(false)}
+        onReopen={() => currentBinderDir ? loadBinder(currentBinderDir, false, false) : Promise.resolve(false)} />
 
       {/** ブランチ変更 + 全体履歴モーダル */}
       <BranchHistoryModal open={branchModalOpen} onClose={() => setBranchModalOpen(false)} />

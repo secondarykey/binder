@@ -11,7 +11,8 @@
         "template" : "Template Settings",
         "config" : "Binder Settings",
         "setting" : "App Settings",
-        "search" : "Search"
+        "search" : "Search",
+        "agent" : "Ask"
     },
     "search" : {
         "title" : "Search",
@@ -176,6 +177,11 @@
         "title" : "Setting",
         "basic" : "Basic Settings",
         "snippet" : "Snippet",
+        "agent" : "Agent",
+        "agentProgram" : "Program to start",
+        "agentArgs" : "Arguments",
+        "agentArgsMarks" : "${prompt}  what you asked (the open note and the selection are added before it)\n${binder}  the binder folder\n${note}  the ID of the open note or diagram\n${selection}  the selected text\n${mcpConfig}  the binder-mcp config JSON (written by Binder)",
+        "agentMcpPath" : "binder-mcp",
         "files" : "Files",
         "defaultPath" : "Default Path",
         "runWithOpen" : "Run with open Binder",
@@ -727,6 +733,15 @@
         "row" : "Its information was missing, so it was filled in",
         "reparented" : "Its parent was not found, so it was moved under index"
     },
+    "agent" : {
+        "title" : "Ask",
+        "prompt" : "What to ask",
+        "run" : "Ask",
+        "stop" : "Stop",
+        "running" : "Running {{time}}",
+        "stopped" : "Stopped",
+        "failed" : "Failed (exit code {{code}})"
+    },
     "readOnly" : {
         "open" : "Open read-only",
         "tooltip" : "Read-only (click to reload)",
@@ -789,6 +804,11 @@
             "openedByToolAt" : "The binder \"{{path}}\" is being edited by {{tool}}. Open it after it finishes",
             "readOnly" : "This binder is open read-only",
             "readOnlyIncompatible" : "This binder needs migration and cannot be opened read-only",
+            "agentNotSet" : "No program to start is set. Set it in the app settings",
+            "agentMcpNotSet" : "The arguments use ${mcpConfig}, but binder-mcp is not set",
+            "agentRunning" : "A request is already running",
+            "agentNotHandedOver" : "The binder is still open for editing, so the request cannot run",
+            "agentStart" : "The program could not be started. Check the app settings",
             "uncommitted" : "There are unrecorded changes. Please record them first",
             "noUpdates" : "No changes to record",
             "mergeSourceTooOld" : "The merge source uses a data format that is too old to migrate. Please open it with an older version of the app first"

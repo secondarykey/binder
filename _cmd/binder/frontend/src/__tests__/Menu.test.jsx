@@ -11,6 +11,7 @@ vi.mock('../../bindings/main/window', () => ({
 }));
 vi.mock('../../bindings/binder/api/app', () => ({
   GetConfig: vi.fn(() => Promise.resolve({})),
+  GetAgent: vi.fn(() => Promise.resolve({ program: '' })),
 }));
 
 import Menu from '../app/Menu';

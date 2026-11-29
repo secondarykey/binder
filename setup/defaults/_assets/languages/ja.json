@@ -11,7 +11,8 @@
         "template" : "テンプレート設定",
         "config" : "バインダー設定",
         "setting" : "アプリ設定",
-        "search" : "検索"
+        "search" : "検索",
+        "agent" : "頼む"
     },
     "search" : {
         "title" : "検索",
@@ -176,6 +177,11 @@
         "title" : "設定",
         "basic" : "基本設定",
         "snippet" : "スニペット",
+        "agent" : "エージェント",
+        "agentProgram" : "起動するプログラム",
+        "agentArgs" : "引数",
+        "agentArgsMarks" : "${prompt}　頼んだこと（開いているノート・選んでいる範囲を前に足す）\n${binder}　バインダーのフォルダ\n${note}　開いているノート・図の ID\n${selection}　選んでいる範囲\n${mcpConfig}　binder-mcp の設定の JSON（Binder が書き出す）",
+        "agentMcpPath" : "binder-mcp",
         "files" : "ファイル",
         "defaultPath" : "デフォルトパス",
         "runWithOpen" : "起動時にバインダーを開く",
@@ -727,6 +733,15 @@
         "row" : "情報が欠けていたため補いました",
         "reparented" : "親が見つからないため、index の下へ移しました"
     },
+    "agent" : {
+        "title" : "頼む",
+        "prompt" : "頼むこと",
+        "run" : "頼む",
+        "stop" : "止める",
+        "running" : "実行中 {{time}}",
+        "stopped" : "止めました",
+        "failed" : "失敗しました（終了コード {{code}}）"
+    },
     "readOnly" : {
         "open" : "読み取り専用で開く",
         "tooltip" : "読み取り専用（押すと読み直します）",
@@ -789,6 +804,11 @@
             "openedByToolAt" : "バインダー「{{path}}」は {{tool}} が編集しています。終わってから開いてください",
             "readOnly" : "読み取り専用で開いています",
             "readOnlyIncompatible" : "このバインダーは移行が必要なため、読み取り専用では開けません",
+            "agentNotSet" : "頼むときに起動するプログラムが設定されていません。アプリ設定で設定してください",
+            "agentMcpNotSet" : "引数に ${mcpConfig} がありますが、binder-mcp が設定されていません",
+            "agentRunning" : "すでに頼んでいます",
+            "agentNotHandedOver" : "バインダーを編集できる形で開いたままなので、頼めません",
+            "agentStart" : "頼むときに起動するプログラムを起動できません。アプリ設定を確かめてください",
             "uncommitted" : "未記録の変更があります。先に記録してください",
             "noUpdates" : "記録する変更がありません",
             "mergeSourceTooOld" : "マージ元のデータ形式が古すぎるため移行できません。以前のバージョンのアプリで開いて移行してください"
