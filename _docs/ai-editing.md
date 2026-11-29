@@ -370,6 +370,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
     サーバが終わるとロックが外れる、別のプロセス（Binder の代わり）がロックを持つと読むのは読み取り専用・書くのは断る、外れたら書ける、記録し忘れはサーバが終わるときに記録される
 - **まだのこと**:
   - aibow・Claude Desktop・Claude Code から実際に使う（モデルがツールと説明で迷わずに編集できるか）。設定の書き方と試す手順は [binder-mcp.md](binder-mcp.md)。
+    Claude Code（`claude -p`）は 2026-11-29 に確かめた（下の「Binder から頼む」の「確かめたこと」）。aibow・Claude Desktop はまだ。
     aibow は 0.10.0 の次の版からサーバの説明（instructions）をモデルに渡す（2026-11-26 に aibow の `features` へ入った）。0.10.0 まではシステムプロンプトに貼る
   - 配り方: ローカルは `_cmd/install.go` で Binder・Lite と同じ場所へ入れる（2026-11-29。`_cmd/mcp/Taskfile.yml` と手元の `Taskfile.local.yml`。`local:deploy` のコミットの対象に `_cmd/mcp/version` も足した）。
     GitHub のリリースでは、本体の zip に入れず、使う人だけが落とす別の zip（`binder-mcp-<版>_<OS>_<arch>.zip`）を同じリリースに並べる（2026-11-29。release.yml）。
@@ -489,11 +490,32 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
 
 ### 確かめること（作る前）
 
-- binder-mcp を Claude Code から実際に使う（上の「まだのこと」）
-- `claude -p` で binder-mcp が起動し、終わったときにロックを外して記録し忘れを記録すること。許可の渡し方
-- 読み取り専用に切り替えたときの `binder-last.json` が、開き直したときに CLI の記録を数える基準になること
-- Binder を開いたまま、外の端末の `claude` で相談できること（読むツールが読み取り専用で答える）。
-  書こうとして断られたあと、Binder を閉じる（読み取り専用にする）と、続けて頼めば書けること
+- ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
+- ~~`claude -p` で binder-mcp が起動し、終わったときにロックを外すこと。許可の渡し方~~ — 確かめた。記録し忘れを閉じるときに記録するのは、モデルが毎回 `record` したので試せていない
+- 読み取り専用に切り替えたときの `binder-last.json` が、開き直したときに CLI の記録を数える基準になること（画面のアプリが要る。まだ）
+- ~~Binder を開いたまま相談でき、閉じたあとに続けて頼めば書けること~~ — 確かめた（Binder の代わりに、同じロックを持つ小さな Go のプログラムで）
+
+### 確かめたこと（2026-11-29）
+
+Claude Code 2.1.330 の `claude -p` から、ビルドした binder-mcp（0.18.3）を使った。バインダーは `setup.Install`（document）で新しく作ったもの。
+
+```powershell
+claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --allowedTools "mcp__binder" --output-format json
+```
+
+- 設定の JSON は Claude Desktop と同じ形（`mcpServers` → `binder` → `command` / `args` / `env`）。`--strict-mcp-config` でほかの MCP サーバを混ぜない
+- **許可は `--allowedTools "mcp__binder"`（サーバの名前）で足りる**。`permission_denials` は空。`-p` は途中で許可を聞けないが、これで止まらない
+- **読む**: 「ツリーを見せて。各ノートが何かも一言ずつ」→ `get_tree` と `read` で、ツリーとノートの中身を正しく説明した
+- **書く**: 同じ会話の続き（`--resume <session_id>`）で「Chapter 1 の図の流れを Chapter 2 に文章で書き足し、フローチャートを作って差し込んで」→
+  図を Chapter 2 の下に作り（`DB Create Diagram` の記録）、本文に見出しと説明と `{{drawDiagram "ID"}}`（作った図の ID と同じ）を足し、`record` で 1 つの記録にした。記録した人はバインダーのユーザ
+- **CLI が終わるとき**: binder-mcp も閉じ（ログに `FileSystem Close()`・`DB Close()`。標準入力が閉じて `m.Close` まで通った）、ロックが外れ、`binder-open.json` も消えた
+- **相談（Binder が開いている間）**: Binder の代わりに `fs.AcquireOpen` でロックを持つ Go のプログラムを動かした
+  - 「Chapter 2 の見出しの付け方で直したほうがいいところは？まだ直さなくていい」→ 読み取り専用で読んで答え、「いま Binder で開かれていて読み取りしかできない。編集するときは閉じて」と添えた
+  - 続けて「1 の案で見出しを付けて」→ 何も書かず、「Binder で閉じてから声をかけて」と返した（`git status` も変わらない）
+  - ロックを外してから「閉じたよ。見出しだけでいいので付けて」→ 書いて記録した。**`--resume` で会話を続けても、毎回別の binder-mcp が起動するので問題ない**
+- 気づいたこと: **記録のメッセージに、ユーザの Claude Code の決まり（`~/.claude/CLAUDE.md` のコミットの書き方）が入った**。
+  Conventional Commits の頭（`docs:`）、末尾の「Glory to mankind.」、1 回目は `Co-Authored-By:` まで。モデルが `record` を git のコミットと同じに扱った。
+  Binder の履歴に出る文なので、`record` の説明かサーバの説明で「履歴に出る短い説明だけを書く（コミットの決まりの末尾は付けない）」と伝えるか、決める（C で起動するときも同じことが起きる）
 
 ## 決めること
 

@@ -116,6 +116,16 @@ claude mcp add --transport stdio --scope user binder -- D:/Go/Projects/binder/_c
 - 消すときは `claude mcp remove binder`（足したときの scope が複数あれば `--scope` も付ける）
 - Claude Code はサーバの説明（instructions）を読む（4,096 文字まで。binder-mcp のものは 1,604 文字）。システムプロンプトに貼らなくてよい
 
+**足さずに 1 回だけ試す**（`claude -p`。2026-11-29 に Claude Code 2.1.330 で確かめた）。設定を JSON のファイルに書いて渡す。中身は下の Claude Desktop と同じ形:
+
+```powershell
+claude -p "このバインダーのツリーを見せて" --mcp-config D:/tmp/binder-mcp.json --strict-mcp-config --allowedTools "mcp__binder" --output-format json
+```
+
+- `-p` は途中で許可を聞けないので、`--allowedTools "mcp__binder"` で binder-mcp のツールを許可しておく（書くツールも含む）
+- 続けて頼むときは、出力の `session_id` を `--resume <session_id>` で渡す。毎回 binder-mcp が起動し、`claude` が終わると閉じてロックも外れる
+- 記録のメッセージに、自分の `~/.claude/CLAUDE.md` のコミットの決まり（頭の `docs:` や末尾の署名）が入ることがある。Binder の履歴にそのまま出る
+
 ### Claude Desktop
 
 https://modelcontextprotocol.io/docs/develop/connect-local-servers。`%APPDATA%\Claude\claude_desktop_config.json` に書き、Claude Desktop を起動し直す。
