@@ -34,6 +34,8 @@ const (
 	agentMcpConfigMark = "${mcpConfig}"
 	// agentDirMark を含む引数は、読ませるフォルダの数だけ繰り返す（無ければ消す）。例: --add-dir=${dir}
 	agentDirMark = "${dir}"
+	// agentArgsMark は続けるときの引数の中で、いつもの引数（Args）に置き換える。例: ${args} --continue
+	agentArgsMark = "${args}"
 )
 
 // agentMcpServerName は、書き出す MCP の設定でのサーバの名前。
@@ -116,10 +118,11 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 	}
 
 	argsStr := cfg.Args
+	tokens := splitArgs(cfg.Args)
 	if continued && strings.TrimSpace(cfg.ContinueArgs) != "" {
-		argsStr = cfg.ContinueArgs
+		tokens = continueTokens(cfg.ContinueArgs, cfg.Args)
+		argsStr = strings.Join(tokens, " ")
 	}
-	tokens := splitArgs(argsStr)
 
 	// MCP の設定の JSON は、引数で使うときだけ書き出す
 	mcpConfig := ""
@@ -244,6 +247,24 @@ func agentArgs(tokens []string, v agentValues) []string {
 		args = append(args, r.Replace(t))
 	}
 	return args
+}
+
+// continueTokens は、続けるときの引数を分け、${args} だけの語をいつもの引数の語に展開する
+// （「${args} --continue」と書けば、いつもの引数を直したときに一緒に変わる）。
+// ${args} がほかの文字とくっついていれば、いつもの引数をそのままの文字で入れる。
+func continueTokens(continueArgs, args string) []string {
+	var tokens []string
+	for _, t := range splitArgs(continueArgs) {
+		switch {
+		case t == agentArgsMark:
+			tokens = append(tokens, splitArgs(args)...)
+		case strings.Contains(t, agentArgsMark):
+			tokens = append(tokens, strings.ReplaceAll(t, agentArgsMark, args))
+		default:
+			tokens = append(tokens, t)
+		}
+	}
+	return tokens
 }
 
 // existingDirs は、フォルダとして今あるものだけを返す（消したフォルダを渡して CLI が起動に失敗しないように）。

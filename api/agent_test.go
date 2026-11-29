@@ -328,6 +328,7 @@ func TestRunAgentContinue(t *testing.T) {
 		t.Errorf("2 通目が %q で起動した", got)
 	}
 }
+
 // ${dir} を含む引数はフォルダの数だけ繰り返し、フォルダが無ければ消す
 func TestAgentArgsDirs(t *testing.T) {
 	tokens := splitArgs(`-p ${prompt} --add-dir=${dir} --x`)
@@ -391,6 +392,52 @@ func TestAgentDirs(t *testing.T) {
 	}
 	if got, _ := app.GetAgentDirs(); len(got) != 0 {
 		t.Errorf("消したあとの GetAgentDirs() = %#v", got)
+	}
+}
+
+// 続けるときの引数の ${args} は、いつもの引数の語に展開する
+func TestContinueTokens(t *testing.T) {
+	args := `-p ${prompt} --mcp-config ${mcpConfig} --add-dir=${dir}`
+	got := continueTokens(`${args} --continue`, args)
+	want := []string{"-p", "${prompt}", "--mcp-config", "${mcpConfig}", "--add-dir=${dir}", "--continue"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("continueTokens() = %#v, want %#v", got, want)
+	}
+	// ${args} が無ければそのまま
+	if got := continueTokens(`-c ${prompt}`, args); !reflect.DeepEqual(got, []string{"-c", "${prompt}"}) {
+		t.Errorf("continueTokens() = %#v", got)
+	}
+	// ほかの文字とくっついていれば文字のまま
+	if got := continueTokens(`--x=${args}`, "a b"); !reflect.DeepEqual(got, []string{"--x=a b"}) {
+		t.Errorf("continueTokens() = %#v", got)
+	}
+}
+
+// 2 通目に ${args} --continue で起動すると、いつもの引数の印（${prompt}・${mcpConfig}）も置き換わる
+func TestRunAgentContinueArgs(t *testing.T) {
+	app, _ := openAgentBinder(t, "agent_continue_args", true)
+	agentHelper(t, "ok", "${prompt} --mcp-config ${mcpConfig}")
+	cfg := settings.GetAgent()
+	cfg.ContinueArgs = "${args} --continue"
+	if err := settings.SaveAgent(cfg); err != nil {
+		t.Fatal(err)
+	}
+	res, err := app.RunAgent("x", "", "", "", true)
+	if err != nil {
+		t.Fatalf("RunAgent() error: %v", err)
+	}
+	var out struct {
+		Args      []string `json:"args"`
+		McpConfig string   `json:"mcpConfig"`
+	}
+	if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil {
+		t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+	}
+	if len(out.Args) != 4 || !strings.Contains(out.Args[0], "Request:\nx") || out.Args[1] != "--mcp-config" || out.Args[3] != "--continue" {
+		t.Fatalf("引数 = %#v", out.Args)
+	}
+	if !strings.Contains(out.McpConfig, `"-binder"`) {
+		t.Errorf("MCP の設定が書き出されていない: %q", out.McpConfig)
 	}
 }
 func sameDir(a, b string) bool {

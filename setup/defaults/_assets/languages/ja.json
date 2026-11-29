@@ -186,7 +186,7 @@
         "agentManual" : "マニュアルを開く",
         "agentProgramHint" : "AI アシスタントとして起動する CLI のプログラム（例: Claude Code の claude.exe）。空なら左メニューに AI アシスタントを出さない",
         "agentArgsHint" : "1 通目を送るときの引数。空白で区切り、空白を含むものは \"\" で囲む",
-        "agentContinueArgsHint" : "同じ会話の 2 通目からの引数（例: Claude Code は --continue を足す）。空なら毎回上の引数で起動し、前のやり取りを覚えていない",
+        "agentContinueArgsHint" : "同じ会話の 2 通目からの引数。${args} と書くと上の引数が入る（例: Claude Code なら ${args} --continue）。空なら毎回上の引数で起動し、前のやり取りを覚えていない",
         "agentMcpPathHint" : "binder-mcp の実行ファイル。引数の ${mcpConfig} に、これを開いているバインダーで起動する MCP の設定が入る",
         "files" : "ファイル",
         "defaultPath" : "デフォルトパス",

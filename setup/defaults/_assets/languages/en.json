@@ -186,7 +186,7 @@
         "agentManual" : "Open the manual",
         "agentProgramHint" : "The CLI program to start as the AI Assistant (e.g. claude.exe of Claude Code). If empty, the AI Assistant is not shown in the left menu",
         "agentArgsHint" : "Arguments for the first message. Separate them with spaces; wrap one that has spaces in \"\"",
-        "agentContinueArgsHint" : "Arguments from the second message of a conversation (e.g. add --continue for Claude Code). If empty, the arguments above are used every time and earlier messages are not remembered",
+        "agentContinueArgsHint" : "Arguments from the second message of a conversation. ${args} is replaced with the arguments above (e.g. ${args} --continue for Claude Code). If empty, the arguments above are used every time and earlier messages are not remembered",
         "agentMcpPathHint" : "The binder-mcp program. ${mcpConfig} in the arguments becomes an MCP config that starts it with the open binder",
         "files" : "Files",
         "defaultPath" : "Default Path",

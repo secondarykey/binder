@@ -157,7 +157,7 @@ Binder の左メニューの「AI アシスタント」で会話のウィンド�
 |---|---|
 | 起動するプログラム | `claude`（見つからなければ `C:\Users\<名前>\.local\bin\claude.exe` などのフルパス） |
 | 引数 | `-p ${prompt} --mcp-config ${mcpConfig} --strict-mcp-config --allowedTools mcp__binder` |
-| 続けるときの引数 | `-p ${prompt} --continue --mcp-config ${mcpConfig} --strict-mcp-config --allowedTools mcp__binder` |
+| 続けるときの引数 | `${args} --continue`（`${args}` に上の引数が入る） |
 | binder-mcp | binder-mcp.exe のパス |
 
 - バインダーの外のフォルダ（ソースコードなど）を読ませるなら、会話のウィンドウの入力欄の上にあるフォルダのボタンで足し、引数と続けるときの引数に `--add-dir=${dir}` を足し、`--allowedTools` を `mcp__binder,Read,Grep,Glob` にする（読むだけ。書くツールは許可しない）
