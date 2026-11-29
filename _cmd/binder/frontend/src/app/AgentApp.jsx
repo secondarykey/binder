@@ -243,6 +243,13 @@ function AgentApp() {
       {/** やり取り */}
       <Box ref={listRef} data-testid="agent-messages"
         sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        {/** まだやり取りが無いときの言葉（送ると消える） */}
+        {messages.length === 0 && !running && (
+          <Typography variant="body2" data-testid="agent-welcome"
+            sx={{ m: 'auto', px: 2, textAlign: 'center', color: 'var(--text-muted)' }}>
+            {t("agent.welcome")}
+          </Typography>
+        )}
         {messages.map((m, i) => (
           <Box key={i} data-role={m.role}
             sx={{

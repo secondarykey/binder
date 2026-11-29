@@ -740,6 +740,7 @@
         "reparented" : "Its parent was not found, so it was moved under index"
     },
     "agent" : {
+        "welcome" : "Organize notes, rewrite text, draw diagrams. Just ask.",
         "addDir" : "Add a folder",
         "end" : "End the conversation",
         "handoverFailed" : "The binder could not be switched to read-only",

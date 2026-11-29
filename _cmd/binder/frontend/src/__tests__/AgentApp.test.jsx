@@ -63,6 +63,17 @@ describe('AgentApp', () => {
     expect(roles).toEqual(['user', 'agent', 'user', 'agent']);
   });
 
+  it('まだやり取りが無いときだけ最初の言葉を出す', async () => {
+    RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    expect(screen.getByTestId('agent-welcome')).toHaveTextContent('agent.welcome');
+    send('a');
+    await screen.findByText('ok');
+    expect(screen.queryByTestId('agent-welcome')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    expect(screen.getByTestId('agent-welcome')).toBeInTheDocument();
+  });
+
   it('会話を終えると書ける形に戻してもらい、やり取りを消して、次は新しい会話になる', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);
