@@ -214,6 +214,17 @@ function Menu(props) {
           </IconButton>
         </Tooltip>
 
+        {/** AI アシスタント（会話のウィンドウを開く）。テンプレートと未記録一覧の間に、区切りで挟んだ段を設ける。
+             外のエージェントの CLI が書くので、読み取り専用では出さない。コマンドが未設定なら段ごと出さない */}
+        {agentReady && (<>
+        <Divider flexItem sx={{ borderColor: 'var(--border-primary)', mx: '6px' }} />
+        <Tooltip title={t("menu.agent")} placement="right">
+          <IconButton className="leftButton" size="small" edge="start" color="inherit" aria-label="agent" onClick={() => OpenAgentWindow()}>
+            <AutoAwesomeIcon fill="white" className="leftIcon" />
+          </IconButton>
+        </Tooltip>
+        </>)}
+
         {/** Divider */}
         <Divider flexItem sx={{ borderColor: 'var(--border-primary)', mx: '6px' }} />
 
@@ -230,15 +241,6 @@ function Menu(props) {
             <PublishIcon fill="white" className="leftIcon" />
           </IconButton>
         </Tooltip>
-
-        {/** Binder から頼む（会話のウィンドウを開く。外のエージェントの CLI が書くので、読み取り専用では出さない） */}
-        {agentReady && (
-          <Tooltip title={t("menu.agent")} placement="right">
-            <IconButton className="leftButton" size="small" edge="start" color="inherit" aria-label="agent" onClick={() => OpenAgentWindow()}>
-              <AutoAwesomeIcon fill="white" className="leftIcon" />
-            </IconButton>
-          </Tooltip>
-        )}
         </>)}
 
         {/** Divider */}
