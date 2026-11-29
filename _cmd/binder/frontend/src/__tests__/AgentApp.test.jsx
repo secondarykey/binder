@@ -5,6 +5,11 @@ import { Browser, Events } from '@wailsio/runtime';
 vi.mock('../../bindings/binder/api/app', () => ({
   RunAgent: vi.fn(),
   StopAgent: vi.fn(() => Promise.resolve()),
+  GetAgentDirs: vi.fn(() => Promise.resolve([])),
+  SaveAgentDirs: vi.fn(() => Promise.resolve()),
+}));
+vi.mock('../../bindings/main/window', () => ({
+  SelectFolder: vi.fn(() => Promise.resolve('')),
 }));
 // Markdown は、太字だけを <b> にする簡単な変換で代える（本物の変換は agentMarkdown.test.js）
 vi.mock('../agentMarkdown', () => ({
@@ -18,7 +23,8 @@ vi.mock('../agentBridge', () => ({
   AgentEnd: 'binder:agent:end',
 }));
 
-import { RunAgent, StopAgent } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
 import AgentApp, { formatElapsed } from '../app/AgentApp';
 
@@ -130,6 +136,31 @@ describe('AgentApp', () => {
     Browser.OpenURL.mockClear();
     fireEvent.click(screen.getByText('js'));
     expect(Browser.OpenURL).not.toHaveBeenCalled();
+  });
+
+  it('読ませるフォルダを出し、足す・外すと保存する', async () => {
+    GetAgentDirs.mockResolvedValueOnce(['D:/src']);
+    render(<AgentApp />);
+    fireEvent.click(screen.getByRole('button', { name: 'dirs' }));
+    await screen.findByText('D:/src');
+
+    SelectFolder.mockResolvedValueOnce('E:/docs');
+    GetAgentDirs.mockResolvedValueOnce(['D:/src', 'E:/docs']);
+    fireEvent.click(screen.getByRole('button', { name: 'add' }));
+    await screen.findByText('E:/docs');
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['D:/src', 'E:/docs']);
+
+    GetAgentDirs.mockResolvedValueOnce(['E:/docs']);
+    fireEvent.click(screen.getAllByRole('button', { name: 'remove' })[0]);
+    await waitFor(() => expect(screen.queryByText('D:/src')).toBeNull());
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['E:/docs']);
+
+    // ダイアログを取り消したら保存しない
+    SaveAgentDirs.mockClear();
+    SelectFolder.mockResolvedValueOnce('');
+    fireEvent.click(screen.getByRole('button', { name: 'add' }));
+    await waitFor(() => expect(SelectFolder).toHaveBeenCalledTimes(2));
+    expect(SaveAgentDirs).not.toHaveBeenCalled();
   });
 
   it('起動のエラーをやり取りに出す', async () => {

@@ -180,7 +180,7 @@
         "agent" : "Agent",
         "agentProgram" : "Program to start",
         "agentArgs" : "Arguments",
-        "agentArgsMarks" : "${prompt}  what you asked (the open note and the selection are added before it)\n${binder}  the binder folder\n${note}  the ID of the open note or diagram\n${selection}  the selected text\n${mcpConfig}  the binder-mcp config JSON (written by Binder)",
+        "agentArgsMarks" : "${prompt}  what you asked (the open note and the selection are added before it)\n${binder}  the binder folder\n${note}  the ID of the open note or diagram\n${selection}  the selected text\n${mcpConfig}  the binder-mcp config JSON (written by Binder)\n${dir}  a folder to read (added in the conversation window; an argument with it is repeated for each folder, e.g. --add-dir=${dir})",
         "agentContinueArgs" : "Arguments to continue",
         "agentMcpPath" : "binder-mcp",
         "files" : "Files",
@@ -735,6 +735,9 @@
         "reparented" : "Its parent was not found, so it was moved under index"
     },
     "agent" : {
+        "dirs" : "Folders to read",
+        "addDir" : "Add a folder",
+        "removeDir" : "Remove",
         "end" : "End the conversation",
         "handoverFailed" : "The binder could not be switched to read-only",
         "title" : "Ask",
@@ -771,6 +774,7 @@
         "dialog" : {
             "selectBinderDir" : "Select Binder Directory",
             "selectFile" : "Select File",
+            "selectFolder" : "Select a Folder",
             "openFile" : "Open File",
             "save" : "Save",
             "saveAs" : "Save As"

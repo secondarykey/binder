@@ -5,11 +5,15 @@ import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
 import StopIcon from '@mui/icons-material/Stop';
 import LogoutIcon from '@mui/icons-material/Logout';
+import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
+import DeleteIcon from '@mui/icons-material/Delete';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
-import { RunAgent, StopAgent } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import { SelectFolder } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
 import { loadMarked, createMarkdown } from '../agentMarkdown';
@@ -73,6 +77,10 @@ function AgentApp() {
   const [pin, setPin] = useState(true);
   // Markdown を HTML にする関数（marked を読み込むまでは null）
   const [render, setRender] = useState(null);
+  // 読ませるフォルダ（バインダーごと。次に送るときから効く）と、その一覧を出しているか
+  const [dirs, setDirs] = useState([]);
+  const [dirsOpen, setDirsOpen] = useState(false);
+  const [dirsError, setDirsError] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）
   const startedRef = useRef(false);
   const timerRef = useRef(null);
@@ -87,7 +95,20 @@ function AgentApp() {
 
   useEffect(() => {
     loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
+    GetAgentDirs().then((d) => setDirs(d || [])).catch(() => {});
   }, []);
+
+  const saveDirs = (next) => {
+    setDirsError("");
+    SaveAgentDirs(next).then(() => GetAgentDirs()).then((d) => setDirs(d || []))
+      .catch((err) => setDirsError(parseError(err).body || String(err)));
+  };
+
+  const handleAddDir = () => {
+    SelectFolder(dirs[dirs.length - 1] ?? "").then((d) => {
+      if (d) saveDirs([...dirs, d]);
+    }).catch((err) => setDirsError(parseError(err).body || String(err)));
+  };
 
   // ウィンドウが前面に戻ったら IME の状態を戻す（Windows WebView2 対策。エディタ本体の handleWindowFocus と同じ）。
   // 同じ欄の blur/focus では TSF の状態が戻らないので、一度隠した入力欄へ移してから入力欄へ戻す
@@ -195,6 +216,12 @@ function AgentApp() {
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
         <div style={{ flex: 1 }} />
+        <Tooltip title={t("agent.dirs")}>
+          <IconButton size="small" color="inherit" aria-label="dirs" onClick={() => setDirsOpen((v) => !v)}
+            sx={{ color: dirs.length > 0 ? 'var(--accent-primary)' : undefined }}>
+            <FolderOpenIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         <Tooltip title={t("agent.end")}>
           <span>
             <IconButton size="small" color="inherit" aria-label="end" onClick={handleEnd}
@@ -213,6 +240,30 @@ function AgentApp() {
           <CloseIcon fontSize="small" />
         </IconButton>
       </Toolbar>
+
+      {/** 読ませるフォルダ（タイトルバーのフォルダのボタンで出す） */}
+      {dirsOpen && (
+        <Box data-testid="agent-dirs" sx={{ px: 1.5, py: 1, borderBottom: '1px solid var(--border-primary)', flexShrink: 0 }}>
+          {dirs.map((d) => (
+            <Box key={d} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography variant="body2" noWrap title={d} sx={{ flex: 1, minWidth: 0, fontSize: '12px' }}>{d}</Typography>
+              <Tooltip title={t("agent.removeDir")}>
+                <IconButton size="small" aria-label="remove" onClick={() => saveDirs(dirs.filter((x) => x !== d))}>
+                  <DeleteIcon fontSize="small" sx={{ color: 'var(--accent-red)' }} />
+                </IconButton>
+              </Tooltip>
+            </Box>
+          ))}
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <Tooltip title={t("agent.addDir")}>
+              <IconButton size="small" aria-label="add" onClick={handleAddDir}>
+                <CreateNewFolderIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+            {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '12px' }}>{dirsError}</Typography>}
+          </Box>
+        </Box>
+      )}
 
       {/** やり取り */}
       <Box ref={listRef} data-testid="agent-messages"

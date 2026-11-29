@@ -77,6 +77,25 @@ func (r *Window) OpenFileDialog(create bool, defaultDir string) (string, error) 
 	return result, nil
 }
 
+// SelectFolder はフォルダを 1 つ選ぶダイアログを出す（Binder から頼むときに読ませるフォルダなど）。取り消しは空文字。
+func (r *Window) SelectFolder(defaultDir string) (string, error) {
+	dialog := r.runtime.Dialog.OpenFile().
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		SetTitle(settings.T("go.dialog.selectFolder"))
+	if defaultDir != "" {
+		if _, err := os.Stat(defaultDir); err == nil {
+			dialog.SetDirectory(defaultDir)
+		}
+	}
+	// 取り消しは空文字（Windows だけエラーで返るのを揃える）
+	result, err := filedialog.Path(dialog.PromptForSingleSelection())
+	if err != nil {
+		return "", fmt.Errorf("SelectFolder() error\n%+v", err)
+	}
+	return result, nil
+}
+
 func (r *Window) OpenFilePicker(name, ptn string) (string, error) {
 	// 取り消しは空文字（Windows だけエラーで返るのを揃える）
 	result, err := filedialog.Path(r.runtime.Dialog.OpenFile().

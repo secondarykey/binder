@@ -180,7 +180,7 @@
         "agent" : "エージェント",
         "agentProgram" : "起動するプログラム",
         "agentArgs" : "引数",
-        "agentArgsMarks" : "${prompt}　頼んだこと（開いているノート・選んでいる範囲を前に足す）\n${binder}　バインダーのフォルダ\n${note}　開いているノート・図の ID\n${selection}　選んでいる範囲\n${mcpConfig}　binder-mcp の設定の JSON（Binder が書き出す）",
+        "agentArgsMarks" : "${prompt}　頼んだこと（開いているノート・選んでいる範囲を前に足す）\n${binder}　バインダーのフォルダ\n${note}　開いているノート・図の ID\n${selection}　選んでいる範囲\n${mcpConfig}　binder-mcp の設定の JSON（Binder が書き出す）\n${dir}　読ませるフォルダ（会話のウィンドウで足す。この印を含む引数はフォルダの数だけ繰り返す。例: --add-dir=${dir}）",
         "agentContinueArgs" : "続けるときの引数",
         "agentMcpPath" : "binder-mcp",
         "files" : "ファイル",
@@ -735,6 +735,9 @@
         "reparented" : "親が見つからないため、index の下へ移しました"
     },
     "agent" : {
+        "dirs" : "読ませるフォルダ",
+        "addDir" : "フォルダを足す",
+        "removeDir" : "外す",
         "end" : "会話を終える",
         "handoverFailed" : "バインダーを読み取り専用に切り替えられませんでした",
         "title" : "頼む",
@@ -771,6 +774,7 @@
         "dialog" : {
             "selectBinderDir" : "Binderディレクトリの選択",
             "selectFile" : "ファイルの選択",
+            "selectFolder" : "フォルダの選択",
             "openFile" : "ファイルを開く",
             "save" : "保存",
             "saveAs" : "名前を付けて保存"
