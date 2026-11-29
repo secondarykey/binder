@@ -160,7 +160,7 @@ Binder の左メニューの「頼む」で会話のウィンドウが開き、�
 | 続けるときの引数 | `-p ${prompt} --continue --mcp-config ${mcpConfig} --strict-mcp-config --allowedTools mcp__binder` |
 | binder-mcp | binder-mcp.exe のパス |
 
-- バインダーの外のフォルダ（ソースコードなど）を読ませるなら、会話のウィンドウのフォルダのボタンで足し、引数と続けるときの引数に `--add-dir=${dir}` を足し、`--allowedTools` を `mcp__binder,Read,Grep,Glob` にする（読むだけ。書くツールは許可しない）
+- バインダーの外のフォルダ（ソースコードなど）を読ませるなら、会話のウィンドウの入力欄の上にあるフォルダのボタンで足し、引数と続けるときの引数に `--add-dir=${dir}` を足し、`--allowedTools` を `mcp__binder,Read,Grep,Glob` にする（読むだけ。書くツールは許可しない）
 - `${mcpConfig}` は Binder が書き出す MCP の設定（サーバの名前は `binder`、`-binder` は開いているバインダー）。JSON を自分で書かなくてよい
 - 返事（CLI の出力）は終わったら会話のウィンドウに出る。`--output-format json` は付けない（JSON がそのまま出る）
 

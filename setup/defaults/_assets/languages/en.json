@@ -735,9 +735,7 @@
         "reparented" : "Its parent was not found, so it was moved under index"
     },
     "agent" : {
-        "dirs" : "Folders to read",
         "addDir" : "Add a folder",
-        "removeDir" : "Remove",
         "end" : "End the conversation",
         "handoverFailed" : "The binder could not be switched to read-only",
         "title" : "Ask",

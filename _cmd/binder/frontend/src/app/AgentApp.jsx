@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Box, CircularProgress, IconButton, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, CircularProgress, IconButton, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
 import StopIcon from '@mui/icons-material/Stop';
 import LogoutIcon from '@mui/icons-material/Logout';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
-import DeleteIcon from '@mui/icons-material/Delete';
+import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
+import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
@@ -22,6 +21,12 @@ import '../assets/App.css';
 import '../assets/AgentApp.css';
 import '../language';
 import { useTranslation } from 'react-i18next';
+
+/** フォルダのパスから、札に出す名前（最後のフォルダ名）を返す。ドライブの直下なら D: のように */
+export function dirLabel(path) {
+  const parts = String(path ?? '').split(/[\\/]+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : String(path ?? '');
+}
 
 /** 経過時間を m:ss にする */
 export function formatElapsed(sec) {
@@ -77,9 +82,8 @@ function AgentApp() {
   const [pin, setPin] = useState(true);
   // Markdown を HTML にする関数（marked を読み込むまでは null）
   const [render, setRender] = useState(null);
-  // 読ませるフォルダ（バインダーごと。次に送るときから効く）と、その一覧を出しているか
+  // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）
   const [dirs, setDirs] = useState([]);
-  const [dirsOpen, setDirsOpen] = useState(false);
   const [dirsError, setDirsError] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）
   const startedRef = useRef(false);
@@ -216,12 +220,7 @@ function AgentApp() {
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
         <div style={{ flex: 1 }} />
-        <Tooltip title={t("agent.dirs")}>
-          <IconButton size="small" color="inherit" aria-label="dirs" onClick={() => setDirsOpen((v) => !v)}
-            sx={{ color: dirs.length > 0 ? 'var(--accent-primary)' : undefined }}>
-            <FolderOpenIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+
         <Tooltip title={t("agent.end")}>
           <span>
             <IconButton size="small" color="inherit" aria-label="end" onClick={handleEnd}
@@ -240,30 +239,6 @@ function AgentApp() {
           <CloseIcon fontSize="small" />
         </IconButton>
       </Toolbar>
-
-      {/** 読ませるフォルダ（タイトルバーのフォルダのボタンで出す） */}
-      {dirsOpen && (
-        <Box data-testid="agent-dirs" sx={{ px: 1.5, py: 1, borderBottom: '1px solid var(--border-primary)', flexShrink: 0 }}>
-          {dirs.map((d) => (
-            <Box key={d} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Typography variant="body2" noWrap title={d} sx={{ flex: 1, minWidth: 0, fontSize: '12px' }}>{d}</Typography>
-              <Tooltip title={t("agent.removeDir")}>
-                <IconButton size="small" aria-label="remove" onClick={() => saveDirs(dirs.filter((x) => x !== d))}>
-                  <DeleteIcon fontSize="small" sx={{ color: 'var(--accent-red)' }} />
-                </IconButton>
-              </Tooltip>
-            </Box>
-          ))}
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Tooltip title={t("agent.addDir")}>
-              <IconButton size="small" aria-label="add" onClick={handleAddDir}>
-                <CreateNewFolderIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-            {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '12px' }}>{dirsError}</Typography>}
-          </Box>
-        </Box>
-      )}
 
       {/** やり取り */}
       <Box ref={listRef} data-testid="agent-messages"
@@ -299,8 +274,31 @@ function AgentApp() {
         )}
       </Box>
 
+      {/** 読ませるフォルダ（入力欄の上に、名前の札で控えめに並べる。カーソルを当てるとフルパス） */}
+      <Box data-testid="agent-dirs"
+        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.75, borderTop: '1px solid var(--border-primary)', flexShrink: 0 }}>
+        {dirs.map((d) => (
+          <Tooltip key={d} title={d}>
+            <Chip size="small" variant="outlined" label={dirLabel(d)}
+              icon={<FolderOutlinedIcon />}
+              onDelete={() => saveDirs(dirs.filter((x) => x !== d))}
+              sx={{
+                height: '20px', fontSize: '11px', color: 'var(--text-muted)', borderColor: 'var(--border-subtle)',
+                '& .MuiChip-icon': { fontSize: '14px', color: 'var(--text-muted)' },
+                '& .MuiChip-deleteIcon': { fontSize: '14px', color: 'var(--text-muted)' },
+              }} />
+          </Tooltip>
+        ))}
+        <Tooltip title={t("agent.addDir")}>
+          <IconButton size="small" aria-label="add" onClick={handleAddDir} sx={{ p: '2px', color: 'var(--text-muted)' }}>
+            <CreateNewFolderOutlinedIcon sx={{ fontSize: '16px' }} />
+          </IconButton>
+        </Tooltip>
+        {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
+      </Box>
+
       {/** 入力 */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: 1.5, borderTop: '1px solid var(--border-primary)', flexShrink: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0 }}>
         <TextField
           multiline
           minRows={2}

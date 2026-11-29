@@ -735,9 +735,7 @@
         "reparented" : "親が見つからないため、index の下へ移しました"
     },
     "agent" : {
-        "dirs" : "読ませるフォルダ",
         "addDir" : "フォルダを足す",
-        "removeDir" : "外す",
         "end" : "会話を終える",
         "handoverFailed" : "バインダーを読み取り専用に切り替えられませんでした",
         "title" : "頼む",

@@ -26,7 +26,7 @@ vi.mock('../agentBridge', () => ({
 import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
-import AgentApp, { formatElapsed } from '../app/AgentApp';
+import AgentApp, { formatElapsed, dirLabel } from '../app/AgentApp';
 
 const send = (text) => {
   fireEvent.change(screen.getByLabelText('agent.prompt'), { target: { value: text } });
@@ -138,21 +138,30 @@ describe('AgentApp', () => {
     expect(Browser.OpenURL).not.toHaveBeenCalled();
   });
 
-  it('読ませるフォルダを出し、足す・外すと保存する', async () => {
-    GetAgentDirs.mockResolvedValueOnce(['D:/src']);
+  it('dirLabel はフォルダの名前だけにする', () => {
+    expect(dirLabel('D:\\Go\\Projects\\myapp')).toBe('myapp');
+    expect(dirLabel('D:/Go/Projects/myapp/')).toBe('myapp');
+    expect(dirLabel('/home/u/docs')).toBe('docs');
+    expect(dirLabel('D:\\')).toBe('D:');
+  });
+
+  it('読ませるフォルダを入力欄の上に名前で出し（フルパスはバルーン）、足す・外すと保存する', async () => {
+    GetAgentDirs.mockResolvedValueOnce(['D:\\Go\\src']);
     render(<AgentApp />);
-    fireEvent.click(screen.getByRole('button', { name: 'dirs' }));
-    await screen.findByText('D:/src');
+    // 開いたときから出ている（ボタンを押さなくてよい）
+    const chip = await screen.findByLabelText('D:\\Go\\src');
+    expect(chip).toHaveTextContent('src');
+    expect(screen.queryByText('D:\\Go\\src')).toBeNull();
 
     SelectFolder.mockResolvedValueOnce('E:/docs');
-    GetAgentDirs.mockResolvedValueOnce(['D:/src', 'E:/docs']);
+    GetAgentDirs.mockResolvedValueOnce(['D:\\Go\\src', 'E:/docs']);
     fireEvent.click(screen.getByRole('button', { name: 'add' }));
-    await screen.findByText('E:/docs');
-    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['D:/src', 'E:/docs']);
+    await screen.findByLabelText('E:/docs');
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['D:\\Go\\src', 'E:/docs']);
 
     GetAgentDirs.mockResolvedValueOnce(['E:/docs']);
-    fireEvent.click(screen.getAllByRole('button', { name: 'remove' })[0]);
-    await waitFor(() => expect(screen.queryByText('D:/src')).toBeNull());
+    fireEvent.click(screen.getByLabelText('D:\\Go\\src').querySelector('.MuiChip-deleteIcon'));
+    await waitFor(() => expect(screen.queryByLabelText('D:\\Go\\src')).toBeNull());
     expect(SaveAgentDirs).toHaveBeenLastCalledWith(['E:/docs']);
 
     // ダイアログを取り消したら保存しない
