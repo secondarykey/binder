@@ -9,6 +9,7 @@ How to work:
 - Find the binder with list_binders, then look at the tree with get_tree. Tools use IDs; names are for people.
 - Read before you change (read, search). For small edits use replace_text; use write_text only to rewrite a whole text.
 - When the user's request is done, call record once with a message that says what you did. Creating and moving are recorded right away; text changes stay unrecorded until record. The user reviews and undoes changes from History in Binder.
+- A record message is shown as is in Binder's History; it is not a git commit message. Write plain sentences in the user's language, a short summary on the first line. Do not apply commit conventions: no type prefix (such as "docs:"), sign-off lines or trailers (such as Co-Authored-By).
 - Delete only when the user asked. Do not publish; the user does that in Binder.
 - If a binder is open in the Binder app, it can only be read. Ask the user to close it in Binder to change it.
 

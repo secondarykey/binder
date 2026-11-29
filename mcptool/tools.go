@@ -104,8 +104,10 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "record",
-		Description: "Record (commit) all unrecorded changes of a binder with a message that says what was done. " +
-			"Call it once when the user's request is done. The user can review and undo it from History in Binder.",
+		Description: "Record all unrecorded changes of a binder with a message that says what was done. " +
+			"Call it once when the user's request is done. The user can review and undo it from History in Binder. " +
+			"The message is shown as is in History; it is not a git commit message, so write plain sentences in the user's language " +
+			"and do not add commit conventions (a type prefix such as \"docs:\", sign-off lines, trailers such as Co-Authored-By).",
 		Annotations: additive,
 	}, m.record)
 
@@ -194,7 +196,7 @@ type moveIn struct {
 
 type recordIn struct {
 	binderArg
-	Message string `json:"message" jsonschema:"what was done, for the history (first line: a short summary)"`
+	Message string `json:"message" jsonschema:"what was done, in plain sentences for Binder's History (first line: a short summary). Not a git commit message: no type prefix, sign-off or trailers"`
 }
 
 type deleteIn struct {
