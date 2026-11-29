@@ -400,17 +400,17 @@ func splitArgs(v string) []string {
 func agentError(err error) error {
 	switch {
 	case errors.Is(err, ErrAgentNotSet):
-		return Wrap(err, tOr("go.error.agentNotSet", "The agent command is not set. Set it in Settings."))
+		return Wrap(err, tOr("go.error.agentNotSet", "No program is set for the AI Assistant. Set it in the app settings"))
 	case errors.Is(err, ErrAgentMcpNotSet):
 		return Wrap(err, tOr("go.error.agentMcpNotSet", "The arguments use ${mcpConfig}, but the binder-mcp path is not set."))
 	case errors.Is(err, ErrAgentRunning):
-		return Warning(err, tOr("go.error.agentRunning", "The agent is already running."))
+		return Warning(err, tOr("go.error.agentRunning", "The AI Assistant is already running"))
 	case errors.Is(err, ErrAgentNotHandedOver):
-		return Wrap(err, tOr("go.error.agentNotHandedOver", "The binder is still open for editing, so the agent cannot change it."))
+		return Wrap(err, tOr("go.error.agentNotHandedOver", "The binder is still open for editing, so it cannot be handed to the AI Assistant"))
 	}
 	var execErr *exec.Error
 	if errors.As(err, &execErr) || errors.Is(err, os.ErrNotExist) {
-		return Wrap(err, tOr("go.error.agentStart", "The agent command could not be started. Check the program in Settings."))
+		return Wrap(err, tOr("go.error.agentStart", "The AI Assistant program could not be started. Check the app settings"))
 	}
 	return userError(err)
 }

@@ -150,8 +150,8 @@ https://modelcontextprotocol.io/docs/develop/connect-local-servers。`%APPDATA%\
 
 ### Binder から頼む
 
-Binder の左メニューの「頼む」で会話のウィンドウが開き、設定したエージェントの CLI を起動して頼める（[ai-editing.md](ai-editing.md) の「Binder から頼む」）。
-会話の間、Binder は読み取り専用になり、「会話を終える」かウィンドウを閉じると開き直して記録を知らせる。アプリ設定の「エージェント」に書く。Claude Code なら:
+Binder の左メニューの「AI アシスタント」で会話のウィンドウが開き、設定したエージェントの CLI を起動して頼める（[ai-editing.md](ai-editing.md) の「Binder から頼む」）。
+会話の間、Binder は読み取り専用になり、「会話を終える」かウィンドウを閉じると開き直して記録を知らせる。アプリ設定の「AI アシスタント」のタブに書く（欄ごとのバルーンと、右上のマニュアルのボタンがある）。Claude Code なら:
 
 | 欄 | 書くこと |
 |---|---|

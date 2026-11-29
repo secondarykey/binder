@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { Events } from '@wailsio/runtime';
+import { Browser, Events } from '@wailsio/runtime';
 import Event, { EventContext } from '../Event';
 import { DialogErrorContext } from '../dialogs/components/DialogError';
 
@@ -14,6 +14,7 @@ vi.mock('../../bindings/main/window', () => ({
 
 import { SaveAgent } from '../../bindings/binder/api/app';
 import AgentSetting from '../dialogs/AgentSetting';
+import { MANUAL_AI_URL } from '../manual';
 
 describe('AgentSetting', () => {
   it('読み込んだ設定を出し、保存すると SaveAgent を呼んで左メニューへ知らせる', async () => {
@@ -34,5 +35,20 @@ describe('AgentSetting', () => {
 
     await waitFor(() => expect(SaveAgent).toHaveBeenCalledWith({ program: 'claude2', args: '-p ${prompt}', continueArgs: '-p ${prompt} --continue', mcpPath: 'C:/bin/binder-mcp.exe' }));
     await waitFor(() => expect(Events.Emit).toHaveBeenCalledWith('binder:agent:changed'));
+  });
+
+  it('マニュアルのボタンで AI アシスタントのページをブラウザで開く', async () => {
+    const evt = new Event();
+    const ctx = { setMsg: vi.fn(), clearMsg: vi.fn() };
+    render(
+      <EventContext.Provider value={evt}>
+        <DialogErrorContext.Provider value={ctx}>
+          <AgentSetting />
+        </DialogErrorContext.Provider>
+      </EventContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'manual' }));
+    expect(Browser.OpenURL).toHaveBeenCalledWith(MANUAL_AI_URL);
+    expect(MANUAL_AI_URL).toMatch(/^https:\/\/secondarykey\.github\.io\/binder\/pages\/.+\.html$/);
   });
 });
