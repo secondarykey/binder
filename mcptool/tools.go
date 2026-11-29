@@ -113,7 +113,9 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "delete",
-		Description: "Delete a note (without children) or a diagram. Only when the user asked to delete it. " +
+		Description: "Delete a note (without children), a diagram or an asset (without layers). Only when the user asked to delete it. " +
+			"Before deleting a diagram or an asset, search for its ID: notes that use it ({{drawDiagram \"ID\"}}, {{assetsImage \"ID\"}}, {{embed \"ID\"}}) " +
+			"fail to render after it is gone, so tell the user which notes use it. " +
 			"It is recorded, so the user can restore it from History in Binder.",
 		Annotations: destructive,
 	}, m.delete)
@@ -201,7 +203,7 @@ type recordIn struct {
 
 type deleteIn struct {
 	binderArg
-	Id string `json:"id" jsonschema:"ID of the note or diagram to delete"`
+	Id string `json:"id" jsonschema:"ID of the note, diagram or asset to delete"`
 }
 
 // --- 読む ---
@@ -653,8 +655,15 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 		case "diagram":
 			_, err = e.b.RemoveDiagram(in.Id)
 			return err
+		case "asset":
+			// 画面と同じく、レイヤーを持つアセットは消さない（子を持つノートと同じ）
+			_, err = e.b.RemoveAsset(in.Id)
+			if errors.Is(err, binder.ErrAssetHasLayers) {
+				return errors.New("the asset has layers. Delete them in Binder first")
+			}
+			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes and diagrams can be deleted", in.Id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", in.Id, typ)
 	})
 	if err != nil {
 		return nil, nil, err

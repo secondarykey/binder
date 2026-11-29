@@ -2,6 +2,7 @@ package mcptool_test
 
 import (
 	"binder"
+	"binder/entity"
 	"binder/fs"
 	"binder/mcptool"
 	"binder/test"
@@ -48,7 +49,16 @@ type session struct {
 // newSession はバインダーを作って閉じ、それを既定のバインダーにした MCP のサーバとクライアントをつなぐ。
 func newSession(t *testing.T, work string, idle time.Duration) *session {
 	t.Helper()
+	return newSessionWith(t, work, idle, nil)
+}
+
+// newSessionWith は newSession と同じ。閉じる前に prepare でバインダーに足せる（アセットなど、ツールでは作れないもの）。
+func newSessionWith(t *testing.T, work string, idle time.Duration, prepare func(b *binder.Binder)) *session {
+	t.Helper()
 	b := test.CreateBinder(t, work)
+	if prepare != nil {
+		prepare(b)
+	}
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -279,6 +289,35 @@ func TestUpdateInfoAndDelete(t *testing.T) {
 		t.Fatalf("消えていない:\n%s", tree)
 	}
 	s.fails("read", map[string]any{"id": p}, "no note or diagram")
+}
+
+// アセットも消せる。レイヤーを持つアセットは消さない。消すと記録され、ツリーから消える
+func TestDeleteAsset(t *testing.T) {
+	var plain, layered string
+	s := newSessionWith(t, "mcp_delete_asset", time.Hour, func(b *binder.Binder) {
+		a, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain = a.Id
+		a2, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		layered = a2.Id
+		if _, err := b.EditLayer(&entity.Layer{ParentId: layered, Name: "L"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	s.fails("delete", map[string]any{"id": layered}, "has layers")
+	s.ok("delete", map[string]any{"id": plain})
+	if tree := s.ok("get_tree", nil); strings.Contains(tree, plain) || !strings.Contains(tree, layered) {
+		t.Fatalf("消し方が違う:\n%s", tree)
+	}
+	if msg, clean := headMessage(t, s.dir); !strings.Contains(msg, "Remove Asset") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
 }
 
 // record をせずに終わっても、閉じるときに残りを記録する。
