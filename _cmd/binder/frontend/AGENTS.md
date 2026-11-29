@@ -4,7 +4,7 @@
 
 利用スコープに基づいてディレクトリを分割している。
 
-- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search`）で開くアプリを切り替え、未指定ならメインウィンドウの App
+- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search` / `agent`）で開くアプリを切り替え、未指定ならメインウィンドウの App
 - **Event.jsx** — コンポーネント間通信用のカスタムイベントバス
 - **Message.jsx** — Snackbar通知。メッセージに `action: { label, onClick }` を持たせると右端にボタンを出す（例: Doctor の修復通知の「履歴」）
 
@@ -12,7 +12,7 @@
 - App.jsx — メインウィンドウ: 左側Menu + 右側Content。各モーダルの開閉状態もここが持つ
 - Content.jsx — ルートベースのコンテンツ切り替え（react-router）。`/`＝バインダー一覧、`/file/*`＝バインダー登録、`/editor/:mode/:id`＝エディタ
 - Menu.jsx — 左サイドバー（アイコンバー + サブメニュー）
-- HistoryApp / PreviewApp / SyslogApp / SearchApp — 別ウィンドウのエントリ
+- HistoryApp / PreviewApp / SyslogApp / SearchApp / AgentApp — 別ウィンドウのエントリ。AgentApp は Binder から頼む会話のウィンドウで、メインウィンドウとは `src/agentBridge.js` のイベントで受け渡す（読み取り専用への切り替えはメインウィンドウがする）
 - OverallHistoryApp.jsx — 全体履歴の別ウィンドウ（バインダー未オープンでも `binderPath` 指定で開ける）
 - BranchHistoryModal.jsx — 全体履歴のアプリ内モーダル版（左メニューの「履歴」から開く）
 - OverallHistoryMenu / OverallHistoryDetail / OverallHistoryRight — 全体履歴の左ペイン（コミット一覧）・コミット詳細・右ペイン。右ペインは上記2つのホストで共用する
@@ -30,7 +30,7 @@
 - RemoteSetting.jsx — リモートの一覧・追加・編集・削除ダイアログ
 - PluginSetting.jsx / RootFileSetting.jsx — バインダー設定のタブ（プラグイン / ルートファイル）
 - AppPluginSetting.jsx — アプリ設定のプラグインタブ
-- AgentModal.jsx / AgentSetting.jsx — Binder から頼む（左メニューの「頼む」で開くモーダル・アプリ設定のエージェントタブ）。`_docs/ai-editing.md` の「Binder から頼む」
+- AgentSetting.jsx — アプリ設定のエージェントタブ（Binder から頼む。`_docs/ai-editing.md` の「Binder から頼む」）
 - ModifiedMenu.jsx / UnpublishedMenu.jsx — 未記録一覧・未公開一覧
 - PublishRefsDialog.jsx — ノートの公開時に、まだ公開していない参照先（図・アセット・レイヤー）を一緒に公開するかを選ぶダイアログ（`usePublishRefsDialog` で Promise として使う）。公開する 1 件の描画は `src/publish-items.js`（`_docs/publish-design.md`）
 
