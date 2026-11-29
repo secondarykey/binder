@@ -619,18 +619,27 @@ func (r *Window) OpenAgentWindow() error {
 	}
 
 	w := r.runtime.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            settings.T("go.window.agent"),
-		Width:            520,
-		Height:           700,
-		MinWidth:         360,
-		MinHeight:        400,
-		Frameless:        true,
+		Title:     settings.T("go.window.agent"),
+		Width:     520,
+		Height:    700,
+		MinWidth:  360,
+		MinHeight: 400,
+		Frameless: true,
+		// メインウィンドウで変更を見ながら話すので、最初から前面に固定する（画面の固定のボタンで外せる）
+		AlwaysOnTop:      true,
 		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
 		URL:              "/?agent=1",
 		Screen:           r.mainScreen(),
 	})
 
 	r.agentWindow = w
+	w.SetAlwaysOnTop(true)
+
+	// 前面に戻ったときに知らせる（IME の状態を戻すため。メインウィンドウの binder:window:focus と同じ。main.go）。
+	// メインウィンドウのエディタが反応しないよう、別の名前で送る
+	w.OnWindowEvent(events.Windows.WindowSetFocus, func(event *application.WindowEvent) {
+		r.runtime.Event.Emit("binder:agent:focus")
+	})
 
 	w.OnWindowEvent(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		r.agentWindow = nil

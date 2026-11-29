@@ -8,12 +8,14 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
-import { Events, Window } from '@wailsio/runtime';
+import { Browser, Events, Window } from '@wailsio/runtime';
 import { RunAgent, StopAgent } from '../../bindings/binder/api/app';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
+import { loadMarked, createMarkdown } from '../agentMarkdown';
 
 import '../assets/App.css';
+import '../assets/AgentApp.css';
 import '../language';
 import { useTranslation } from 'react-i18next';
 
@@ -22,6 +24,31 @@ export function formatElapsed(sec) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// Go が会話のウィンドウが前面に戻ったときに送る（IME の状態を戻すため。メインウィンドウの binder:window:focus と同じ）
+const AgentFocus = "binder:agent:focus";
+
+/**
+ * エージェントの返事。Markdown として描く（marked を読み込むまでと、読み込めなかったときは普通の文）。
+ * リンクはこのウィンドウの中で開かず、http(s) だけをブラウザで開く。
+ */
+function AgentReply({ text, render }) {
+  const handleClick = (e) => {
+    const a = e.target.closest?.('a');
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute('href') || '';
+    if (/^https?:\/\//i.test(href)) Promise.resolve(Browser.OpenURL(href)).catch(() => {});
+  };
+  if (!render) {
+    return (
+      <Typography component="div" variant="body2" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
+        {text}
+      </Typography>
+    );
+  }
+  return <div className="agentMarkdown" onClick={handleClick} dangerouslySetInnerHTML={{ __html: render(text) }} />;
 }
 
 /**
@@ -42,13 +69,55 @@ function AgentApp() {
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const [pin, setPin] = useState(false);
+  // 最初から前面に固定する（Go の OpenAgentWindow も AlwaysOnTop で開く）。メインウィンドウで見ながら話すので裏に回さない
+  const [pin, setPin] = useState(true);
+  // Markdown を HTML にする関数（marked を読み込むまでは null）
+  const [render, setRender] = useState(null);
   // 会話の 2 通目からか（続けるときの引数で起動する）
   const startedRef = useRef(false);
   const timerRef = useRef(null);
   const listRef = useRef(null);
+  const inputRef = useRef(null);
+  // IME で変換中か（Enter で送らない・フォーカスを動かさない）
+  const composingRef = useRef(false);
+  // IME の状態を戻すときに中継する隠した入力欄
+  const relayRef = useRef(null);
 
   useEffect(() => () => clearInterval(timerRef.current), []);
+
+  useEffect(() => {
+    loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
+  }, []);
+
+  // ウィンドウが前面に戻ったら IME の状態を戻す（Windows WebView2 対策。エディタ本体の handleWindowFocus と同じ）。
+  // 同じ欄の blur/focus では TSF の状態が戻らないので、一度隠した入力欄へ移してから入力欄へ戻す
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      if (composingRef.current) return;
+      const input = inputRef.current;
+      const relay = relayRef.current;
+      if (!input || !relay || input.disabled) return;
+      const active = document.activeElement;
+      if (active && active !== input && active !== document.body && active !== relay) return;
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      relay.focus();
+      requestAnimationFrame(() => {
+        // 中継にいる間に打った文字は捨てる
+        relay.value = '';
+        // 戻す前に別の欄へ移っていれば奪い返さない
+        if (document.activeElement !== relay) return;
+        input.focus();
+        input.setSelectionRange(start, end);
+      });
+    };
+    return Events.On(AgentFocus, handleWindowFocus);
+  }, []);
+
+  // 返事が来て入力欄が使えるようになったら、入力欄へ戻す
+  useEffect(() => {
+    if (!running) inputRef.current?.focus();
+  }, [running]);
 
   // 新しいやり取りが来たら下まで送る
   useEffect(() => {
@@ -123,13 +192,13 @@ function AgentApp() {
 
   return (
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
-      <Toolbar className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
+      <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
         <div style={{ flex: 1 }} />
         <Tooltip title={t("agent.end")}>
           <span>
             <IconButton size="small" color="inherit" aria-label="end" onClick={handleEnd}
-              disabled={running || messages.length === 0} sx={{ '--wails-draggable': 'no-drag' }}>
+              disabled={running || messages.length === 0}>
               <LogoutIcon fontSize="small" />
             </IconButton>
           </span>
@@ -161,12 +230,14 @@ function AgentApp() {
             {m.status && (
               <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
             )}
-            {m.text && (
-              <Typography component="div" variant="body2"
-                sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
-                {m.text}
-              </Typography>
-            )}
+            {m.text && (m.role === 'agent'
+              ? <AgentReply text={m.text} render={render} />
+              : (
+                <Typography component="div" variant="body2"
+                  sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
+                  {m.text}
+                </Typography>
+              ))}
           </Box>
         ))}
         {running && (
@@ -188,14 +259,26 @@ function AgentApp() {
           value={prompt}
           disabled={running}
           onChange={(e) => setPrompt(e.target.value)}
+          inputRef={inputRef}
           onKeyDown={(e) => {
-            // Ctrl+Enter で送る
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              handleSend();
-            }
+            // Enter で送る（Shift+Enter は改行）。IME の変換を確定する Enter では送らない
+            if (e.key !== 'Enter' || e.shiftKey) return;
+            if (composingRef.current || e.nativeEvent?.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            handleSend();
           }}
+          onCompositionStart={() => { composingRef.current = true; }}
+          onCompositionEnd={() => { composingRef.current = false; }}
           inputProps={{ 'aria-label': t("agent.prompt") }}
+        />
+        {/** IME の状態を戻すときの中継（エディタ本体と同じ。readOnly にしない） */}
+        <input
+          ref={relayRef}
+          type="text"
+          tabIndex={-1}
+          aria-hidden="true"
+          autoComplete="off"
+          style={{ position: 'fixed', top: '-9999px', left: '-9999px', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
         />
         {running ? (
           <Tooltip title={t("agent.stop")}>

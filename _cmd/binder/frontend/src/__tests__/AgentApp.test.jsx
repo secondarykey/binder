@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { Events } from '@wailsio/runtime';
+import { Browser, Events } from '@wailsio/runtime';
 
 vi.mock('../../bindings/binder/api/app', () => ({
   RunAgent: vi.fn(),
   StopAgent: vi.fn(() => Promise.resolve()),
+}));
+// Markdown は、太字だけを <b> にする簡単な変換で代える（本物の変換は agentMarkdown.test.js）
+vi.mock('../agentMarkdown', () => ({
+  loadMarked: vi.fn(() => Promise.resolve({})),
+  createMarkdown: () => (text) => text.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>'),
 }));
 vi.mock('../agentBridge', () => ({
   request: vi.fn(),
@@ -90,6 +95,41 @@ describe('AgentApp', () => {
     await screen.findByText('agent.stopped');
     expect(screen.getByText('killed')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeInTheDocument());
+  });
+
+  it('Enter で送り、Shift+Enter と IME の変換中の Enter では送らない', async () => {
+    RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    const input = screen.getByLabelText('agent.prompt');
+    fireEvent.change(input, { target: { value: 'a' } });
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(request).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await screen.findByText('ok');
+    expect(RunAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('返事は Markdown として描き、リンクはウィンドウの中で開かずに http(s) だけをブラウザで開く', async () => {
+    RunAgent.mockResolvedValue({ output: '**太字** と [サイト](https://example.com) と [js](javascript:alert(1))', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('a');
+    const bold = await screen.findByText('太字');
+    expect(bold.tagName).toBe('B');
+    // 頼んだ文は Markdown にしない
+    expect(screen.getByText('a').tagName).not.toBe('B');
+
+    const ev1 = fireEvent.click(screen.getByText('サイト'));
+    expect(ev1).toBe(false); // preventDefault された
+    expect(Browser.OpenURL).toHaveBeenCalledWith('https://example.com');
+    Browser.OpenURL.mockClear();
+    fireEvent.click(screen.getByText('js'));
+    expect(Browser.OpenURL).not.toHaveBeenCalled();
   });
 
   it('起動のエラーをやり取りに出す', async () => {
