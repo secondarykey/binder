@@ -15,6 +15,7 @@ import EditorArea from "./EditorArea.jsx";
 import SearchBar from "./SearchBar.jsx";
 import Autocomplete from "./Autocomplete.jsx";
 import { handleMarkdownKeyDown, scrollCaretIntoView, linkFromPaste } from "@shared/editor/markdown-keys";
+import { useUndoHistory } from "@shared/editor/useUndoHistory";
 import { countChars } from "@shared/editor/char-count";
 import { idInsertText, isInsideTemplate } from "./id-insert";
 import { extractHeadings, findHeadingLine } from "@shared/editor/outline";
@@ -139,6 +140,8 @@ function Editor(props) {
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [tableDialogLines, setTableDialogLines] = useState([]);
   const [tableRange, setTableRange] = useState({ start: 0, end: 0 });
+  // 閉じたときの表（閉じ切ってから入れる。handleTableExited）
+  const tableResultRef = useRef(null);
 
   // スニペット
   const [snippets, setSnippets] = useState({ markdowns: [], diagrams: [], templates: [] });
@@ -219,6 +222,10 @@ function Editor(props) {
   // エディタ設定（setting.json の editor）。開くときにプレビューの表示を戻すのにも使う
   const editorSettingRef = useRef(null);
 
+  // 元に戻す記録の鍵（種類と ID）。読み込み中は null にし、読み終えたときの本文から記録を始める。
+  // 読み込みの結果（setText）と同じ描画で変わるので、記録は読み込んだ本文に揃う
+  const [undoKey, setUndoKey] = useState(null);
+
   // 開いているもの: 本文・名前などの読み込みと、プレビューの生成。
   // 開く（useEffect([id, restoredAt])）・いつプレビューを作るか（useEffect([text, openSeq])）もこの中。
   // 上の modeRef / idRef を合わせる useEffect より後ろに置く（読み込みが idRef を見るため）
@@ -229,6 +236,22 @@ function Editor(props) {
   } = useEditorDocument({
     mode, id, restoredAt, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
     setEditor, setViewer, editorSettingRef, evt, t,
+    onOpenStart: () => setUndoKey(null),
+    // 読んでいる間に別のものを開いていたら記録を始めない
+    onOpened: (m, i) => { if (idRef.current === i) setUndoKey(m + ":" + i); },
+  });
+
+  // 元に戻す・やり直す（Ctrl+Z / Ctrl+Y）。ノートを切り替えて戻ってきても戻せる。
+  // 戻した本文は打鍵と同じ扱いで反映する（未記録の印・保存・プレビュー）。
+  // 読み取り専用と外部エディタで編集している間は戻さない
+  useUndoHistory({
+    docKey: undoKey,
+    text,
+    readOnly: readOnly || editorLocked,
+    onApply: () => {
+      const textarea = document.querySelector("#editor");
+      if (textarea) handleChangeText({ target: textarea });
+    },
   });
   const { noteId: previewNoteId, otherTemplateId: previewOtherTemplateId, diagramId: previewDiagramId } = targets;
   useEffect(() => { nameRef.current = name; }, [name]);
@@ -938,11 +961,12 @@ function Editor(props) {
     }
 
     // 読み取り専用では、本文を書き換えるキー操作（リストの続き・Tab・Ctrl+B など）をしない。
-    // 共有のハンドラは textarea.value を直接書き換えるので、readOnly 属性だけでは止まらない
+    // 共有のハンドラは execCommand が効かないと textarea.value へ代入するので、readOnly 属性だけでは止まらない
     if (readOnly) return;
 
     // Enter（リストの続き・インデント）/ Tab / Ctrl+B・I・K は、Lite と同じ共有のハンドラに任せる。
-    // textarea.value を直接書き換えるので、変わった本文をここで state と保存へ反映する
+    // 本文は execCommand で変わる（Ctrl+Z で戻せる）が、input イベントは止めて onChange に届かないので、
+    // 変わった本文をここで state と保存へ反映する
     handleMarkdownKeyDown(e, composingRef, applyTyped, editorSettingRef.current?.tabSize || 4);
   }
 
@@ -1017,18 +1041,24 @@ function Editor(props) {
    */
   const handleTableClose = (newMarkdown) => {
     setTableDialogOpen(false);
-    if (newMarkdown === null) return;
+    tableResultRef.current = newMarkdown === null ? null : { markdown: newMarkdown, range: tableRange };
+  };
+
+  /**
+   * テーブル編集ダイアログが閉じ切ったら、編集した表を本文へ入れる。
+   * ダイアログが開いている間は textarea にフォーカスを移せず execCommand が効かないので、閉じ切るのを待つ。
+   * insertIntoEditor で入れるので、元に戻す（Ctrl+Z）の対象になる
+   */
+  const handleTableExited = () => {
+    const result = tableResultRef.current;
+    tableResultRef.current = null;
+    if (!result) return;
     const textarea = document.querySelector("#editor");
     if (!textarea) return;
-    const newText =
-      textarea.value.substring(0, tableRange.start) +
-      newMarkdown +
-      textarea.value.substring(tableRange.end);
-    textarea.value = newText;
-    setTimeout(() => {
-      setText(newText);
-      saveText(mode, id, newText);
-    }, 500);
+    const { markdown, range } = result;
+    // 変えずに閉じたときは入れない（未記録にしない・元に戻すの記録を増やさない）
+    if (textarea.value.substring(range.start, range.end) === markdown) return;
+    insertIntoEditor(markdown, range);
   };
 
   /**
@@ -1218,6 +1248,7 @@ function Editor(props) {
     // ダイアログ
     fontDialogClose: handleFontDialogClose,
     tableClose: handleTableClose,
+    tableExited: handleTableExited,
     closeParseError: () => setParseErrorDlg(false),
     closeParseWarning: () => setParseWarningDlg(false),
   });
@@ -1455,6 +1486,7 @@ function Editor(props) {
         open={tableDialogOpen}
         tableLines={tableDialogLines}
         onClose={h.tableClose}
+        onExited={h.tableExited}
       />
 
       {/** パースエラー・警告の詳細ダイアログ */}

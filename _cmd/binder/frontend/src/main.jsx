@@ -9,6 +9,7 @@ import OverallHistoryApp from './app/OverallHistoryApp'
 import PreviewApp from './app/PreviewApp'
 import SyslogApp from './app/SyslogApp'
 import SearchApp from './app/SearchApp'
+import AgentApp from './app/AgentApp'
 
 import { GetTheme, GetLanguage } from '../bindings/binder/api/app'
 import { applyTheme } from './theme'
@@ -45,6 +46,7 @@ const isOverallHistoryWindow  = params.get('overallHistory') === '1';
 const isPreviewWindow         = params.get('preview')        === '1';
 const isSyslogWindow          = params.get('syslog')         === '1';
 const isSearchWindow          = params.get('search')         === '1';
+const isAgentWindow           = params.get('agent')          === '1';
 
 // テーマと言語を動的に読み込んでからレンダリング
 Promise.all([
@@ -54,7 +56,7 @@ Promise.all([
   root.render(
       <React.StrictMode>
         <HashRouter>
-          {isSearchWindow ? <SearchApp /> : isSyslogWindow ? <SyslogApp /> : isPreviewWindow ? <PreviewApp /> : isOverallHistoryWindow ? <OverallHistoryApp /> : isHistoryWindow ? <HistoryApp /> : <App />}
+          {isAgentWindow ? <AgentApp /> : isSearchWindow ? <SearchApp /> : isSyslogWindow ? <SyslogApp /> : isPreviewWindow ? <PreviewApp /> : isOverallHistoryWindow ? <OverallHistoryApp /> : isHistoryWindow ? <HistoryApp /> : <App />}
         </HashRouter>
       </React.StrictMode>
   )
@@ -62,7 +64,7 @@ Promise.all([
   // メインウィンドウではアイドル時にエンジンを先読み初期化し、
   // 初回プレビュー時のベンダー JS ロード + 設定取得の待ちをなくす
   const isMainWindow = !isCommitWindow && !isHistoryWindow && !isOverallHistoryWindow
-    && !isPreviewWindow && !isSyslogWindow && !isSearchWindow;
+    && !isPreviewWindow && !isSyslogWindow && !isSearchWindow && !isAgentWindow;
   if (isMainWindow) {
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
     idle(() => {

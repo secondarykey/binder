@@ -11,7 +11,8 @@
         "template" : "Template Settings",
         "config" : "Binder Settings",
         "setting" : "App Settings",
-        "search" : "Search"
+        "search" : "Search",
+        "agent" : "AI Assistant"
     },
     "search" : {
         "title" : "Search",
@@ -176,6 +177,17 @@
         "title" : "Setting",
         "basic" : "Basic Settings",
         "snippet" : "Snippet",
+        "agent" : "AI Assistant",
+        "agentProgram" : "Program to start",
+        "agentArgs" : "Arguments",
+        "agentArgsMarks" : "${prompt}  the message you sent (the open note, the selection and the folders to read are added before it)\n${binder}  the binder folder\n${note}  the ID of the open note or diagram\n${selection}  the selected text\n${mcpConfig}  the binder-mcp config JSON (written by Binder)\n${dir}  a folder to read (added in the conversation window; an argument with it is repeated for each folder, e.g. --add-dir=${dir})",
+        "agentContinueArgs" : "Arguments to continue",
+        "agentMcpPath" : "binder-mcp",
+        "agentManual" : "Open the manual",
+        "agentProgramHint" : "The CLI program to start as the AI Assistant (e.g. claude.exe of Claude Code). If empty, the AI Assistant is not shown in the left menu",
+        "agentArgsHint" : "Arguments for the first message. Separate them with spaces; wrap one that has spaces in \"\"",
+        "agentContinueArgsHint" : "Arguments from the second message of a conversation. ${args} is replaced with the arguments above (e.g. ${args} --continue for Claude Code). If empty, the arguments above are used every time and earlier messages are not remembered",
+        "agentMcpPathHint" : "The binder-mcp program. ${mcpConfig} in the arguments becomes an MCP config that starts it with the open binder",
         "files" : "Files",
         "defaultPath" : "Default Path",
         "runWithOpen" : "Run with open Binder",
@@ -727,6 +739,19 @@
         "row" : "Its information was missing, so it was filled in",
         "reparented" : "Its parent was not found, so it was moved under index"
     },
+    "agent" : {
+        "welcome" : "Organize notes, rewrite text, draw diagrams. Just ask.",
+        "addDir" : "Add a folder",
+        "end" : "End the conversation",
+        "handoverFailed" : "The binder could not be switched to read-only",
+        "title" : "AI Assistant",
+        "prompt" : "Message",
+        "run" : "Send",
+        "stop" : "Stop",
+        "running" : "Running {{time}}",
+        "stopped" : "Stopped",
+        "failed" : "Failed (exit code {{code}})"
+    },
     "readOnly" : {
         "open" : "Open read-only",
         "tooltip" : "Read-only (click to reload)",
@@ -747,11 +772,13 @@
             "preview" : "Binder - Preview",
             "syslog" : "Binder - System Log",
             "search" : "Binder - Search",
+            "agent" : "Binder - AI Assistant",
             "lite" : "Binder Lite"
         },
         "dialog" : {
             "selectBinderDir" : "Select Binder Directory",
             "selectFile" : "Select File",
+            "selectFolder" : "Select a Folder",
             "openFile" : "Open File",
             "save" : "Save",
             "saveAs" : "Save As"
@@ -789,6 +816,11 @@
             "openedByToolAt" : "The binder \"{{path}}\" is being edited by {{tool}}. Open it after it finishes",
             "readOnly" : "This binder is open read-only",
             "readOnlyIncompatible" : "This binder needs migration and cannot be opened read-only",
+            "agentNotSet" : "No program is set for the AI Assistant. Set it in the app settings",
+            "agentMcpNotSet" : "The arguments use ${mcpConfig}, but binder-mcp is not set",
+            "agentRunning" : "The AI Assistant is already running",
+            "agentNotHandedOver" : "The binder is still open for editing, so it cannot be handed to the AI Assistant",
+            "agentStart" : "The AI Assistant program could not be started. Check the app settings",
             "uncommitted" : "There are unrecorded changes. Please record them first",
             "noUpdates" : "No changes to record",
             "mergeSourceTooOld" : "The merge source uses a data format that is too old to migrate. Please open it with an older version of the app first"

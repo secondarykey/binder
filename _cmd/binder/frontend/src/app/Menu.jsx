@@ -7,13 +7,15 @@ import ViewQuiltIcon from '@mui/icons-material/ViewQuilt';
 import CommitIcon from '@mui/icons-material/Commit';
 import PublishIcon from '@mui/icons-material/Publish';
 import HistoryIcon from '@mui/icons-material/History';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import FileMenu from './FileMenu';
 import BinderTree from '../components/BinderTree';
 
 import { SettingsApplications, LibraryBooks as LibraryBooksIcon, Search as SearchIcon } from '@mui/icons-material';
 import LockIcon from '@mui/icons-material/Lock';
 import { useReadOnly } from '../readOnly';
-import { OpenSearchWindow } from '../../bindings/main/window';
+import { OpenSearchWindow, OpenAgentWindow } from '../../bindings/main/window';
+import { GetAgent } from '../../bindings/binder/api/app';
 import { Events } from '@wailsio/runtime';
 import TemplateTree from './TemplateTree';
 
@@ -74,6 +76,8 @@ function Menu(props) {
   //メニュー非表示用のクラス
   const [menuClasses, setMenuClasses] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  // Binder から頼む（_docs/ai-editing.md）。コマンドが設定されているときだけボタンを出す
+  const [agentReady, setAgentReady] = useState(false);
   // イベントハンドラ内で最新の開閉状態を参照するための ref
   const menuOpenRef = useRef(true);
 
@@ -115,6 +119,16 @@ function Menu(props) {
       handleMenuOpen();
     }
   });
+
+  useEffect(() => {
+    const loadAgent = () => {
+      GetAgent().then((a) => setAgentReady(!!a?.program?.trim())).catch(() => setAgentReady(false));
+    };
+    loadAgent();
+    // 設定画面で保存したとき
+    const off = Events.On("binder:agent:changed", loadAgent);
+    return () => off();
+  }, []);
 
   useEffect(() => {
     const offOpen = Events.On("binder:search:open", () => setSearchOpen(true));
@@ -199,6 +213,17 @@ function Menu(props) {
             <ViewQuiltIcon fill="white" className="leftIcon" />
           </IconButton>
         </Tooltip>
+
+        {/** AI アシスタント（会話のウィンドウを開く）。テンプレートと未記録一覧の間に、区切りで挟んだ段を設ける。
+             外のエージェントの CLI が書くので、読み取り専用では出さない。コマンドが未設定なら段ごと出さない */}
+        {agentReady && (<>
+        <Divider flexItem sx={{ borderColor: 'var(--border-primary)', mx: '6px' }} />
+        <Tooltip title={t("menu.agent")} placement="right">
+          <IconButton className="leftButton" size="small" edge="start" color="inherit" aria-label="agent" onClick={() => OpenAgentWindow()}>
+            <AutoAwesomeIcon fill="white" className="leftIcon" />
+          </IconButton>
+        </Tooltip>
+        </>)}
 
         {/** Divider */}
         <Divider flexItem sx={{ borderColor: 'var(--border-primary)', mx: '6px' }} />

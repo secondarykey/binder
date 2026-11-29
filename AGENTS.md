@@ -28,7 +28,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
 | mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
 | 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
-| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・MCP サーバ binder-mcp の設計と作ったこと） | `_docs/ai-editing.md` |
+| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由） | `_docs/ai-editing.md` |
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
 | 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
 | フロントエンドの高速化（点滅対策・打鍵時の再描画で済んだもの・決めたこと・残りの候補・測り方） | `_docs/frontend-performance.md` |
@@ -96,36 +96,37 @@ go run ./_cmd/version.go 0.0.0
 
 ### ローカルデプロイ（個人用・任意）
 
-手元でビルドしたものを普段使う場所へ入れるタスク。`_cmd/binder/Taskfile.yml` と `_cmd/lite/Taskfile.yml` は
+手元でビルドしたものを普段使う場所へ入れるタスク。`_cmd/binder/Taskfile.yml`・`_cmd/lite/Taskfile.yml`・`_cmd/mcp/Taskfile.yml` は
 `Taskfile.local.yml` を `optional: true` で読み込むので、置いた人にだけ `local:` のタスクが増える（無くても他のタスクは動く）。
-`Taskfile.local.yml` は git 管理外で、使う人が `_cmd/binder/` と `_cmd/lite/` に置く（中身は同じでよい）。
+`Taskfile.local.yml` は git 管理外で、使う人が `_cmd/binder/`・`_cmd/lite/`・`_cmd/mcp/` に置く（中身は同じでよい）。
+binder-mcp は Wails のアプリではないが、`wails3 build` は読み込む側の `build` タスクを呼ぶだけなので（`_cmd/mcp` では `go build`）、同じ中身で動く。
 ひな形はリポジトリに置いていない。wails3 の local-deploy の標準テンプレートを元に、このリポジトリでは次のように変えている:
 
 - `build-info` は版が共通なので両アプリの `update build-assets` を CI（versionup.yml）と同じフラグで行い、nfpm.yaml の homepage を直す（Windows に sed は無いので PowerShell）
-- `version.go` と同じくリポジトリルートで動かし（`dir: ../..`）、コミットの対象は両アプリのビルド情報のファイル。アイコン（`icons.icns` / `icon.ico`）は入れない
+- `version.go` と同じくリポジトリルートで動かし（`dir: ../..`）、コミットの対象は両アプリのビルド情報のファイルと `_cmd/mcp/version`（`version.go` が一緒に書き換える）。アイコン（`icons.icns` / `icon.ico`）は入れない
 - `TAG_VERSION` の既定は `"false"`（タグは CI が打つ）
 
 ```bash
-cd _cmd/binder   # Lite は _cmd/lite
+cd _cmd/binder   # Lite は _cmd/lite、binder-mcp は _cmd/mcp
 wails3 task local:install                       # ビルドしてコピーするだけ（版上げ・コミットはしない）
 wails3 task local:deploy                        # patch の自動 bump → ビルド情報の反映 → ビルド → ビルド情報のコミット → コピー
 wails3 task local:build-info                    # ビルド情報の反映だけ（version.go と両アプリの update build-assets。CI と同じフラグ）
 wails3 task local:install DEPLOY_DEST="D:/tmp"  # コピー先を変える（既定は %LOCALAPPDATA%/Programs/<APP_NAME>）
 
-# Binder と Lite の local:install を続けて（リポジトリルートから。Binder → Lite の順）
+# Binder・Lite・binder-mcp の local:install を続けて（リポジトリルートから。Binder → Lite → binder-mcp の順）
 go run ./_cmd/install.go
-go run ./_cmd/install.go -only lite             # 片方だけ
+go run ./_cmd/install.go -only mcp              # 1 つだけ（binder / lite / mcp）
 ```
 
-- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）を両方の task へそのまま渡す。片方が失敗しても、もう片方は動かしてから結果を並べ、失敗があれば exit 1。
-  `Taskfile.local.yml` が片方でも無ければ、どちらも動かさずに止める。ワークツリーでも止める（`git rev-parse` の `--git-dir` と `--git-common-dir` が違うとき）
+- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）をどの task へもそのまま渡す。1 つが失敗しても、残りは動かしてから結果を並べ、失敗があれば exit 1。
+  `Taskfile.local.yml` が 1 つでも無ければ、どれも動かさずに止める。ワークツリーでも止める（`git rev-parse` の `--git-dir` と `--git-common-dir` が違うとき）
 
-- 普段は `local:install` を使う。起動中のアプリは止めてから上書きする
+- 普段は `local:install` を使う。起動中のアプリは止めてから上書きする（binder-mcp も止めるので、つないでいたエージェントはつなぎ直す）
 - `local:deploy` は、`v` + 今の版のタグ（= CI がリリース済み）があれば patch を上げる（`go run _cmd/version.go -auto`）。
   版は Binder と Lite で共通なので、どちらで deploy しても両アプリのビルド情報を反映し、そのファイルだけをコミットする
   （作業中の他の変更は巻き込まない）。タグは versionup.yml が打つので手元では打たない（`TAG_VERSION` の既定は `false`）。
   上げた版は、`main` へマージしたときに CI がそのままの番号でリリースする。リリース後は `git fetch --tags` しておくと次の deploy で上がる
-- どちらも `wails3 build` を通すので `npm install` が走ることがある（package.json が変わったとき・初回）。**ワークツリーでは実行しない**（Junction を壊す。下の「ワークツリー開発の必須手順」）
+- Binder・Lite は `wails3 build` を通すので `npm install` が走ることがある（package.json が変わったとき・初回）。**ワークツリーでは実行しない**（Junction を壊す。下の「ワークツリー開発の必須手順」）
 - 共有の Taskfile.yml から `local:` のタスクを呼ばない（置いていない環境で落ちる）
 
 ### テスト
@@ -230,7 +231,7 @@ UIではGit用語を隠蔽し、ユーザーフレンドリーな表現を使用
 
 ## 主要な操作の導線
 
-- **左メニュー**（`app/Menu.jsx`）— Binder表示 / 検索 / テンプレート設定 ｜ 未記録一覧 / 未公開一覧(Publish) ｜ 履歴 / バインダー設定
+- **左メニュー**（`app/Menu.jsx`）— Binder表示 / 検索 / テンプレート設定 ｜ AI アシスタント（コマンドを設定したときだけ）｜ 未記録一覧 / 未公開一覧(Publish) ｜ 履歴 / バインダー設定
 - **履歴** — 全体履歴・ブランチ操作・取り込みをまとめた画面。アプリ内モーダル（`BranchHistoryModal`）と別ウィンドウ（`OverallHistoryApp`）があり、右ペインは `OverallHistoryRight` で共用する。
   バインダー未オープン（`binderPath` 指定）では取り込みタブを出さない — `MergeFromLocal` / `MergeFromRemote` / `RemoteList` に `ByPath` 版が無いため
 - **未公開一覧(Publish)** — 公開データの生成（`GenerateForm`）と送信（`SendForm`）をタブで並べる。生成後は閉じずに送信タブへ切り替わる。

@@ -8,3 +8,4 @@ _cmd/binder/frontend/bindings/**
 _cmd/binder/bin
 _cmd/lite/bin
 _cmd/mcp/bin
+_cmd/mcp/Taskfile.local.yml

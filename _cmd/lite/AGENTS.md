@@ -80,6 +80,7 @@ setup/defaults/, settings/（Binder と共有）
 - エディタ・プレビューの表示倍率（Ctrl+ホイール。Ctrl+0 で 100%。保存しない。実体は `@shared/editor/useViewZoom.js`。`_cmd/shared/frontend/AGENTS.md`）
 - プレビューのコードブロック（``` で囲んだ部分）をコピーするボタン（ホバーで表示。実体は `@shared/editor/code-copy.js`）。図に置き換わった Mermaid・Mermaid モードの図も元ソースをコピーできる
 - Markdown 入力支援（リスト・チェックリスト・引用・番号リストの自動継続）
+- 元に戻す（Ctrl+Z）・やり直す（Ctrl+Y / Ctrl+Shift+Z）はタブごとの記録で行い、タブを切り替えて戻ってきても戻せる（`@shared/editor/useUndoHistory.js`。`_cmd/shared/frontend/AGENTS.md`）
 - エディタのカーソル行にプレビューのスクロール位置を追従（`Marked.parseWithSourceLines` の `data-src-line` を使う。追従の粒度はトップレベルブロック単位。Mermaid モードは対象外）
 - Ctrl+S 明示的保存（アトミック書き込み）、未保存マーク表示。開く・保存・名前を付けて保存は一度に 1 つだけ動かす（`App.jsx` の `exclusive`。ダイアログが開いていてもキーは届くため）
 - 別のタブで開いているファイルへは保存しない（`lite.openInOtherTab` を出して止める）。同じファイルかは `@shared/file-path` の `samePath`（Windows は大文字・小文字と `\` `/` を無視）

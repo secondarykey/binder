@@ -1,13 +1,15 @@
 package main
 
-// Binder と Binder Lite の `wails3 task local:install` を続けて動かす（Binder → Lite）。
+// Binder・Binder Lite・binder-mcp の `wails3 task local:install` を続けて動かす（Binder → Lite → binder-mcp）。
 //
-//	go run ./_cmd/install.go                         # 両方
-//	go run ./_cmd/install.go -only lite              # 片方だけ
-//	go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"    # 残りの引数は両方の task へそのまま渡す
+//	go run ./_cmd/install.go                         # 全部
+//	go run ./_cmd/install.go -only lite              # 1 つだけ（binder / lite / mcp）
+//	go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"    # 残りの引数はどの task へもそのまま渡す
 //
 // リポジトリルートから動かす（version.go と同じ）。local:install は各アプリの
 // Taskfile.local.yml（git 管理外）にあるので、置いていないアプリがあれば動かさずに止める。
+// binder-mcp は Wails のアプリではないが、_cmd/mcp/Taskfile.yml の build タスクを wails3 build が呼ぶので、
+// Taskfile.local.yml は Binder・Lite と同じものでよい。
 // wails3 build の中で npm install が走り、ワークツリーの node_modules の Junction を壊すので、
 // ワークツリーでは動かさない。
 
@@ -29,6 +31,7 @@ type app struct {
 var apps = []app{
 	{"binder", "_cmd/binder"},
 	{"lite", "_cmd/lite"},
+	{"mcp", "_cmd/mcp"},
 }
 
 const localTaskfile = "Taskfile.local.yml"
@@ -37,9 +40,9 @@ var only string
 
 func main() {
 
-	flag.StringVar(&only, "only", "", "片方だけ動かす（binder / lite）")
+	flag.StringVar(&only, "only", "", "1 つだけ動かす（binder / lite / mcp）")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: go run ./_cmd/install.go [-only binder|lite] [KEY=VALUE ...]")
+		fmt.Fprintln(os.Stderr, "usage: go run ./_cmd/install.go [-only binder|lite|mcp] [KEY=VALUE ...]")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -64,7 +67,7 @@ func run(extra []string) error {
 		return err
 	}
 
-	// 動かす前に全部そろっているかを見る（片方だけ入って片方が古いまま、を避ける）
+	// 動かす前に全部そろっているかを見る（一部だけ入って残りが古いまま、を避ける）
 	var missing []string
 	for _, a := range targets {
 		if _, err := os.Stat(filepath.Join(a.dir, localTaskfile)); err != nil {
@@ -79,7 +82,7 @@ func run(extra []string) error {
 		return fmt.Errorf("wails3 が見つかりません: %w", err)
 	}
 
-	// 片方が失敗しても、もう片方は動かしてから結果を並べる
+	// 1 つが失敗しても、残りは動かしてから結果を並べる
 	start := time.Now()
 	results := make([]error, len(targets))
 	for i, a := range targets {
@@ -113,7 +116,7 @@ func selectApps(name string) ([]app, error) {
 			return []app{a}, nil
 		}
 	}
-	return nil, fmt.Errorf("-only は binder か lite: %q", name)
+	return nil, fmt.Errorf("-only は binder / lite / mcp のどれか: %q", name)
 }
 
 // checkRepoRoot は、リポジトリルートで動かしているかを見る（パスはルートからの相対で持っている）

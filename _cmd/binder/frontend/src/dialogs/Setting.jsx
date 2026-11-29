@@ -15,6 +15,7 @@ import { EventContext } from "../Event";
 import { useDialogMessage } from './components/DialogError';
 import SnippetSetting from "./SnippetSetting";
 import EditorSetting from "./EditorSetting";
+import AgentSetting from "./AgentSetting";
 import LicenseSetting from "./LicenseSetting";
 import AppPluginSetting from "./AppPluginSetting";
 import { ActionButton } from './components/ActionButton';
@@ -228,6 +229,7 @@ function Setting({ isModal, ...props }) {
     { key: "basic", label: t("setting.basic") },
     { key: "editor", label: t("setting.editor") },
     { key: "snippet", label: t("setting.snippet") },
+    { key: "agent", label: t("setting.agent") },
     { key: "plugin", label: t("plugin.title") },
     { key: "security", label: t("setting.security") },
     { key: "license", label: t("setting.license") },
@@ -545,6 +547,10 @@ function Setting({ isModal, ...props }) {
 
         {activeSection === "snippet" && (
           <SnippetSetting />
+        )}
+
+        {activeSection === "agent" && (
+          <AgentSetting />
         )}
 
         {activeSection === "security" && (

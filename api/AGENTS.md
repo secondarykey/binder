@@ -55,6 +55,7 @@ func (a *App) DoSomething(id string) (*json.Xxx, error) {
 - **download.go** — エクスポート（docs一括・単一ノート）
 - **config.go** — バインダー設定（binder.json）と git 認証情報（`GetUserInfo` / `EditUserInfo`）
 - **setting.go** — アプリ設定（`settings` パッケージへの委譲）。テーマ・言語・フォント・エディタ設定等
+- **agent.go** — Binder から頼む（`_docs/ai-editing.md` の「Binder から頼む」）。設定の CLI を、読み取り専用で開いたバインダーを作業フォルダにして起動し、終わるまで待つ（`RunAgent` / `StopAgent`）。止め方は OS ごとに `agent_windows.go` / `agent_other.go`
 - **snippet.go** — スニペット設定の読み書き（アプリレベル、`settings` へ委譲）
 - **setup.go** — `Setup` / `CheckCompat` / `Convert`
 - **error.go / message.go** — `userError` / `MessageError` / `MarshalError`（詳細は `_docs/skills/binder-user-error/SKILL.md`）

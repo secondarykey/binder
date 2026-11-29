@@ -98,6 +98,7 @@ class Event {
      */
     static OpenBranchModal = "branch.modal.open"
 
+
     /**
      * バインダーを開く（CheckCompat付き）
      */
@@ -258,6 +259,7 @@ class Event {
     openBranchModal() {
         this.raise(Event.OpenBranchModal);
     }
+
 
     openBinder(dir) {
         this.raise(Event.OpenBinder, dir);

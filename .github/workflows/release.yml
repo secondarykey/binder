@@ -178,6 +178,26 @@ jobs:
             wails3 package
           fi
 
+      # binder-mcp（エージェントが起動する MCP のサーバ）。本体の zip には入れず、使う人だけが落とす別の zip にする。
+      # 版は Binder と同じで、同じリリースで出す。中身はルートの binder パッケージなので、移行の有無と
+      # binder.json に書く minAppVersion がその版の Binder と揃う（揃わないと、どちらかで開けないバインダーができる）
+      - name: Build (binder-mcp)
+        working-directory: ./_cmd/mcp
+        shell: bash
+        env:
+          SIGN_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ] && [ "$SIGN_ENABLED" = "true" ]; then
+            # build → Developer ID 署名（hardened runtime・timestamp）→ notarize。素の実行ファイルは staple できない
+            wails3 task sign:notarize \
+              SIGN_IDENTITY="$MACOS_SIGN_IDENTITY" \
+              KEYCHAIN_PROFILE="$KEYCHAIN_PROFILE"
+          else
+            # macOS で Secrets が無いときは、リンカが付ける ad-hoc 署名のまま
+            wails3 build
+          fi
+
       - name: Archive Build Results
         shell: bash
         run: |
@@ -205,11 +225,27 @@ jobs:
           fi
           echo "ZIP_PATH=${ZIP_NAME}" >> $GITHUB_ENV
 
+      - name: Archive binder-mcp
+        shell: bash
+        run: |
+          export MCP_ZIP_NAME="binder-mcp-${VERSION}_${GOOS}_${GOARCH}.zip"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            # 署名を保つため ditto で固める（Binder と同じ）
+            ditto -c -k --sequesterRsrc ./_cmd/mcp/bin "${MCP_ZIP_NAME}"
+          elif [ "${{ runner.os }}" = "Windows" ]; then
+            (cd ./_cmd/mcp/bin && 7z a "../../../${MCP_ZIP_NAME}" ./*)
+          else
+            (cd ./_cmd/mcp/bin && zip -r "../../../${MCP_ZIP_NAME}" ./*)
+          fi
+          echo "MCP_ZIP_PATH=${MCP_ZIP_NAME}" >> $GITHUB_ENV
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.os }}-asset
-          path: ${{ env.ZIP_PATH }}
+          path: |
+            ${{ env.ZIP_PATH }}
+            ${{ env.MCP_ZIP_PATH }}
 
       - name: Cleanup signing keychain
         if: always() && runner.os == 'macOS' && steps.macos_signing.outputs.enabled == 'true'

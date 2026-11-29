@@ -34,11 +34,13 @@ import { Mode } from "../../mode";
  *   setViewer: (v: boolean) => void,     // プレビューを出すか
  *   editorSettingRef: { current: object|null },  // エディタ設定。showPreview でプレビューの表示を戻す
  *   evt: object, t: (key: string) => string,
+ *   onOpenStart?: () => void,            // 開き始めたとき（元に戻す記録を止める）
+ *   onOpened?: (mode: string, id: string) => void,  // 本文を読み終え、setText する直前（元に戻す記録を始める）
  * }} p
  */
 export function useEditorDocument({
   mode, id, restoredAt, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
-  setEditor, setViewer, editorSettingRef, evt, t,
+  setEditor, setViewer, editorSettingRef, evt, t, onOpenStart, onOpened,
 }) {
 
   const [text, setText] = useState("");
@@ -106,6 +108,7 @@ export function useEditorDocument({
    * （これが無いと、空の本文でのエラーや前のファイルのエラー行が、読み終えるまで残る）
    */
   const beginOpenText = () => {
+    onOpenStart?.();
     setEditor(true);
     // assets/layer モードから戻った場合に viewer 状態を復元する
     if (editorSettingRef.current) {
@@ -157,6 +160,7 @@ export function useEditorDocument({
         const mermaidEl = document.querySelector('#mermaidViewer');
         if (mermaidEl) mermaidEl.innerHTML = '';
       }
+      onOpened?.(mode, id);
       setText(diagramText);
       setOpenSeq((n) => n + 1);
     }).catch((err) => {
@@ -185,6 +189,7 @@ export function useEditorDocument({
         setParseStatus(emptyStatus());
         setHTML("");
       }
+      onOpened?.(mode, id);
       setText(resp);
       setOpenSeq((n) => n + 1);
     }).catch((err) => {
@@ -219,6 +224,7 @@ export function useEditorDocument({
       if (resp === "") {
         setParseStatus(emptyStatus());
       }
+      onOpened?.(mode, id);
       setText(resp);
     }).catch((err) => {
       evt.showErrorMessage(err);
@@ -241,6 +247,7 @@ export function useEditorDocument({
    * エディタとプレビューは出さず、名前などだけを読む
    */
   const openWithoutEditor = (getMeta) => {
+    onOpenStart?.();
     setEditor(false);
     setViewer(false);
     getMeta(id).then((resp) => {

@@ -1,0 +1,102 @@
+/* Binder から頼む会話のウィンドウ（app/AgentApp.jsx） */
+
+/* タイトルバー。枠なしのウィンドウなので、ここを掴んで動かす（ボタンは除く） */
+#agentTitle {
+    padding-left: 8px !important;
+    padding-right: 0px;
+    padding-top: 2px !important;
+    color: var(--text-primary) !important;
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--bg-titlebar) !important;
+    --wails-draggable: drag;
+    min-height: 40px !important;
+}
+
+#agentTitle button {
+    --wails-draggable: no-drag;
+}
+
+#agentTitle button:hover {
+    background-color: var(--bg-elevated);
+}
+
+/* エージェントの返事の Markdown */
+
+.agentMarkdown {
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: break-word;
+  user-select: text;
+}
+
+.agentMarkdown > :first-child { margin-top: 0; }
+.agentMarkdown > :last-child { margin-bottom: 0; }
+
+.agentMarkdown p,
+.agentMarkdown ul,
+.agentMarkdown ol,
+.agentMarkdown blockquote,
+.agentMarkdown pre,
+.agentMarkdown table {
+  margin: 0.5em 0;
+}
+
+.agentMarkdown h1,
+.agentMarkdown h2,
+.agentMarkdown h3,
+.agentMarkdown h4 {
+  margin: 0.8em 0 0.4em;
+  line-height: 1.3;
+}
+.agentMarkdown h1 { font-size: 1.3em; }
+.agentMarkdown h2 { font-size: 1.2em; }
+.agentMarkdown h3 { font-size: 1.1em; }
+.agentMarkdown h4 { font-size: 1em; }
+
+.agentMarkdown ul,
+.agentMarkdown ol {
+  padding-left: 1.5em;
+}
+
+.agentMarkdown a {
+  color: var(--accent-blue);
+}
+
+.agentMarkdown code {
+  font-family: Consolas, Menlo, monospace;
+  font-size: 0.9em;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background-color: var(--bg-elevated);
+}
+
+.agentMarkdown pre {
+  padding: 8px 10px;
+  border-radius: 4px;
+  overflow-x: auto;
+  background-color: var(--bg-elevated);
+}
+.agentMarkdown pre code {
+  padding: 0;
+  background-color: transparent;
+}
+
+.agentMarkdown blockquote {
+  padding-left: 0.8em;
+  border-left: 3px solid var(--border-primary);
+  color: var(--text-muted);
+}
+
+.agentMarkdown table {
+  border-collapse: collapse;
+}
+.agentMarkdown th,
+.agentMarkdown td {
+  padding: 3px 8px;
+  border: 1px solid var(--border-primary);
+}
+
+.agentMarkdown hr {
+  border: none;
+  border-top: 1px solid var(--border-primary);
+}

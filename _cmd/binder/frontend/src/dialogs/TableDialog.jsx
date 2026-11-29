@@ -212,9 +212,10 @@ function SortableRow({ id, row, r, aligns, selectedCell, onCellClick, colWidth }
 
 /**
  * テーブル編集ダイアログ
- * @param {{ open: boolean, tableLines: string[], onClose: (null|string) => void }} props
+ * @param {{ open: boolean, tableLines: string[], onClose: (null|string) => void, onExited?: () => void }} props
+ *   onExited は閉じるアニメーションが終わったとき（textarea へフォーカスを戻せるようになったとき）に呼ぶ
  */
-function TableDialog({ open, tableLines, onClose }) {
+function TableDialog({ open, tableLines, onClose, onExited }) {
   const { t } = useTranslation();
 
   const [rows, setRows] = useState([]);
@@ -378,6 +379,7 @@ function TableDialog({ open, tableLines, onClose }) {
     <ModalWrapper
       open={open}
       onClose={handleClose}
+      onExited={onExited}
       title={t("tableDialog.title")}
       width={`${dialogWidth}px`}
       height={`${dialogHeight}px`}

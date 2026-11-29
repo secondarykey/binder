@@ -104,14 +104,18 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "record",
-		Description: "Record (commit) all unrecorded changes of a binder with a message that says what was done. " +
-			"Call it once when the user's request is done. The user can review and undo it from History in Binder.",
+		Description: "Record all unrecorded changes of a binder with a message that says what was done. " +
+			"Call it once when the user's request is done. The user can review and undo it from History in Binder. " +
+			"The message is shown as is in History; it is not a git commit message, so write plain sentences in the user's language " +
+			"and do not add commit conventions (a type prefix such as \"docs:\", sign-off lines, trailers such as Co-Authored-By).",
 		Annotations: additive,
 	}, m.record)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "delete",
-		Description: "Delete a note (without children) or a diagram. Only when the user asked to delete it. " +
+		Description: "Delete a note (without children), a diagram or an asset (without layers). Only when the user asked to delete it. " +
+			"Before deleting a diagram or an asset, search for its ID: notes that use it ({{drawDiagram \"ID\"}}, {{assetsImage \"ID\"}}, {{embed \"ID\"}}) " +
+			"fail to render after it is gone, so tell the user which notes use it. " +
 			"It is recorded, so the user can restore it from History in Binder.",
 		Annotations: destructive,
 	}, m.delete)
@@ -194,12 +198,12 @@ type moveIn struct {
 
 type recordIn struct {
 	binderArg
-	Message string `json:"message" jsonschema:"what was done, for the history (first line: a short summary)"`
+	Message string `json:"message" jsonschema:"what was done, in plain sentences for Binder's History (first line: a short summary). Not a git commit message: no type prefix, sign-off or trailers"`
 }
 
 type deleteIn struct {
 	binderArg
-	Id string `json:"id" jsonschema:"ID of the note or diagram to delete"`
+	Id string `json:"id" jsonschema:"ID of the note, diagram or asset to delete"`
 }
 
 // --- 読む ---
@@ -651,8 +655,15 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 		case "diagram":
 			_, err = e.b.RemoveDiagram(in.Id)
 			return err
+		case "asset":
+			// 画面と同じく、レイヤーを持つアセットは消さない（子を持つノートと同じ）
+			_, err = e.b.RemoveAsset(in.Id)
+			if errors.Is(err, binder.ErrAssetHasLayers) {
+				return errors.New("the asset has layers. Delete them in Binder first")
+			}
+			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes and diagrams can be deleted", in.Id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", in.Id, typ)
 	})
 	if err != nil {
 		return nil, nil, err
