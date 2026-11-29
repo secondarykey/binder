@@ -510,6 +510,32 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
 - 設定画面: アプリの設定にコマンドの欄（「エディタ」の外部エディタの並びか、新しいタブか）
 - 言語ファイル: ボタン・モーダル・設定の文言（ja / en）
 
+### 作ったこと（2026-11-29）
+
+- 設定: `settings.Agent`（`program` / `args` / `mcpPath`。`setting.json` の `agent`）。`settings/agent.go`
+- API（`api/agent.go`）: `GetAgent` / `SaveAgent` / `RunAgent(prompt, mode, id, selection)` / `StopAgent`
+  - `RunAgent` は、開いているバインダーが読み取り専用でなければ断る（`ErrAgentNotHandedOver`）。同時に 1 つだけ（`ErrAgentRunning`）
+  - バインダーのパスは絶対パスにしてから使う（作業フォルダもバインダーにするので、相対パスのままだと `-binder` がずれる）
+  - 引数は外部エディタと同じ書き方で分け（`splitArgs`）、分けたあとに印を置き換える。シェルは通さない
+  - `${mcpConfig}` があるときだけ、`%TEMP%\binder\agent-mcp-*.json` に MCP の設定を書き、終わったら消す。サーバの名前は `binder`
+  - 頼んだ文の前に、バインダー・開いているノート／図の ID・選んでいる範囲を英語で足す（`agentPrompt`。「渡すもの」で決めていなかったところ）
+  - Windows はコンソールの窓を出さずに起動し（`CREATE_NO_WINDOW`）、止めるときは `taskkill /T /F` でツリーごと止める。ほかの OS はプロセスグループに SIGTERM
+  - 終了コードが 0 でなくてもエラーにせず、`json.AgentResult`（出力・標準エラー・終了コード・止めたか）で返す
+- フロント
+  - 左メニューの「頼む」（`Menu.jsx`。コマンドが空なら出さない。読み取り専用でも出さない。設定を保存すると `binder:agent:changed` で出し直す）
+  - `dialogs/AgentModal.jsx`: `flushSave`（`editor-save.js` に足した、待っている保存をすぐ済ませる口）→ `AutoSave` → 読み取り専用で開き直す → `RunAgent` → 書ける形で開き直す。
+    動いている間は閉じるボタンを出さない（`ModalWrapper` の `closable`）。Ctrl+Enter でも頼める
+  - 開いたときに、見ているノート・図（URL）と、エディタ（`#editor`）で選んでいる範囲を控える（`App.jsx`）
+  - `App.jsx` の `loadBinder` は、開けたかを Promise で返すようにした（開き直しを待つため）
+  - アプリ設定に「エージェント」のタブ（`dialogs/AgentSetting.jsx`）。置き換える印はバルーンで見せる
+- 返事は、決めたこと 5 の「Markdown として出す」ではなく、今は普通の文として出す（改行はそのまま）。Markdown にするかは画面で見てから決める
+- テスト: `api/agent_test.go`（テストの実行ファイル自身を CLI の代わりに起動する。引数・作業フォルダ・MCP の設定・失敗・止める・同時に 2 つ）、
+  `AgentModal.test.jsx`（呼ぶ順番・切り替えられないとき・失敗しても開き直す・止める）、`AgentSetting.test.jsx`、`editor-save.test.js`
+- まだのこと
+  - 画面のアプリで確かめる（Claude Code を設定して頼む → 読み取り専用に切り替わる → 終わって開き直したときに「ほかで N 件記録されています」が出る）。
+    上の「確かめること」の `binder-last.json` の件もここで見る
+  - 動いている間にアプリを閉じたときに CLI を止めていない（CLI と binder-mcp が残る）
+
 ### 確かめること（作る前）
 
 - ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
@@ -548,6 +574,6 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
 2. ~~穴 2~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りはリリースノート
 3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）
-5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めた（上の「Binder から頼む」の「決めたこと」）。残りは作ること（「作るもの（案）」）
+5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作った（上の「Binder から頼む」の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。

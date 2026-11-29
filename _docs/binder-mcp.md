@@ -148,6 +148,20 @@ https://modelcontextprotocol.io/docs/develop/connect-local-servers。`%APPDATA%\
 - JSON の中の `\` は `\\` と書く。ログは `%APPDATA%\Claude\logs`（`mcp*.log`）
 - Claude Desktop がサーバの説明を使うかは、公式の文書では確かめられなかった。説明が効いていないようなら、会話の最初に `mcptool/instructions.go` の文を貼る
 
+### Binder から頼む
+
+Binder の左メニューの「頼む」から、設定したエージェントの CLI を起動して頼める（[ai-editing.md](ai-editing.md) の「Binder から頼む」）。
+頼んでいる間、Binder は読み取り専用になり、終わると開き直して記録を知らせる。アプリ設定の「エージェント」に書く。Claude Code なら:
+
+| 欄 | 書くこと |
+|---|---|
+| 起動するプログラム | `claude`（見つからなければ `C:\Users\<名前>\.local\bin\claude.exe` などのフルパス） |
+| 引数 | `-p ${prompt} --mcp-config ${mcpConfig} --strict-mcp-config --allowedTools mcp__binder` |
+| binder-mcp | binder-mcp.exe のパス |
+
+- `${mcpConfig}` は Binder が書き出す MCP の設定（サーバの名前は `binder`、`-binder` は開いているバインダー）。JSON を自分で書かなくてよい
+- 返事（CLI の出力）は終わったらモーダルに出る。`--output-format json` は付けない（JSON がそのまま出る）
+
 ### claude.ai（ブラウザ）
 
 使えない。binder-mcp はこの PC で動く stdio のサーバで、claude.ai がつなげるのはインターネットから届くサーバだけ。
