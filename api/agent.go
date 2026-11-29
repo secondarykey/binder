@@ -1,0 +1,322 @@
+package api
+
+import (
+	"binder/api/json"
+	"binder/log"
+	"binder/settings"
+
+	"bytes"
+	ejson "encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"golang.org/x/xerrors"
+)
+
+// Binder から頼む（_docs/ai-editing.md の「Binder から頼む」）。
+//
+// 画面で頼まれたら、フロントが未記録の変更を記録し、バインダーを読み取り専用で開き直して（ロックを外して）から RunAgent を呼ぶ。
+// RunAgent は設定のコマンド（外のエージェントの CLI）を起動し、終わるまで待つ。CLI は binder-mcp でバインダーを書く。
+// 終わったらフロントが書ける形で開き直し、外部の記録の知らせ（TakeDoctorReport）で結果を知らせる。
+
+// 引数の中で置き換える印
+const (
+	agentPromptMark    = "${prompt}"
+	agentBinderMark    = "${binder}"
+	agentNoteMark      = "${note}"
+	agentSelectionMark = "${selection}"
+	agentMcpConfigMark = "${mcpConfig}"
+)
+
+// agentMcpServerName は、書き出す MCP の設定でのサーバの名前。
+// Claude Code なら、ツールは mcp__binder__* になり、--allowedTools "mcp__binder" で許可できる
+const agentMcpServerName = "binder"
+
+var (
+	// ErrAgentNotSet はエージェントのコマンドが設定されていないときのエラー
+	ErrAgentNotSet = errors.New("agent program is not set")
+	// ErrAgentMcpNotSet は引数に ${mcpConfig} があるのに binder-mcp のパスが設定されていないときのエラー
+	ErrAgentMcpNotSet = errors.New("binder-mcp path is not set")
+	// ErrAgentRunning はエージェントがもう動いているときのエラー（同時に 1 つだけ）
+	ErrAgentRunning = errors.New("agent is already running")
+	// ErrAgentNotHandedOver はバインダーを読み取り専用にしていない（ロックを持ったまま）ときのエラー。
+	// このまま起動すると binder-mcp は読むだけになり、書く依頼を断る
+	ErrAgentNotHandedOver = errors.New("binder is not handed over (open it read-only first)")
+)
+
+// agentRun は動いているエージェント
+type agentRun struct {
+	cmd     *exec.Cmd
+	stopped bool
+}
+
+// agentState は App が持つ、動いているエージェントの状態
+type agentState struct {
+	mu  sync.Mutex
+	run *agentRun
+}
+
+// GetAgent はエージェントの設定を返す。
+func (a *App) GetAgent() *settings.Agent {
+	defer log.PrintTrace(log.Func("GetAgent()"))
+	return settings.GetAgent()
+}
+
+// SaveAgent はエージェントの設定を保存する。
+func (a *App) SaveAgent(ag *settings.Agent) error {
+	defer log.PrintTrace(log.Func("SaveAgent()"))
+	if err := settings.SaveAgent(ag); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
+}
+
+// RunAgent は設定のコマンドを起動し、終わるまで待って出力を返す。
+// prompt は頼んだこと、mode と id は開いているノート・図（無ければ空）、selection は選んでいる範囲の文。
+// 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
+// StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
+func (a *App) RunAgent(prompt, mode, id, selection string) (*json.AgentResult, error) {
+	defer log.PrintTrace(log.Func("RunAgent()"))
+
+	res, err := a.runAgent(prompt, mode, id, selection)
+	if err != nil {
+		log.PrintStackTrace(err)
+		return nil, agentError(err)
+	}
+	return res, nil
+}
+
+func (a *App) runAgent(prompt, mode, id, selection string) (*json.AgentResult, error) {
+
+	if a.current == nil || a.current.Dir() == "" {
+		return nil, xerrors.Errorf("binder is not opened")
+	}
+	if !a.current.ReadOnly() {
+		return nil, ErrAgentNotHandedOver
+	}
+	// 作業フォルダもバインダーにするので、相対パスのままだと -binder が作業フォルダから見てずれる
+	dir, err := filepath.Abs(a.current.Dir())
+	if err != nil {
+		return nil, xerrors.Errorf("filepath.Abs() error: %w", err)
+	}
+
+	cfg := settings.GetAgent()
+	if strings.TrimSpace(cfg.Program) == "" {
+		return nil, ErrAgentNotSet
+	}
+
+	tokens := splitArgs(cfg.Args)
+
+	// MCP の設定の JSON は、引数で使うときだけ書き出す
+	mcpConfig := ""
+	if strings.Contains(cfg.Args, agentMcpConfigMark) {
+		p, err := writeAgentMcpConfig(cfg.McpPath, dir)
+		if err != nil {
+			return nil, xerrors.Errorf("writeAgentMcpConfig() error: %w", err)
+		}
+		defer os.Remove(p)
+		mcpConfig = p
+	}
+
+	args := agentArgs(tokens, agentValues{
+		prompt:    agentPrompt(prompt, dir, mode, id, selection),
+		binder:    dir,
+		note:      id,
+		selection: selection,
+		mcpConfig: mcpConfig,
+	})
+
+	cmd := exec.Command(cfg.Program, args...)
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	setAgentProcAttr(cmd)
+
+	run := &agentRun{cmd: cmd}
+	a.agent.mu.Lock()
+	if a.agent.run != nil {
+		a.agent.mu.Unlock()
+		return nil, ErrAgentRunning
+	}
+	if err := cmd.Start(); err != nil {
+		a.agent.mu.Unlock()
+		return nil, xerrors.Errorf("command start error: %w", err)
+	}
+	a.agent.run = run
+	a.agent.mu.Unlock()
+
+	log.Info("RunAgent: 起動しました", "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
+	waitErr := cmd.Wait()
+
+	a.agent.mu.Lock()
+	a.agent.run = nil
+	stopped := run.stopped
+	a.agent.mu.Unlock()
+
+	code := 0
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
+	}
+	log.Info("RunAgent: 終わりました", "exitCode", code, "stopped", stopped)
+
+	var exitErr *exec.ExitError
+	if waitErr != nil && !errors.As(waitErr, &exitErr) {
+		// 終了コード以外の失敗（出力の読み取りなど）
+		return nil, xerrors.Errorf("command wait error: %w", waitErr)
+	}
+
+	return &json.AgentResult{
+		Output:      stdout.String(),
+		ErrorOutput: stderr.String(),
+		ExitCode:    code,
+		Stopped:     stopped,
+	}, nil
+}
+
+// StopAgent は動いているエージェントを止める（子の binder-mcp も一緒に止める）。動いていなければ何もしない。
+func (a *App) StopAgent() error {
+	defer log.PrintTrace(log.Func("StopAgent()"))
+
+	a.agent.mu.Lock()
+	run := a.agent.run
+	if run != nil {
+		run.stopped = true
+	}
+	a.agent.mu.Unlock()
+	if run == nil || run.cmd.Process == nil {
+		return nil
+	}
+	if err := killAgentTree(run.cmd.Process); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
+}
+
+// agentValues は引数で置き換える値
+type agentValues struct {
+	prompt    string
+	binder    string
+	note      string
+	selection string
+	mcpConfig string
+}
+
+// agentArgs は、分けた引数の中の印を置き換える。
+// 分けてから置き換えるので、頼んだ文に空白や引用符があっても 1 つの引数のまま渡る（シェルも通さない）。
+func agentArgs(tokens []string, v agentValues) []string {
+	r := strings.NewReplacer(
+		agentPromptMark, v.prompt,
+		agentBinderMark, v.binder,
+		agentNoteMark, v.note,
+		agentSelectionMark, v.selection,
+		agentMcpConfigMark, v.mcpConfig,
+	)
+	args := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		args = append(args, r.Replace(t))
+	}
+	return args
+}
+
+// agentPrompt は、頼んだ文の前に、どのバインダーのどこを見ているかを足す。
+// 外のチャット欄と違い、画面で開いているノートや選んでいる範囲を「このノート」「ここ」で指せるようにする。
+// モデルが読むので英語で書く（返事はモデルがユーザの言葉でする）。
+func agentPrompt(prompt, dir, mode, id, selection string) string {
+	var b strings.Builder
+	b.WriteString("The user is asking from the Binder app.\n")
+	fmt.Fprintf(&b, "Binder: %s\n", dir)
+	if id != "" {
+		kind := mode
+		if kind == "" {
+			kind = "note"
+		}
+		fmt.Fprintf(&b, "Open %s ID: %s\n", kind, id)
+	}
+	if strings.TrimSpace(selection) != "" {
+		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
+	}
+	b.WriteString("\nRequest:\n")
+	b.WriteString(prompt)
+	return b.String()
+}
+
+// writeAgentMcpConfig は、binder-mcp を開いているバインダーで起動する MCP の設定の JSON を一時フォルダに書き出し、そのパスを返す。
+// 形は Claude Desktop / Claude Code の --mcp-config と同じ（mcpServers → 名前 → command / args）。
+func writeAgentMcpConfig(mcpPath, dir string) (string, error) {
+	if strings.TrimSpace(mcpPath) == "" {
+		return "", ErrAgentMcpNotSet
+	}
+	conf := map[string]any{
+		"mcpServers": map[string]any{
+			agentMcpServerName: map[string]any{
+				"command": mcpPath,
+				"args":    []string{"-binder", dir},
+			},
+		},
+	}
+	data, err := ejson.MarshalIndent(conf, "", "  ")
+	if err != nil {
+		return "", xerrors.Errorf("json.MarshalIndent() error: %w", err)
+	}
+
+	tmpDir := filepath.Join(os.TempDir(), "binder")
+	if err := os.MkdirAll(tmpDir, 0755); err != nil {
+		return "", xerrors.Errorf("os.MkdirAll() error: %w", err)
+	}
+	f, err := os.CreateTemp(tmpDir, "agent-mcp-*.json")
+	if err != nil {
+		return "", xerrors.Errorf("os.CreateTemp() error: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return "", xerrors.Errorf("Write() error: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(f.Name())
+		return "", xerrors.Errorf("Close() error: %w", err)
+	}
+	return f.Name(), nil
+}
+
+// splitArgs は、空白区切りでダブルクォートの中を 1 つの引数にして分ける（外部エディタの引数と同じ書き方）。
+// 空のクォート（""）は空の引数にする。
+func splitArgs(v string) []string {
+	parts := strings.Split(v, "\"")
+	var result []string
+	for i, part := range parts {
+		if i%2 == 0 {
+			result = append(result, strings.Fields(part)...)
+		} else {
+			result = append(result, part)
+		}
+	}
+	return result
+}
+
+// agentError はエージェントのエラーをユーザ向けにする。
+func agentError(err error) error {
+	switch {
+	case errors.Is(err, ErrAgentNotSet):
+		return Wrap(err, tOr("go.error.agentNotSet", "The agent command is not set. Set it in Settings."))
+	case errors.Is(err, ErrAgentMcpNotSet):
+		return Wrap(err, tOr("go.error.agentMcpNotSet", "The arguments use ${mcpConfig}, but the binder-mcp path is not set."))
+	case errors.Is(err, ErrAgentRunning):
+		return Warning(err, tOr("go.error.agentRunning", "The agent is already running."))
+	case errors.Is(err, ErrAgentNotHandedOver):
+		return Wrap(err, tOr("go.error.agentNotHandedOver", "The binder is still open for editing, so the agent cannot change it."))
+	}
+	var execErr *exec.Error
+	if errors.As(err, &execErr) || errors.Is(err, os.ErrNotExist) {
+		return Wrap(err, tOr("go.error.agentStart", "The agent command could not be started. Check the program in Settings."))
+	}
+	return userError(err)
+}

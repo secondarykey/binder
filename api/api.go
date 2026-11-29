@@ -38,6 +38,8 @@ type App struct {
 	// 同じバインダーのロードが並行して走るとファイル操作がぶつかる
 	// （開発モードでは StrictMode の二重実行で起動時に2本同時に呼ばれる）。
 	loadMu sync.Mutex
+	// agent は Binder から頼んだときに動いているエージェントの CLI（agent.go）
+	agent agentState
 }
 
 func New(version string) *App {
