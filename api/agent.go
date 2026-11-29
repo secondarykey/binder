@@ -79,12 +79,13 @@ func (a *App) SaveAgent(ag *settings.Agent) error {
 
 // RunAgent は設定のコマンドを起動し、終わるまで待って出力を返す。
 // prompt は頼んだこと、mode と id は開いているノート・図（無ければ空）、selection は選んでいる範囲の文。
+// continued は同じ会話の 2 通目からか（続けるときの引数が設定されていれば、それで起動する）。
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
-func (a *App) RunAgent(prompt, mode, id, selection string) (*json.AgentResult, error) {
+func (a *App) RunAgent(prompt, mode, id, selection string, continued bool) (*json.AgentResult, error) {
 	defer log.PrintTrace(log.Func("RunAgent()"))
 
-	res, err := a.runAgent(prompt, mode, id, selection)
+	res, err := a.runAgent(prompt, mode, id, selection, continued)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, agentError(err)
@@ -92,7 +93,7 @@ func (a *App) RunAgent(prompt, mode, id, selection string) (*json.AgentResult, e
 	return res, nil
 }
 
-func (a *App) runAgent(prompt, mode, id, selection string) (*json.AgentResult, error) {
+func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*json.AgentResult, error) {
 
 	if a.current == nil || a.current.Dir() == "" {
 		return nil, xerrors.Errorf("binder is not opened")
@@ -111,11 +112,15 @@ func (a *App) runAgent(prompt, mode, id, selection string) (*json.AgentResult, e
 		return nil, ErrAgentNotSet
 	}
 
-	tokens := splitArgs(cfg.Args)
+	argsStr := cfg.Args
+	if continued && strings.TrimSpace(cfg.ContinueArgs) != "" {
+		argsStr = cfg.ContinueArgs
+	}
+	tokens := splitArgs(argsStr)
 
 	// MCP の設定の JSON は、引数で使うときだけ書き出す
 	mcpConfig := ""
-	if strings.Contains(cfg.Args, agentMcpConfigMark) {
+	if strings.Contains(argsStr, agentMcpConfigMark) {
 		p, err := writeAgentMcpConfig(cfg.McpPath, dir)
 		if err != nil {
 			return nil, xerrors.Errorf("writeAgentMcpConfig() error: %w", err)

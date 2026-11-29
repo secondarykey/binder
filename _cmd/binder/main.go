@@ -178,6 +178,10 @@ func main() {
 	// バインダー未オープン時・変更なし時は何もしないので二重呼び出しも安全。
 	window.OnWindowEvent(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		win.autoSaveOnClose()
+		// Binder から頼んでいる途中なら止める（CLI と binder-mcp を残さない）
+		if err := app.StopAgent(); err != nil {
+			log.Warnf("StopAgent() error:\n%+v", err)
+		}
 	})
 
 	// ウィンドウフォーカス取得時にフロントエンドへ通知（IME コンテキストリセット用）

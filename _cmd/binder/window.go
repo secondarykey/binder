@@ -31,6 +31,8 @@ type Window struct {
 	previewWindow        *application.WebviewWindow
 	syslogWindow         *application.WebviewWindow
 	searchWindow         *application.WebviewWindow
+	// agentWindow は Binder から頼む会話のウィンドウ。バインダーを開き直しても閉じない（CloseBinderWindows に入れない）
+	agentWindow *application.WebviewWindow
 }
 
 func NewWindow(app *api.App) *Window {
@@ -605,6 +607,49 @@ func (r *Window) OpenSearchWindowWithQuery(query string) error {
 	return nil
 }
 
+// OpenAgentWindow は Binder から頼む会話のウィンドウを開く（_docs/ai-editing.md の「Binder から頼む」）。既に開いていれば前面に出す。
+//
+// 会話の間、メインウィンドウはバインダーを読み取り専用で開き直す。開き直すたびに CloseBinderWindows が呼ばれるので、
+// このウィンドウはそこで閉じない。別のバインダーへ移るときは、メインウィンドウが CloseAgentWindow を呼ぶ。
+// 閉じたら、動いているエージェントを止め、メインウィンドウへ binder:agent:closed を送る（書ける形で開き直す）。
+func (r *Window) OpenAgentWindow() error {
+	if r.agentWindow != nil {
+		r.agentWindow.Focus()
+		return nil
+	}
+
+	w := r.runtime.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            settings.T("go.window.agent"),
+		Width:            520,
+		Height:           700,
+		MinWidth:         360,
+		MinHeight:        400,
+		Frameless:        true,
+		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
+		URL:              "/?agent=1",
+		Screen:           r.mainScreen(),
+	})
+
+	r.agentWindow = w
+
+	w.OnWindowEvent(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		r.agentWindow = nil
+		if err := r.app.StopAgent(); err != nil {
+			log.Warnf("StopAgent() error:\n%+v", err)
+		}
+		r.runtime.Event.Emit("binder:agent:closed")
+	})
+
+	return nil
+}
+
+// CloseAgentWindow は会話のウィンドウを閉じる（別のバインダーへ移る・一覧へ戻るとき）。開いていなければ何もしない。
+func (r *Window) CloseAgentWindow() {
+	if r.agentWindow != nil {
+		r.agentWindow.Close()
+	}
+}
+
 // CloseBinderWindows はバインダー切り替え時に関連ウィンドウを閉じる。
 // システムログウィンドウはバインダー非依存のため閉じない。
 func (r *Window) CloseBinderWindows() {
@@ -716,6 +761,9 @@ func (win *Window) UpdateWindowTitles() {
 	if win.searchWindow != nil {
 		win.searchWindow.SetTitle(settings.T("go.window.search"))
 	}
+	if win.agentWindow != nil {
+		win.agentWindow.SetTitle(settings.T("go.window.agent"))
+	}
 	for _, w := range win.historyWindows {
 		w.SetTitle(settings.T("go.window.history"))
 	}
@@ -731,6 +779,11 @@ func (win *Window) Terminate() bool {
 	// 閉じる時の自動保存はバインダーを閉じる前に行う。
 	// CloseBinder() 後は app.current が nil になり保存できないため順序が重要。
 	win.autoSaveOnClose()
+
+	// Binder から頼んでいる途中なら止める（CLI と binder-mcp を残さない）
+	if err := win.app.StopAgent(); err != nil {
+		log.Warnf("StopAgent() error:\n%+v", err)
+	}
 
 	err = win.app.CloseBinder()
 	if err != nil {

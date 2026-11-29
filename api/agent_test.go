@@ -172,7 +172,7 @@ func TestWriteAgentMcpConfig(t *testing.T) {
 func TestRunAgentNeedsHandOver(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_handover", false)
 	agentHelper(t, "ok", "${prompt}")
-	if _, err := app.runAgent("x", "", "", ""); !errors.Is(err, ErrAgentNotHandedOver) {
+	if _, err := app.runAgent("x", "", "", "", false); !errors.Is(err, ErrAgentNotHandedOver) {
 		t.Fatalf("runAgent() error = %v, want ErrAgentNotHandedOver", err)
 	}
 }
@@ -180,7 +180,7 @@ func TestRunAgentNeedsHandOver(t *testing.T) {
 func TestRunAgentNotSet(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_notset", true)
 	settings.SaveAgent(nil)
-	if _, err := app.runAgent("x", "", "", ""); !errors.Is(err, ErrAgentNotSet) {
+	if _, err := app.runAgent("x", "", "", "", false); !errors.Is(err, ErrAgentNotSet) {
 		t.Fatalf("runAgent() error = %v, want ErrAgentNotSet", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestRunAgent(t *testing.T) {
 	app, dir := openAgentBinder(t, "agent_run", true)
 	agentHelper(t, "ok", "-p ${prompt} --mcp-config ${mcpConfig} --note ${note}")
 
-	res, err := app.RunAgent(`見出しを "直して"`, "note", "0193", "")
+	res, err := app.RunAgent(`見出しを "直して"`, "note", "0193", "", false)
 	if err != nil {
 		t.Fatalf("RunAgent() error: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestRunAgent(t *testing.T) {
 func TestRunAgentFail(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_fail", true)
 	agentHelper(t, "fail", "${prompt}")
-	res, err := app.RunAgent("x", "", "", "")
+	res, err := app.RunAgent("x", "", "", "", false)
 	if err != nil {
 		t.Fatalf("RunAgent() error: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestStopAgent(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		r, err := app.runAgent("x", "", "", "")
+		r, err := app.runAgent("x", "", "", "", false)
 		done <- result{r, err}
 	}()
 
@@ -267,7 +267,7 @@ func TestStopAgent(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if _, err := app.runAgent("y", "", "", ""); !errors.Is(err, ErrAgentRunning) {
+	if _, err := app.runAgent("y", "", "", "", false); !errors.Is(err, ErrAgentRunning) {
 		t.Errorf("2 つ目の runAgent() error = %v, want ErrAgentRunning", err)
 	}
 
@@ -295,6 +295,39 @@ func TestStopAgent(t *testing.T) {
 	}
 }
 
+// 2 通目からは続けるときの引数で起動する。続けるときの引数が空なら、いつもの引数で起動する
+func TestRunAgentContinue(t *testing.T) {
+	app, _ := openAgentBinder(t, "agent_continue", true)
+	agentHelper(t, "ok", "first ${prompt}")
+	exe, _ := os.Executable()
+	first := settings.GetAgent()
+
+	run := func(continued bool) string {
+		t.Helper()
+		res, err := app.RunAgent("x", "", "", "", continued)
+		if err != nil {
+			t.Fatalf("RunAgent() error: %v", err)
+		}
+		var out struct {
+			Args []string `json:"args"`
+		}
+		if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil || len(out.Args) == 0 {
+			t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+		}
+		return out.Args[0]
+	}
+
+	if got := run(true); got != "first" {
+		t.Errorf("続けるときの引数が空なのに %q で起動した", got)
+	}
+	settings.SaveAgent(&settings.Agent{Program: exe, Args: first.Args, ContinueArgs: "-test.run=^TestAgentHelperProcess$ -- second ${prompt}"})
+	if got := run(false); got != "first" {
+		t.Errorf("1 通目が %q で起動した", got)
+	}
+	if got := run(true); got != "second" {
+		t.Errorf("2 通目が %q で起動した", got)
+	}
+}
 func sameDir(a, b string) bool {
 	ea, err1 := filepath.EvalSymlinks(a)
 	eb, err2 := filepath.EvalSymlinks(b)
