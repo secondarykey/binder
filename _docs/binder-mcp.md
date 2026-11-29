@@ -8,6 +8,8 @@ binder-mcp は、バインダーを MCP のツールとしてエージェント�
 
 リリース（0.18.3 の次の版から）には、本体とは別に `binder-mcp-<版>_<OS>_<arch>.zip` が並ぶ。それを落として展開するなら、ビルドは要らない。
 Binder と同じ版のものを使う。Binder が移行や `minAppVersion` を上げた版で開いたバインダーは、それより古い binder-mcp が断る（`needs a newer binder-mcp`）。
+Binder を上げるたびに入れ替える必要はなく、この表示が出たときと、直したい不具合がリリースノートにあるときでよい。
+逆に Binder より新しい binder-mcp は使わない（`minAppVersion` が上がっていると、触ったバインダーを手元の Binder で開けなくなる）。
 
 自分でビルドするなら、`main` に入れたあと、リポジトリのフォルダで:
 

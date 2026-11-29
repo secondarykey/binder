@@ -371,7 +371,9 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
     aibow は 0.10.0 の次の版からサーバの説明（instructions）をモデルに渡す（2026-11-26 に aibow の `features` へ入った）。0.10.0 まではシステムプロンプトに貼る
   - 配り方: ローカルは `_cmd/install.go` で Binder・Lite と同じ場所へ入れる（2026-11-29。`_cmd/mcp/Taskfile.yml` と手元の `Taskfile.local.yml`。`local:deploy` のコミットの対象に `_cmd/mcp/version` も足した）。
     GitHub のリリースでは、本体の zip に入れず、使う人だけが落とす別の zip（`binder-mcp-<版>_<OS>_<arch>.zip`）を同じリリースに並べる（2026-11-29。release.yml）。
-    版を Binder と揃えるため、別のリリースには分けない。macOS も Developer ID で署名して notarize する（`_cmd/mcp/Taskfile.yml` の `sign:notarize`。[macos-signing.md](macos-signing.md)）。
+    版を Binder と揃えるため、別のリリースには分けない。
+    毎回出す必要はない（古い binder-mcp も、`minAppVersion` が上がるまでは新しい Binder のバインダーを開ける）が、
+    ルートのどの変更が binder-mcp に効くか（fs・db・Doctor の直しも入る）を毎回見分けるのは間違えやすいので、いったん毎回同時に出す（2026-11-29）。macOS も Developer ID で署名して notarize する（`_cmd/mcp/Taskfile.yml` の `sign:notarize`。[macos-signing.md](macos-signing.md)）。
     残り: 次のリリースで、macOS で落として起動できるか（Gatekeeper に止められないか）を確かめる
   - 設定の書き方をどこに書くか（README か、マニュアルか）
   - 先の案: Binder の中で MCP を動かす（上の「アプリの中でも動かせる形にしておく」）。そのときも binder-mcp は残し、Binder が動いていれば中継・いなければ自分で開く橋渡しにする案
