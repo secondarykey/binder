@@ -181,6 +181,7 @@
         "agentProgram" : "Program to start",
         "agentArgs" : "Arguments",
         "agentArgsMarks" : "${prompt}  what you asked (the open note and the selection are added before it)\n${binder}  the binder folder\n${note}  the ID of the open note or diagram\n${selection}  the selected text\n${mcpConfig}  the binder-mcp config JSON (written by Binder)",
+        "agentContinueArgs" : "Arguments to continue",
         "agentMcpPath" : "binder-mcp",
         "files" : "Files",
         "defaultPath" : "Default Path",
@@ -734,6 +735,8 @@
         "reparented" : "Its parent was not found, so it was moved under index"
     },
     "agent" : {
+        "end" : "End the conversation",
+        "handoverFailed" : "The binder could not be switched to read-only",
         "title" : "Ask",
         "prompt" : "What to ask",
         "run" : "Ask",
@@ -762,6 +765,7 @@
             "preview" : "Binder - Preview",
             "syslog" : "Binder - System Log",
             "search" : "Binder - Search",
+            "agent" : "Binder - Ask",
             "lite" : "Binder Lite"
         },
         "dialog" : {

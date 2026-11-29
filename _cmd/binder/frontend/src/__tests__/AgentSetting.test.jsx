@@ -5,7 +5,7 @@ import Event, { EventContext } from '../Event';
 import { DialogErrorContext } from '../dialogs/components/DialogError';
 
 vi.mock('../../bindings/binder/api/app', () => ({
-  GetAgent: vi.fn(() => Promise.resolve({ program: 'claude', args: '-p ${prompt}', mcpPath: 'C:/bin/binder-mcp.exe' })),
+  GetAgent: vi.fn(() => Promise.resolve({ program: 'claude', args: '-p ${prompt}', continueArgs: '-p ${prompt} --continue', mcpPath: 'C:/bin/binder-mcp.exe' })),
   SaveAgent: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../../bindings/main/window', () => ({
@@ -32,7 +32,7 @@ describe('AgentSetting', () => {
     fireEvent.change(screen.getByDisplayValue('claude'), { target: { value: ' claude2 ' } });
     fireEvent.click(screen.getByLabelText('common.save').querySelector('button'));
 
-    await waitFor(() => expect(SaveAgent).toHaveBeenCalledWith({ program: 'claude2', args: '-p ${prompt}', mcpPath: 'C:/bin/binder-mcp.exe' }));
+    await waitFor(() => expect(SaveAgent).toHaveBeenCalledWith({ program: 'claude2', args: '-p ${prompt}', continueArgs: '-p ${prompt} --continue', mcpPath: 'C:/bin/binder-mcp.exe' }));
     await waitFor(() => expect(Events.Emit).toHaveBeenCalledWith('binder:agent:changed'));
   });
 });

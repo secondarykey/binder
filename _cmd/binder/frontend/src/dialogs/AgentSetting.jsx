@@ -26,6 +26,7 @@ function AgentSetting() {
 
   const [program, setProgram] = useState("");
   const [args, setArgs] = useState("");
+  const [continueArgs, setContinueArgs] = useState("");
   const [mcpPath, setMcpPath] = useState("");
 
   useEffect(() => {
@@ -33,6 +34,7 @@ function AgentSetting() {
       if (a) {
         setProgram(a.program || "");
         setArgs(a.args || "");
+        setContinueArgs(a.continueArgs || "");
         setMcpPath(a.mcpPath || "");
       }
     }).catch((err) => showError(err));
@@ -45,7 +47,7 @@ function AgentSetting() {
   };
 
   const handleSave = () => {
-    SaveAgent({ program: program.trim(), args: args, mcpPath: mcpPath.trim() }).then(() => {
+    SaveAgent({ program: program.trim(), args: args, continueArgs: continueArgs, mcpPath: mcpPath.trim() }).then(() => {
       evt.showSuccessMessage(t("common.updated"));
       // 左メニューの頼むボタンを出し直す
       Events.Emit('binder:agent:changed');
@@ -81,6 +83,12 @@ function AgentSetting() {
               </Tooltip>
             </FormLabel>
             <TextField size="small" multiline minRows={2} value={args} onChange={(e) => setArgs(e.target.value)} />
+          </FormControl>
+
+          {/** 同じ会話の 2 通目からの引数。空なら毎回上の引数で起動する */}
+          <FormControl>
+            <FormLabel>{t("setting.agentContinueArgs")}</FormLabel>
+            <TextField size="small" multiline minRows={2} value={continueArgs} onChange={(e) => setContinueArgs(e.target.value)} />
           </FormControl>
 
           {/** binder-mcp。${mcpConfig} の設定の JSON に書く */}

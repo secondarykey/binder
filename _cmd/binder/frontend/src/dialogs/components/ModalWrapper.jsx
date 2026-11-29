@@ -10,9 +10,8 @@ import { DialogErrorContext } from './DialogError';
  * DialogErrorContext を提供し、子コンポーネントのエラーをインライン Alert で表示する
  * @param {{ open: boolean, onClose: () => void, onExited?: () => void, title: string, width?: string, height?: string, maxWidth?: string, maxHeight?: string, children: React.ReactNode }} props
  *   onExited は閉じるアニメーションが終わったときに呼ぶ
- *   closable=false のときは閉じるボタンを出さない（処理の途中で閉じさせないとき）
  */
-function ModalWrapper({ open, onClose, onExited, closable = true, title, width = "1000px", height = "75vh", maxWidth, maxHeight, transition, children }) {
+function ModalWrapper({ open, onClose, onExited, title, width = "1000px", height = "75vh", maxWidth, maxHeight, transition, children }) {
   const paperRef = useRef(null);
   const posRef = useRef({ x: 0, y: 0 });
   const dragRef = useRef({ isDragging: false, startX: 0, startY: 0, origX: 0, origY: 0 });
@@ -101,11 +100,9 @@ function ModalWrapper({ open, onClose, onExited, closable = true, title, width =
           }}
         >
           <Typography variant="body1" sx={{ flex: 1 }}>{title}</Typography>
-          {closable && (
-            <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 0 }} onClick={onClose}>
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          )}
+          <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 0 }} onClick={onClose}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
         </Toolbar>
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           {dialogMsg && (

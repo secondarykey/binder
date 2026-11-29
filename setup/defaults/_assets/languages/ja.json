@@ -181,6 +181,7 @@
         "agentProgram" : "起動するプログラム",
         "agentArgs" : "引数",
         "agentArgsMarks" : "${prompt}　頼んだこと（開いているノート・選んでいる範囲を前に足す）\n${binder}　バインダーのフォルダ\n${note}　開いているノート・図の ID\n${selection}　選んでいる範囲\n${mcpConfig}　binder-mcp の設定の JSON（Binder が書き出す）",
+        "agentContinueArgs" : "続けるときの引数",
         "agentMcpPath" : "binder-mcp",
         "files" : "ファイル",
         "defaultPath" : "デフォルトパス",
@@ -734,6 +735,8 @@
         "reparented" : "親が見つからないため、index の下へ移しました"
     },
     "agent" : {
+        "end" : "会話を終える",
+        "handoverFailed" : "バインダーを読み取り専用に切り替えられませんでした",
         "title" : "頼む",
         "prompt" : "頼むこと",
         "run" : "頼む",
@@ -762,6 +765,7 @@
             "preview" : "Binder - プレビュー",
             "syslog" : "Binder - システムログ",
             "search" : "Binder - 検索",
+            "agent" : "Binder - 頼む",
             "lite" : "Binder Lite"
         },
         "dialog" : {

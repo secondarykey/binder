@@ -14,7 +14,7 @@ import BinderTree from '../components/BinderTree';
 import { SettingsApplications, LibraryBooks as LibraryBooksIcon, Search as SearchIcon } from '@mui/icons-material';
 import LockIcon from '@mui/icons-material/Lock';
 import { useReadOnly } from '../readOnly';
-import { OpenSearchWindow } from '../../bindings/main/window';
+import { OpenSearchWindow, OpenAgentWindow } from '../../bindings/main/window';
 import { GetAgent } from '../../bindings/binder/api/app';
 import { Events } from '@wailsio/runtime';
 import TemplateTree from './TemplateTree';
@@ -231,10 +231,10 @@ function Menu(props) {
           </IconButton>
         </Tooltip>
 
-        {/** Binder から頼む（外のエージェントの CLI を起動する。書くので読み取り専用では出さない） */}
+        {/** Binder から頼む（会話のウィンドウを開く。外のエージェントの CLI が書くので、読み取り専用では出さない） */}
         {agentReady && (
           <Tooltip title={t("menu.agent")} placement="right">
-            <IconButton className="leftButton" size="small" edge="start" color="inherit" aria-label="agent" onClick={() => evt.openAgentModal()}>
+            <IconButton className="leftButton" size="small" edge="start" color="inherit" aria-label="agent" onClick={() => OpenAgentWindow()}>
               <AutoAwesomeIcon fill="white" className="leftIcon" />
             </IconButton>
           </Tooltip>

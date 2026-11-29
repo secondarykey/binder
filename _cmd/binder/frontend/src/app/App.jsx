@@ -1,4 +1,4 @@
-import { useState, useContext, useEffect } from 'react';
+import { useState, useContext, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import Menu from './Menu.jsx';
 import Content from './Content.jsx';
@@ -7,7 +7,6 @@ import PublishModal from '../dialogs/PublishModal.jsx';
 import SettingModal from '../dialogs/SettingModal.jsx';
 import BinderModal from '../dialogs/BinderModal.jsx';
 import BranchHistoryModal from './BranchHistoryModal.jsx';
-import AgentModal from '../dialogs/AgentModal.jsx';
 
 import { Box, Toolbar, Typography, IconButton, Tooltip, Dialog, DialogTitle, DialogActions } from '@mui/material';
 import EditNoteIcon from '@mui/icons-material/EditNote';
@@ -25,7 +24,9 @@ import CloseIcon from '@mui/icons-material/Close';
 
 import { Events, Window } from '@wailsio/runtime';
 import { GetPath, GetConfig, GetVersionInfo, CloseBinder, LoadBinder, LoadBinderReadOnly, CheckCompat, Convert, SaveLastData, GetAutoSave, AutoSave, GetModifiedIds, TakeDoctorReport } from '../../bindings/binder/api/app';
-import { SavePosition, Terminate, OpenSyslogWindow } from '../../bindings/main/window';
+import { SavePosition, Terminate, OpenSyslogWindow, CloseAgentWindow } from '../../bindings/main/window';
+import { flushSave } from '../components/editor/editor-save';
+import { answer, AgentHandover, AgentReload, AgentEnd, AgentClosed } from '../agentBridge';
 
 import Event, { EventContext, useEventListener } from "../Event";
 import Message, { SystemMessage } from '../Message';
@@ -55,6 +56,9 @@ let currentBinderDir = null;
 // 開いているバインダーが読み取り専用か（_docs/readonly-open.md）。
 // タイマーや終了処理から見るため、state とは別に持つ
 let currentReadOnly = false;
+// Binder から頼む会話のために読み取り専用で開き直したバインダー（会話を終えたら書ける形で開き直す）。
+// 会話していなければ null。_docs/ai-editing.md の「Binder から頼む」
+let agentBinderDir = null;
 
 /**
  * アプリケーション全体
@@ -92,9 +96,6 @@ function App() {
   const [settingModalOpen, setSettingModalOpen] = useState(false);
   const [binderModalOpen, setBinderModalOpen] = useState(false);
   const [branchModalOpen, setBranchModalOpen] = useState(false);
-  // Binder から頼むモーダル。target は開いたときに見ていたノート・図と選んでいた範囲
-  const [agentModalOpen, setAgentModalOpen] = useState(false);
-  const [agentTarget, setAgentTarget] = useState(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const [needUpdateOpen, setNeedUpdateOpen] = useState(false);
   const [tooOldOpen, setTooOldOpen] = useState(false);
@@ -223,6 +224,11 @@ function App() {
   // onLoaded は開けたときに呼ぶ（読み直したことを知らせるなど）
   // 開けたら true、開けなければ false で解決する Promise を返す
   const loadBinder = (dir, openLastData = false, asReadOnly = false, onLoaded = undefined) => {
+    // 別のバインダーへ移るときは、頼む会話のウィンドウを閉じる（会話は開いていたバインダーのもの）
+    if (currentBinderDir && dir !== currentBinderDir) {
+      agentBinderDir = null;
+      CloseAgentWindow().catch(() => {});
+    }
     // 切り替え前のバインダーの現在ページをメモリに保存
     if (currentBinderDir) {
       const m = location.pathname.match(/^\/editor\/([^/]+)\/(.+)$/);
@@ -389,17 +395,57 @@ function App() {
   //ブランチ変更モーダルを開く
   useEventListener(Event.OpenBranchModal, () => setBranchModalOpen(true));
 
-  //Binder から頼むモーダルを開く。見ているノート・図と、エディタで選んでいる範囲を控えておく
-  useEventListener(Event.OpenAgentModal, () => {
-    const m = location.pathname.match(/^\/editor\/(note|diagram)\/(.+)$/);
-    let selection = "";
-    const area = document.getElementById("editor");
-    if (m && area && typeof area.selectionStart === "number" && area.selectionEnd > area.selectionStart) {
-      selection = area.value.substring(area.selectionStart, area.selectionEnd);
-    }
-    setAgentTarget(m ? { mode: m[1], id: m[2], selection } : null);
-    setAgentModalOpen(true);
-  });
+  // Binder から頼む会話のウィンドウ（AgentApp.jsx）からの頼み（agentBridge.js）。
+  // 描画ごとに作り直して、最新の location・loadBinder を使う
+  const agentHandlers = useRef({});
+  agentHandlers.current = {
+    // 読み取り専用で開き直してロックを外し、見ているノート・図とエディタで選んでいる範囲を返す。
+    // 済んでいれば（2 通目から）開き直さない。別の Binder が開いていて読み取り専用のときもそのまま返す（binder-mcp は読むだけになる）
+    handover: async () => {
+      const dir = currentBinderDir;
+      if (!dir) return { ok: false };
+      const m = location.pathname.match(/^\/editor\/(note|diagram)\/(.+)$/);
+      let selection = "";
+      const area = document.getElementById("editor");
+      if (m && area && typeof area.selectionStart === "number" && area.selectionEnd > area.selectionStart) {
+        selection = area.value.substring(area.selectionStart, area.selectionEnd);
+      }
+      const target = m ? { mode: m[1], id: m[2], selection } : {};
+      if (currentReadOnly) return { ok: true, target };
+
+      // 入力のあと保存を待っている本文を保存し、未記録の変更を記録する（エージェントの記録に混ぜない）
+      await flushSave();
+      const n = await AutoSave();
+      if (n > 0) evt.commitDone();
+      const ok = await loadBinder(dir, false, true);
+      if (ok) agentBinderDir = dir;
+      return { ok, target };
+    },
+    // 返事が来たら、読み取り専用のまま読み直してエージェントの変更を出す
+    reload: () => {
+      if (agentBinderDir && agentBinderDir === currentBinderDir && currentReadOnly) {
+        loadBinder(agentBinderDir, false, true);
+      }
+    },
+    // 会話を終えた・ウィンドウを閉じた: 書ける形で開き直す（外部の記録の知らせが出る）
+    end: () => {
+      const dir = agentBinderDir;
+      agentBinderDir = null;
+      if (dir && dir === currentBinderDir && currentReadOnly) {
+        loadBinder(dir, false, false);
+      }
+    },
+  };
+  useEffect(() => {
+    const offs = [
+      answer(AgentHandover, () => agentHandlers.current.handover()),
+      Events.On(AgentReload, () => agentHandlers.current.reload()),
+      Events.On(AgentEnd, () => agentHandlers.current.end()),
+      Events.On(AgentClosed, () => agentHandlers.current.end()),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
+
 
   //バインダーを開く（CheckCompat付き）
   useEventListener(Event.OpenBinder, (dir) => openBinder(dir));
@@ -542,6 +588,8 @@ function App() {
    */
   // バインダーを閉じてトップへ移動する（保存・確認を伴わない実処理）
   const closeAndGoHome = () => {
+    agentBinderDir = null;
+    CloseAgentWindow().catch(() => {});
     CloseBinder().then(() => {
       currentReadOnly = false;
       setReadOnly(false);
@@ -774,10 +822,6 @@ function App() {
       {/** バインダー編集モーダル */}
       <BinderModal open={binderModalOpen} onClose={() => setBinderModalOpen(false)} />
 
-      {/** Binder から頼むモーダル。頼む間は読み取り専用で開き直し（ロックを外し）、終わったら書ける形で開き直す */}
-      <AgentModal open={agentModalOpen} onClose={() => setAgentModalOpen(false)} target={agentTarget}
-        onHandOver={() => currentBinderDir ? loadBinder(currentBinderDir, false, true) : Promise.resolve(false)}
-        onReopen={() => currentBinderDir ? loadBinder(currentBinderDir, false, false) : Promise.resolve(false)} />
 
       {/** ブランチ変更 + 全体履歴モーダル */}
       <BranchHistoryModal open={branchModalOpen} onClose={() => setBranchModalOpen(false)} />

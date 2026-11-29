@@ -98,10 +98,6 @@ class Event {
      */
     static OpenBranchModal = "branch.modal.open"
 
-    /**
-     * Binder から頼むモーダルを開く（_docs/ai-editing.md の「Binder から頼む」）
-     */
-    static OpenAgentModal = "agent.modal.open"
 
     /**
      * バインダーを開く（CheckCompat付き）
@@ -264,9 +260,6 @@ class Event {
         this.raise(Event.OpenBranchModal);
     }
 
-    openAgentModal() {
-        this.raise(Event.OpenAgentModal);
-    }
 
     openBinder(dir) {
         this.raise(Event.OpenBinder, dir);
