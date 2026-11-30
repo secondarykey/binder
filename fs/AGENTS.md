@@ -104,6 +104,8 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 
 - `IsOpenedElsewhere(dir)` — 別のプロセスがロックを持っているか。印を立てずにロックを試してすぐ外す（ロックファイルが無ければ作らない）。読み取り専用で開いているときに、相手が閉じたかを確かめるのに使う
 - `AcquireOpen(dir)` / `ReleaseOpen(dir)` — 対で呼ぶ。同じプロセスの中では参照カウント（ByPath 系 API が開いているバインダーを再度 `binder.Load()` するため）。
+  `AcquireOpenAs(dir, tool)`（`binder.LoadAs`）は印に持ち主を持たせる。**同じプロセスの中でも、持ち主の違う呼び出しは `ErrOpenedElsewhere`**（アプリの中の MCP〔AI アシスタント、持ち主 `binder-ai-assistant`〕が書いている間に、画面が書ける形で開かないように）。
+  `IsOpenedElsewhere` は持ち主の違う印を「ほかで開いている」と答え、インデックスの自動復旧（`holdsOpen`）は持ち主の違う印では動かない
   別のプロセスがロックを持っていれば `*OpenedElsewhereError`（`Dir` と `Info` を持ち、`errors.Is(err, ErrOpenedElsewhere)` に当たる）。
   API 層はバインダーのパスを本文に入れる（`go.error.openedElsewhereAt`。バインダー一覧もパスで並んでいるため、名前ではなくパス）。
   起動時に前回のバインダーを自動で開いたときは、画面にどのバインダーかが出ていないため。`.git` が無ければ何もしない
@@ -114,7 +116,7 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - クラッシュで残ったファイルはロックされていないので「開いている」とは判定されない（次に開くときに書き換える）
 - ロックは Windows が `LockFileEx`（中身の読み取りを妨げないよう遠いオフセットの 1 バイト）、それ以外が `flock`
 - **外部のツールも同じロックを持つ**: binder-organize スキル（`scripts/Lock.ps1`）は書いている間だけ同じ範囲をロックし、`binder-open.json` の `tool`（`OpenInfo.Tool`）に自分の名前を書く。
-  Binder は `tool` を書かない。Binder のコードでバインダーを開く別のプログラム（binder-mcp）は、起動したときに `SetOpenTool(名前)` を呼ぶと、そのプロセスが立てる印に `tool` が入る。`tool` があれば API 層は「{{tool}} が編集しています」（`go.error.openedByToolAt`）を出す。ロックの範囲を変えるとスキルとぶつからなくなるので、変えるならスキル（`OpenMarker.ps1` の `$BinderLockStart`）も直す（`_docs/ai-editing.md` の穴 1）
+  Binder は `tool` を書かない（アプリの中の MCP は `AcquireOpenAs` の持ち主 `binder-ai-assistant` を書き、画面では「AI アシスタント」と出す）。Binder のコードでバインダーを開く別のプログラム（binder-mcp）は、起動したときに `SetOpenTool(名前)` を呼ぶと、そのプロセスが立てる印に `tool` が入る。`tool` があれば API 層は「{{tool}} が編集しています」（`go.error.openedByToolAt`）を出す。ロックの範囲を変えるとスキルとぶつからなくなるので、変えるならスキル（`OpenMarker.ps1` の `$BinderLockStart`）も直す（`_docs/ai-editing.md` の穴 1）
 
 ## トラブルシュート: gitインデックス破損（index file corrupt）
 

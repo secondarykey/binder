@@ -95,8 +95,13 @@ func openedElsewhereError(err error) error {
 			body = strings.ReplaceAll(at, "{{path}}", oe.Dir)
 		}
 		if oe.Info != nil && oe.Info.Tool != "" {
+			tool := oe.Info.Tool
+			// アプリの中の MCP（AI アシスタント）は、画面での呼び方で出す
+			if tool == AgentToolName {
+				tool = tOr("agent.title", "AI Assistant")
+			}
 			if by := settings.T(toolKey); by != toolKey {
-				body = strings.NewReplacer("{{path}}", oe.Dir, "{{tool}}", oe.Info.Tool).Replace(by)
+				body = strings.NewReplacer("{{path}}", oe.Dir, "{{tool}}", tool).Replace(by)
 			}
 		}
 	}

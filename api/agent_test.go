@@ -45,6 +45,14 @@ func TestAgentHelperProcess(t *testing.T) {
 		}
 	}
 	switch mode {
+	case "mcp":
+		// アプリの中の MCP に、設定の JSON の URL とトークンでつなぎ、ノートを作って記録する
+		res, err := agentHelperMCP(args)
+		if err != nil {
+			fmt.Fprint(os.Stderr, err.Error())
+			os.Exit(4)
+		}
+		out["mcp"] = res
 	case "sleep":
 		time.Sleep(30 * time.Second)
 	case "fail":
@@ -67,7 +75,6 @@ func agentHelper(t *testing.T, mode string, args string) {
 	if err := settings.SaveAgent(&settings.Agent{
 		Program: exe,
 		Args:    "-test.run=^TestAgentHelperProcess$ -- " + args,
-		McpPath: "C:/tools/binder-mcp.exe",
 	}); err != nil {
 		t.Fatalf("SaveAgent() error: %v", err)
 	}
@@ -140,34 +147,6 @@ func TestAgentPrompt(t *testing.T) {
 	}
 }
 
-func TestWriteAgentMcpConfig(t *testing.T) {
-	if _, err := writeAgentMcpConfig("", "D:/b"); !errors.Is(err, ErrAgentMcpNotSet) {
-		t.Fatalf("binder-mcp のパスが無いのに %v", err)
-	}
-	p, err := writeAgentMcpConfig("C:/tools/binder-mcp.exe", "D:/b")
-	if err != nil {
-		t.Fatalf("writeAgentMcpConfig() error: %v", err)
-	}
-	defer os.Remove(p)
-	data, err := os.ReadFile(p)
-	if err != nil {
-		t.Fatalf("ReadFile() error: %v", err)
-	}
-	var conf struct {
-		McpServers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		} `json:"mcpServers"`
-	}
-	if err := ejson.Unmarshal(data, &conf); err != nil {
-		t.Fatalf("Unmarshal() error: %v\n%s", err, data)
-	}
-	s, ok := conf.McpServers["binder"]
-	if !ok || s.Command != "C:/tools/binder-mcp.exe" || !reflect.DeepEqual(s.Args, []string{"-binder", "D:/b"}) {
-		t.Errorf("MCP の設定 = %s", data)
-	}
-}
-
 // 書ける形で開いたまま（ロックを持ったまま）では起動しない
 func TestRunAgentNeedsHandOver(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_handover", false)
@@ -215,8 +194,9 @@ func TestRunAgent(t *testing.T) {
 	if !sameDir(out.Dir, abs) {
 		t.Errorf("作業フォルダ = %s, want %s", out.Dir, dir)
 	}
-	absJSON, _ := ejson.Marshal(abs)
-	if !strings.Contains(out.McpConfig, `"-binder"`) || !strings.Contains(out.McpConfig, string(absJSON)) || !strings.Contains(out.McpConfig, "binder-mcp.exe") {
+	// MCP の設定はアプリの中の MCP（HTTP）へつなぐもの。binder-mcp は使わない
+	if !strings.Contains(out.McpConfig, `"type": "http"`) || !strings.Contains(out.McpConfig, `"url": "http://127.0.0.1:`) ||
+		!strings.Contains(out.McpConfig, `"Authorization": "Bearer `) || strings.Contains(out.McpConfig, "binder-mcp") {
 		t.Errorf("MCP の設定 = %s", out.McpConfig)
 	}
 	if _, err := os.Stat(out.Args[3]); !os.IsNotExist(err) {
@@ -436,7 +416,7 @@ func TestRunAgentContinueArgs(t *testing.T) {
 	if len(out.Args) != 4 || !strings.Contains(out.Args[0], "Request:\nx") || out.Args[1] != "--mcp-config" || out.Args[3] != "--continue" {
 		t.Fatalf("引数 = %#v", out.Args)
 	}
-	if !strings.Contains(out.McpConfig, `"-binder"`) {
+	if !strings.Contains(out.McpConfig, `"type": "http"`) {
 		t.Errorf("MCP の設定が書き出されていない: %q", out.McpConfig)
 	}
 }

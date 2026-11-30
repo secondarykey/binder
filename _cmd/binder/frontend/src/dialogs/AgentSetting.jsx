@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 /**
  * Binder から頼むときに起動する外のエージェントの CLI の設定（_docs/ai-editing.md の「Binder から頼む」）。
  * プログラムが空なら、左メニューに頼むボタンを出さない。
+ * binder-mcp のパスは持たない（${mcpConfig} はアプリの中の MCP につなぐ。_docs/ai-editing.md の「アプリの中の MCP」）。
  */
 function AgentSetting() {
 
@@ -29,7 +30,6 @@ function AgentSetting() {
   const [program, setProgram] = useState("");
   const [args, setArgs] = useState("");
   const [continueArgs, setContinueArgs] = useState("");
-  const [mcpPath, setMcpPath] = useState("");
 
   useEffect(() => {
     GetAgent().then((a) => {
@@ -37,7 +37,6 @@ function AgentSetting() {
         setProgram(a.program || "");
         setArgs(a.args || "");
         setContinueArgs(a.continueArgs || "");
-        setMcpPath(a.mcpPath || "");
       }
     }).catch((err) => showError(err));
   }, []);
@@ -49,7 +48,7 @@ function AgentSetting() {
   };
 
   const handleSave = () => {
-    SaveAgent({ program: program.trim(), args: args, continueArgs: continueArgs, mcpPath: mcpPath.trim() }).then(() => {
+    SaveAgent({ program: program.trim(), args: args, continueArgs: continueArgs }).then(() => {
       evt.showSuccessMessage(t("common.updated"));
       // 左メニューの頼むボタンを出し直す
       Events.Emit('binder:agent:changed');
@@ -105,13 +104,6 @@ function AgentSetting() {
           <FormControl>
             {label(t("setting.agentContinueArgs"), t("setting.agentContinueArgsHint"))}
             <TextField size="small" multiline minRows={2} value={continueArgs} onChange={(e) => setContinueArgs(e.target.value)} />
-          </FormControl>
-
-          {/** binder-mcp。${mcpConfig} の設定の JSON に書く */}
-          <FormControl>
-            {label(t("setting.agentMcpPath"), t("setting.agentMcpPathHint"))}
-            <TextField size="small" value={mcpPath} onChange={(e) => setMcpPath(e.target.value)}
-              InputProps={{ endAdornment: fileAdornment(setMcpPath, t("setting.agentMcpPath")) }} />
           </FormControl>
 
         </div>

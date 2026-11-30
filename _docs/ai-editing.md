@@ -354,7 +354,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
   `tools.go`（13 のツール）、`instructions.go`（サーバの説明）。ツールの説明・結果・エラーは英語で書いた（どの言語のモデルでも読みやすい。ユーザへの返事はモデルがユーザの言葉でする）
 - **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/version.go` が `_cmd/mcp/version` も書き換える（7 ファイル）
 - **Binder 側に足したもの**:
-  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは Binder 自身の印なので）
+  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは `Options.Tool` の持ち主で開く。下の「アプリの中の MCP」）
   - `Binder.CommitModified`（自動保存の記録を、メッセージを渡せる形に分けた。`record` と閉じるときの記録が使う）
   - MCP の Go SDK（`github.com/modelcontextprotocol/go-sdk` v1.8.0）
 - **作りで決めたこと**:
@@ -416,7 +416,7 @@ Binder の画面からエージェントに頼めるようにする。binder-mcp
 | 形 | 中身 | 判断 |
 |---|---|---|
 | A. チャット欄から API を直接呼ぶ | Binder がチャット欄を持ち、AI の API を呼ぶ | 採らない。API キー・課金・モデルの選択を Binder が抱え、特定の AI を前提にする（上の「方針」） |
-| B. アプリの中で MCP を動かす | Binder が Streamable HTTP の MCP の口を持ち、開いたままのバインダーを外のエージェントが書く。プロンプトは外のチャット欄に書く | **今は作らない**（下の「アプリの中の MCP を後にする理由」） |
+| B. アプリの中で MCP を動かす | Binder が Streamable HTTP の MCP の口を持ち、開いたままのバインダーを外のエージェントが書く。プロンプトは外のチャット欄に書く | **今は作らない**（下の「アプリの中の MCP を後にする理由」）。C のつなぎ方だけをアプリの中の MCP にしたのは別（下の「アプリの中の MCP」） |
 | C. 画面から CLI を起動する | Binder の入力欄から、外のエージェントの CLI（`claude -p` など）を起動する。CLI は binder-mcp でバインダーを書く | **binder-mcp の上で作る** |
 
 ### アプリの中の MCP を後にする理由
@@ -490,7 +490,7 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
    - 記録は自動保存と同じ `Binder.CommitModified`（`autosave.go`）。ユーザの変更とエージェントの変更が別の記録になり、`record` に混ざらない
 3. **設定の置き場所** — アプリの設定（`setting.json`）。`binder.json` は記録されてリモートにも送られるので、PC ごとの exe のパスに向かない
    - 外部エディタ（`Look.Editor` の Program / Args。`window.go` の `RunEditor` が `exec.Command` で起動する）と同じ形で、コマンドと引数を書く
-   - **binder-mcp のパスも設定に持ち、Binder が MCP の設定の JSON を一時フォルダに書き出して `${mcpConfig}` で渡す**。中身は `mcpServers` → `binder`（名前は固定。`--allowedTools "mcp__binder"` と合わせる）→ binder-mcp と `-binder <開いているバインダー>`。ユーザは JSON を手で書かない
+   - **binder-mcp のパスも設定に持ち、Binder が MCP の設定の JSON を一時フォルダに書き出して `${mcpConfig}` で渡す**。中身は `mcpServers` → `binder`（名前は固定。`--allowedTools "mcp__binder"` と合わせる）→ binder-mcp と `-binder <開いているバインダー>`。ユーザは JSON を手で書かない（**2026-11-30 に変えた**: binder-mcp は使わず、アプリの中の MCP の URL とトークンを書く。下の「アプリの中の MCP」）
    - 置き換えは `${prompt}`・`${binder}`・`${note}`・`${selection}`・`${mcpConfig}`
    - 既定のコマンドは持たない（特定のエージェントを前提にしない）。コマンドが空なら「頼む」ボタンを出さない。ひな形（Claude Code 用など）を選べるようにするかは作るときに決める
 4. **待っている間** — モーダルに実行中と経過時間を出し、「止める」ボタンだけを置く。時間の上限は持たない
@@ -617,6 +617,57 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
 - `AgentApp.jsx` のフォルダの札（足す・外す。名前は `dirLabel`）
 - テスト: `TestAgentArgsDirs`・`TestAgentDirs`（バインダーごと・キーが絶対パス・今あるものだけを渡す・前置き）、`AgentApp.test.jsx`（足す・外す・取り消し）
 
+### アプリの中の MCP（2026-11-30）
+
+AI アシスタントが binder-mcp（exe）に頼らないようにする。binder-mcp は、外のチャットツール（Claude Desktop・aibow など）から使う人のために、今のまま残して配る。
+上の「アプリの中の MCP を後にする理由」は形 B（書ける形で開いたまま外から書かせる）の話で、ここでは形 B にはしない。**会話の間は今と同じく画面を読み取り専用にし、書くのはアプリの中の MCP だけ**にする。
+
+#### 見直したこと
+
+- 1 往復の時間（2026-11-29 のログ）は約 100 秒で、そのうち binder-mcp の起動・`Load`・閉じるのは 1 秒に届かない。残りは CLI とモデル。埋め込みで速くはならない
+- 埋め込むと Binder の exe は約 1.9 MB 増える（Windows・production のビルドで 29.79 MB → 31.69 MB。MCP の SDK・`mcptool`・Streamable HTTP の受け口まで入れて測った）。
+  git・DB・Doctor はもともと Binder が持っているので、足されるのは SDK とその依存だけ（binder-mcp.exe は 15.9 MB）
+- 得られるもの: binder-mcp のパスの設定が要らない・版のずれが無い・止めたときに子の binder-mcp が残ってロックが外れない、が起きない
+
+#### 決めたこと
+
+1. **つなぎ方は Streamable HTTP**。`RunAgent` の間だけ、`127.0.0.1` のその都度のポートで待ち受け、CLI が終わったら閉じる（今の binder-mcp の寿命と同じ）。
+   会話の間ずっと待ち受けることはしない（速さは変わらず、閉じるときの記録・ロックの外れ方が今と変わってしまう）
+2. **守り**: 起動するたびにトークンを作り、`Authorization: Bearer <トークン>` が無い呼び出しは断る。ブラウザからの呼び出し（クロスオリジン）も断る（`http.CrossOriginProtection`）。
+   DNS rebinding は SDK が既定で断る（`127.0.0.1` に来た `localhost` 以外の Host）
+3. **MCP の設定**は今と同じく `${mcpConfig}` の一時ファイルに書く。中身は `mcpServers` → `binder` → `type: "http"`・`url`・`headers`（トークン）。トークンが入るので、終わったら消す（今と同じ）。
+   CLI が HTTP の MCP に対応している必要がある（Claude Code は対応）。stdio しか使えない CLI はそのときに考え直す
+4. **アプリの設定から binder-mcp のパスを外す**（`settings.Agent.McpPath`・設定画面の欄・`go.error.agentMcpNotSet`）。前の `setting.json` に残った `mcpPath` は読まれないだけ
+5. **ツールの中身は binder-mcp と共有する**（`mcptool.Manager` と `Register` をそのまま使う）。開くのは今と同じく `RunAgent` が渡したバインダー（既定のバインダー）
+6. **同じプロセスの中でのロック**: 「開いている」印は同じプロセスの中では参照の数で数えるので（`fs/openmark.go`）、そのままだと会話の間に画面で書ける形に開き直す（鍵のボタン）と、ロックに当たらず両方が書ける。
+   印に持ち主（ツールの名前）を持たせ、持ち主の違う `AcquireOpen` は同じプロセスの中でも `ErrOpenedElsewhere` にする（`fs.AcquireOpenAs` / `binder.LoadAs`）。
+   `fs.IsOpenedElsewhere` も、持ち主の違う印を「ほかで開いている」と答える（鍵のボタンが「解除されています」と言わないように）。
+   アプリの中の MCP の持ち主の名前は `binder-ai-assistant`。画面では「AI アシスタントが編集しています」と出す
+7. **記録・知らせは今と同じ**。閉じるときに記録し忘れを記録し、`binder-last.json` は書かない。開き直したときに「ほかで N 件記録されています」が出る
+
+#### 作るもの
+
+- fs: `AcquireOpenAs(dir, tool)`（`AcquireOpen` は `AcquireOpenAs(dir, "")`）。印に持ち主を持たせ、違えば断る。`binder-open.json` の `tool` は持ち主（空なら `SetOpenTool` の名前）。`IsOpenedElsewhere` は持ち主の違う印を数える
+- ルート: `binder.LoadAs(dir, tool)`
+- mcptool: `Options.Tool`（空なら `binder-mcp`）。開くのは `LoadAs`、記録し忘れのメッセージの頭もこの名前
+- api（`agent_mcp.go`）: 待ち受け・トークン・クロスオリジン・MCP の設定の JSON。`RunAgent` の前に立て、終わったら閉じる
+- 設定・画面・言語ファイル: binder-mcp のパスを外す。`${mcpConfig}` の説明を直す。`openedElsewhereError` で持ち主が `binder-ai-assistant` なら「AI アシスタント」と出す
+- テスト: fs（同じプロセスで持ち主が違えば断る・同じなら数える・`IsOpenedElsewhere`）、api（CLI の代わりのテストの実行ファイルが、MCP の設定の URL とトークンでつないでツールを呼び、書けること・トークンが無いと断られること・終わったら待ち受けが閉じてロックが外れること・会話の間に書ける形で開こうとすると断られること）
+
+#### 作ったこと（2026-11-30）
+
+- fs: `AcquireOpenAs`・`openEntry.tool`・`holdsOpenBy`。`binder-open.json` の `tool` は持ち主。持ち主の違う印では、インデックスの自動復旧（`holdsOpen`）も動かさない（その持ち主が書いている最中かもしれない）
+- ルート: `binder.LoadAs`。mcptool: `Options.Tool`（空なら `binder-mcp`。記録し忘れのメッセージの頭もこれ）。binder-mcp（exe）は変えていない
+- api: `agent_mcp.go`（`startAgentMCP` / `close` / `agentAuth` / `writeAgentMcpConfig`）。`RunAgent` は `${mcpConfig}` があるときだけ立て、CLI が終わったら閉じる（待ち受けを止めてから `Manager.Close`）。
+  `ErrAgentMcpNotSet` と `settings.Agent.McpPath` を消した。`openedElsewhereError` は持ち主が `binder-ai-assistant` なら `agent.title`（「AI アシスタント」）で出す
+- 画面: アプリ設定の「AI アシスタント」から binder-mcp の欄を外した。言語ファイルの `setting.agentMcpPath` / `agentMcpPathHint` / `go.error.agentMcpNotSet` を消し、`${mcpConfig}` の説明を直した
+- `_cmd/binder/go.mod` に MCP の SDK が入った（`go mod tidy`）。Binder の exe は 31.70 MB（前は 29.79 MB）
+- テスト: `fs/openmark_test.go` の `TestOpenMarkOwner`、`api/agent_mcp_test.go`（`TestRunAgentMCP`・`TestAgentMCPAuth`・`TestAgentMCPLocksScreen`・`TestAgentMCPRefusesScreenBinder`）、`api/error_test.go`、`AgentSetting.test.jsx`
+- 確かめたこと: Claude Code 2.1.330 の `claude -p --model haiku --mcp-config <書き出した設定> --strict-mcp-config --allowedTools "mcp__binder"` を `RunAgent` から起動し（試し用のバインダー）、
+  HTTP の MCP につないでノートを作り、`record` で 1 つの記録になった。終わったあとロックと `binder-open.json` が残らない
+- まだのこと: 画面のアプリで会話してみる（会話の間の鍵のボタンで「AI アシスタントが編集しています」が出ること・「会話を終える」で「ほかで N 件記録されています」が出ること）。
+  マニュアル（付録I）の AI アシスタントの設定から binder-mcp の欄を消す。macOS / Linux での確認
+
 ### 確かめること（作る前）
 
 - ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
@@ -654,7 +705,8 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
 1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 2. ~~穴 2~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りはリリースノート
 3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
-4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）
+4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）。
+   2026-11-30 に、AI アシスタントのつなぎ方だけをアプリの中の MCP にした（形 B ではない。上の「アプリの中の MCP」）。binder-mcp は外のチャットツール向けに残す
 5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作り、会話のウィンドウにした（上の「Binder から頼む」の「作ったこと」「会話にする」）。残りは画面のアプリでの確認
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。

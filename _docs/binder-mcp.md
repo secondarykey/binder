@@ -158,10 +158,12 @@ Binder の左メニューの「AI アシスタント」で会話のウィンド�
 | 起動するプログラム | `claude`（見つからなければ `C:\Users\<名前>\.local\bin\claude.exe` などのフルパス） |
 | 引数 | `-p ${prompt} --mcp-config ${mcpConfig} --strict-mcp-config --allowedTools mcp__binder` |
 | 続けるときの引数 | `${args} --continue`（`${args}` に上の引数が入る） |
-| binder-mcp | binder-mcp.exe のパス |
+
+AI アシスタントは binder-mcp.exe を使わない（2026-11-30 から。[ai-editing.md](ai-editing.md) の「アプリの中の MCP」）。頼んでいる間だけ Binder の中で同じツールの MCP が動き、CLI はそこへつなぐ。
 
 - バインダーの外のフォルダ（ソースコードなど）を読ませるなら、会話のウィンドウの入力欄の上にあるフォルダのボタンで足し、引数と続けるときの引数に `--add-dir=${dir}` を足し、`--allowedTools` を `mcp__binder,Read,Grep,Glob` にする（読むだけ。書くツールは許可しない）
-- `${mcpConfig}` は Binder が書き出す MCP の設定（サーバの名前は `binder`、`-binder` は開いているバインダー）。JSON を自分で書かなくてよい
+- `${mcpConfig}` は Binder が書き出す MCP の設定（サーバの名前は `binder`。`type: "http"` で、Binder の中の MCP の URL とその都度のトークン）。JSON を自分で書かなくてよい。
+  CLI が HTTP の MCP に対応している必要がある（Claude Code は対応。2.1.330 で確かめた）
 - 返事（CLI の出力）は終わったら会話のウィンドウに出る。`--output-format json` は付けない（JSON がそのまま出る）
 
 ### claude.ai（ブラウザ）

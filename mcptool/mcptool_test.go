@@ -64,7 +64,7 @@ func newSessionWith(t *testing.T, work string, idle time.Duration, prepare func(
 	}
 	dir := filepath.Join(test.Dir, work)
 
-	// exe（_cmd/mcp）が起動したときにすること。NewManager ではしない（アプリの中で動かすときは Binder 自身の印になるため）
+	// exe（_cmd/mcp）が起動したときにすること。NewManager ではしない（アプリの中で動かすときは Options.Tool の持ち主で開く）
 	fs.SetOpenTool(mcptool.ToolName)
 
 	m, err := mcptool.NewManager(mcptool.Options{AppVersion: test.LatestVersion.String(), DefaultBinder: dir, Idle: idle})

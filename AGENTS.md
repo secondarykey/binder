@@ -184,7 +184,8 @@ entity/ — バインダーの中身を表す型と定数（Note・Diagram・Ass
 - **`api.App`** (api/api.go) — Wails v3 の Service として登録される構造体。初期化（`Setup()`）は Wails の Service ライフサイクルとは独立しており、`main()` から直接呼び出される。フロントエンドからのメソッド呼び出しを受け、`Binder`に委譲
 - **`Window`** (_cmd/binder/window.go) — Wails v3 の第2 Service。ウィンドウ操作（サイズ変更・移動・最小化・最大化）を担当
 - **`shared.Shared`** (api/shared/shared.go) — Binder/Lite 共通の第3 Service。テーマ・言語・フォント一覧の取得。Lite からも使うので `binder`（ルート）・`db`・`fs` を import しない
-- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層（`_docs/ai-editing.md` の「MCP サーバにする場合」）。つなぎ方を知らず、`Register` で `*mcp.Server` に載せる。中身は `binder.Binder` のメソッド。exe は `_cmd/mcp`（`binder-mcp`。stdio）。開いている間の印に `tool = binder-mcp` を入れ（`fs.SetOpenTool`。exe が起動したときに呼ぶ）、閉じるときに `binder-last.json` を書かない
+- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層（`_docs/ai-editing.md` の「MCP サーバにする場合」）。つなぎ方を知らず、`Register` で `*mcp.Server` に載せる。中身は `binder.Binder` のメソッド。exe は `_cmd/mcp`（`binder-mcp`。stdio。外のチャットツール向け）。開いている間の印に `tool = binder-mcp` を入れ（`fs.SetOpenTool`。exe が起動したときに呼ぶ）、閉じるときに `binder-last.json` を書かない。
+  Binder の AI アシスタントは exe を使わず、同じツールをアプリの中で HTTP で立てる（`api/agent_mcp.go`。印の持ち主は `binder-ai-assistant`）
 - **`setup/defaults`** — テーマ・言語・Lite のプレビュー・同梱プラグインを `~/.binder` へ配置する（アセットは `setup/defaults/_assets/`）。Binder（`setup` 経由）と Lite が使う。`settings` と `log` だけに依存する。バインダーの作成・移行は `setup` 側（アセットは `setup/_assets/`）
 - **`fs.FileSystem`** (fs/fs.go) — go-gitリポジトリのラッパー。全コンテンツ変更はここを経由し、gitコミットされる
 - **`fs.BinderMeta`** (fs/meta.go) — `binder.json` の読み書きを担当。アプリバージョン・name・detail を保持。`Schema` フィールドは後方互換用（非推奨）

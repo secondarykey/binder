@@ -14,8 +14,8 @@ type Agent struct {
 	// ContinueArgs は、同じ会話の 2 通目から使う引数（例: Claude Code なら --continue を足したもの）。
 	// 空なら毎回 Args で起動する（前のやり取りを覚えていない）
 	ContinueArgs string `json:"continueArgs"`
-	// McpPath は binder-mcp の実行ファイル。Binder が MCP の設定の JSON を書き出して ${mcpConfig} で渡すのに使う
-	McpPath string `json:"mcpPath"`
+	// binder-mcp のパス（mcpPath）は外した（2026-11-30）。${mcpConfig} はアプリの中の MCP（api/agent_mcp.go）につなぐ。
+	// 前の setting.json に残っていても読まないだけ
 }
 
 // GetAgent はエージェントの設定を返す。未設定なら空の設定（nil にはしない）。

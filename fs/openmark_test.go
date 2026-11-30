@@ -209,3 +209,55 @@ func TestOpenMarkTool(t *testing.T) {
 		t.Fatalf("ReadOpenInfo() = %+v, %v", info, err)
 	}
 }
+
+// 同じプロセスの中でも、持ち主の違う AcquireOpenAs は開かない（アプリの中の MCP と画面）。
+// 持ち主が同じなら数える。IsOpenedElsewhere は持ち主の違う印を「ほかで開いている」と答える
+func TestOpenMarkOwner(t *testing.T) {
+	dir := newOpenMarkDir(t)
+
+	if err := AcquireOpenAs(dir, "binder-ai-assistant"); err != nil {
+		t.Fatalf("AcquireOpenAs() error: %v", err)
+	}
+	info, err := ReadOpenInfo(dir)
+	if err != nil || info == nil || info.Tool != "binder-ai-assistant" {
+		t.Fatalf("ReadOpenInfo() = %+v, %v", info, err)
+	}
+
+	// 画面（持ち主は空）は開けない
+	err = AcquireOpen(dir)
+	var oe *OpenedElsewhereError
+	if !errors.Is(err, ErrOpenedElsewhere) || !errors.As(err, &oe) || oe.Info == nil || oe.Info.Tool != "binder-ai-assistant" {
+		t.Fatalf("持ち主の違う AcquireOpen() = %v, want ErrOpenedElsewhere", err)
+	}
+	if opened, err := IsOpenedElsewhere(dir); err != nil || !opened {
+		t.Errorf("IsOpenedElsewhere() = %v, %v, want true", opened, err)
+	}
+	if holdsOpen(dir) {
+		t.Error("持ち主の違う印を持っていると答えた（インデックスの復旧を始めてしまう）")
+	}
+
+	// 同じ持ち主なら数える
+	if err := AcquireOpenAs(dir, "binder-ai-assistant"); err != nil {
+		t.Fatalf("同じ持ち主の 2 回目の AcquireOpenAs() error: %v", err)
+	}
+	ReleaseOpen(dir)
+	if !markerExists(dir, OpenLockName) {
+		t.Fatal("1 つ目を下ろしただけで印が消えた")
+	}
+	ReleaseOpen(dir)
+	if markerExists(dir, OpenLockName) {
+		t.Fatal("最後の 1 つを下ろしても印が残っている")
+	}
+
+	// 外れたら画面が開ける。今度は持ち主の違う側が断られる
+	if err := AcquireOpen(dir); err != nil {
+		t.Fatalf("外れたあとの AcquireOpen() error: %v", err)
+	}
+	defer ReleaseOpen(dir)
+	if err := AcquireOpenAs(dir, "binder-ai-assistant"); !errors.Is(err, ErrOpenedElsewhere) {
+		t.Fatalf("画面が開いているのに AcquireOpenAs() = %v", err)
+	}
+	if opened, err := IsOpenedElsewhere(dir); err != nil || opened {
+		t.Errorf("自分の印で IsOpenedElsewhere() = %v, %v, want false", opened, err)
+	}
+}
