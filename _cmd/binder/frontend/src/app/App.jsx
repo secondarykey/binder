@@ -500,6 +500,9 @@ function App() {
     //アプリバージョンを取得してタイトル用ラベルを生成
     GetVersionInfo().then((info) => {
       let label = "Binder " + info.version;
+      if (info.label) {
+        label += "+" + info.label;
+      }
       if (info.dev) {
         label += " DEV";
       }

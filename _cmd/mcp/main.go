@@ -31,6 +31,14 @@ import (
 //go:embed version
 var ver string
 
+// ビルドのときに -ldflags の -X で埋め込む（Taskfile.yml が _cmd/buildinfo.go から受け取る）。
+// 中身は _cmd/binder/main.go と同じ
+var (
+	buildVersion string // Local で使う版。空なら version の版
+	buildLabel   string // 版の後ろに「+」で付ける印（Local）。エージェントに見せる版にだけ付ける
+	buildCommit  string // ビルドしたコミット。ログにだけ出す
+)
+
 func main() {
 	os.Exit(run())
 }
@@ -54,6 +62,14 @@ func run() int {
 	}
 
 	version := strings.TrimSpace(ver)
+	if buildVersion != "" {
+		version = buildVersion
+	}
+	// エージェントに見せる版（開けるバインダーの判定には印を付けない version を使う）
+	shown := version
+	if buildLabel != "" {
+		shown += "+" + buildLabel
+	}
 
 	// これが開いている間に Binder で開こうとすると「binder-mcp が編集しています」と出る
 	fs.SetOpenTool(mcptool.ToolName)
@@ -66,7 +82,7 @@ func run() int {
 	// 終わるときに開いているバインダーを閉じる（記録されていない変更は記録する）
 	defer m.Close()
 
-	server := mcp.NewServer(&mcp.Implementation{Name: mcptool.ToolName, Version: version}, &mcp.ServerOptions{
+	server := mcp.NewServer(&mcp.Implementation{Name: mcptool.ToolName, Version: shown}, &mcp.ServerOptions{
 		Instructions: mcptool.Instructions,
 	})
 	mcptool.Register(server, m)
@@ -74,7 +90,8 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	log.Info("binder-mcp: 始めます", "version", version, "binder", defaultBinder)
+	// 起動ごとに版とコミットを残す（普段のレベルでも出るよう Notice）
+	log.Notice("binder-mcp: 始めます", "version", shown, "commit", buildCommit, "binder", defaultBinder)
 	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
 		log.Warnf("binder-mcp: 終わりました:\n%+v", err)
 	}

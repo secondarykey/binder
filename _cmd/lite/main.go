@@ -26,6 +26,14 @@ var assets embed.FS
 //go:embed version
 var ver string
 
+// ビルドのときに -ldflags の -X で埋め込む（build/<OS>/Taskfile.yml が _cmd/buildinfo.go から受け取る）。
+// 中身は _cmd/binder/main.go と同じ
+var (
+	buildVersion string // Dev・Local で使う版。空なら version の版
+	buildLabel   string // 版の後ろに「+」で付ける印（Local）
+	buildCommit  string // ビルドしたコミット。ログにだけ出す
+)
+
 var debug bool
 var newWindow bool
 
@@ -53,8 +61,14 @@ func main() {
 	}
 
 	version := strings.TrimSpace(ver)
+	if buildVersion != "" {
+		version = buildVersion
+	}
 	// 起動ごとに 1 行は書く（ログファイルを開いたときに古いファイルの片付けが動くので、書かない起動では片付かない）
 	log.Noticef("Binder Lite Version: %s", version)
+	if buildLabel != "" || buildCommit != "" {
+		log.Notice("Binder Lite Build", "label", buildLabel, "commit", buildCommit)
+	}
 
 	// 引数にファイルが指定されていれば絶対パスに変換
 	var filePaths []string
@@ -103,7 +117,12 @@ func main() {
 		}
 	})
 
-	app := lite.New(version)
+	// Lite の版は画面に出すだけ（比較に使わない）なので、印も付けて渡す
+	shown := version
+	if buildLabel != "" {
+		shown += "+" + buildLabel
+	}
+	app := lite.New(shown)
 	app.SetInitialFiles(filePaths)
 
 	// i18n 初期化（ウィンドウ作成前に実行）
