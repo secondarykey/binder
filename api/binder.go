@@ -190,6 +190,7 @@ func (a *App) TakeDoctorReport() (*json.DoctorReport, error) {
 		add("orphan", rep.OrphanRestored)
 		add("row", rep.RowsRestored)
 		add("reparented", rep.Reparented)
+		add("removed", rep.RowsRemoved)
 	}
 	return &json.DoctorReport{Items: items, External: ext}, nil
 }

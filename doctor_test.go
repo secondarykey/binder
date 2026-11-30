@@ -3,6 +3,7 @@ package binder_test
 import (
 	"binder"
 	"binder/api/json"
+	"binder/db/model"
 	"binder/test"
 
 	"os"
@@ -238,5 +239,51 @@ func TestDoctorReportNilWhenClean(t *testing.T) {
 
 	if rep := b2.TakeDoctorReport(); rep != nil {
 		t.Errorf("TakeDoctorReport() = %+v, want nil", rep)
+	}
+}
+
+// structure 行も実体ファイルも無く、assets.csv に行だけが残ったアセットについて、
+// 公開の対象（GetPublishedTree）に入らず、doctor が行を消すことを検証する。
+// 残った行が公開の対象に入ると、BeginPublish が structure を探して公開全体が失敗していた。
+func TestDoctorRemovesStaleAssetRow(t *testing.T) {
+	const work = "doctor_stale_asset"
+	b := test.CreateBinder(t, work)
+	defer b.Close()
+
+	const staleId = "doctor-stale-asset-0001"
+	if err := b.GetDB().InsertAsset(&model.Asset{Id: staleId, Mime: "text/css"}, doctorTestOp{}); err != nil {
+		t.Fatalf("db.InsertAsset() error: %v", err)
+	}
+
+	tree, err := b.GetPublishedTree()
+	if err != nil {
+		t.Fatalf("GetPublishedTree() error: %v", err)
+	}
+	for _, dir := range tree.Data {
+		for _, l := range dir.Children {
+			if l.Id == staleId {
+				t.Fatalf("structure の無いアセットが公開の対象に入っている: %+v", l)
+			}
+		}
+	}
+
+	rep, err := b.RunDoctor()
+	if err != nil {
+		t.Fatalf("RunDoctor() error: %v", err)
+	}
+	if len(rep.RowsRemoved) != 1 || rep.RowsRemoved[0].Id != staleId || rep.RowsRemoved[0].Typ != "asset" {
+		t.Fatalf("RowsRemoved = %+v, want 1 asset %s", rep.RowsRemoved, staleId)
+	}
+	if b.GetDB().ExistAsset(staleId) {
+		t.Error("doctor 後も assets.csv に行が残っている")
+	}
+
+	// 2 回目は何も直さない
+	rep, err = b.RunDoctor()
+	if err != nil {
+		t.Fatalf("2 回目の RunDoctor() error: %v", err)
+	}
+	if rep.Repaired() {
+		t.Errorf("2 回目に修復が発生した: %s", rep.Summary())
 	}
 }

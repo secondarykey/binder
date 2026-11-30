@@ -22,6 +22,9 @@ func (inst *Instance) FindInAssetId(ids ...interface{}) ([]*model.Asset, error) 
 	return inst.findAsset("id in ("+csvQ(ids)+")", "updated_date desc", -1, -1, ids...)
 }
 
+// FindAssetWithParent は structure の情報と親ノートを付けたアセットを返す。
+// structure 行の無いアセット（assets.csv に行だけ残ったもの）はツリーに無いので返さない。
+// 返すと名前の空・非公開でないものとして公開の対象に入り、公開が structure を探して失敗する。
 func (inst *Instance) FindAssetWithParent() ([]*entity.Asset, error) {
 
 	assets, err := inst.findAsset("", "created_date", -1, -1)
@@ -35,7 +38,7 @@ func (inst *Instance) FindAssetWithParent() ([]*entity.Asset, error) {
 		ids[i] = a.Id
 	}
 
-	rtn := make([]*entity.Asset, len(assets))
+	rtn := make([]*entity.Asset, 0, len(assets))
 	if len(ids) == 0 {
 		return rtn, nil
 	}
@@ -53,18 +56,20 @@ func (inst *Instance) FindAssetWithParent() ([]*entity.Asset, error) {
 	parentIds := make([]interface{}, 0)
 	parentMap := make(map[string][]*entity.Asset)
 
-	for idx, a := range assets {
-		rtn[idx] = a.To()
+	for _, a := range assets {
 		s, ok := structMap[a.Id]
-		if ok {
-			rtn[idx].ApplyStructure(s.To())
-			pId := s.ParentId
-			_, exists := parentMap[pId]
-			if !exists {
-				parentIds = append(parentIds, pId)
-			}
-			parentMap[pId] = append(parentMap[pId], rtn[idx])
+		if !ok {
+			continue
 		}
+		ea := a.To()
+		ea.ApplyStructure(s.To())
+		rtn = append(rtn, ea)
+		pId := s.ParentId
+		_, exists := parentMap[pId]
+		if !exists {
+			parentIds = append(parentIds, pId)
+		}
+		parentMap[pId] = append(parentMap[pId], ea)
 	}
 
 	if len(parentIds) == 0 {

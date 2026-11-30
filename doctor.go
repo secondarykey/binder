@@ -22,6 +22,9 @@ type DoctorReport struct {
 	RowsRestored []fs.RestoredEntity
 	// Reparented は親が存在しなかった structure 行（index 直下へ移動）
 	Reparented []fs.RestoredEntity
+	// RowsRemoved は structure 行も実体ファイルも無く、実体テーブル行だけが残っていたもの（行を削除）。
+	// 名前は structure にしか無いので Name は空
+	RowsRemoved []fs.RestoredEntity
 	// InvalidAliases は公開先のパスとして使えない alias を持つノート・アセットの ID（警告のみ。直さない）。
 	// 公開すると docs の外に書き出す・Binder が docs 直下で使う名前と重なる、といったもの
 	InvalidAliases []string
@@ -32,7 +35,7 @@ func (r *DoctorReport) Repaired() bool {
 	if r == nil {
 		return false
 	}
-	return len(r.OrphanRestored)+len(r.FilesRecreated)+len(r.RowsRestored)+len(r.Reparented) > 0
+	return len(r.OrphanRestored)+len(r.FilesRecreated)+len(r.RowsRestored)+len(r.Reparented)+len(r.RowsRemoved) > 0
 }
 
 // Summary はログ向けの1行要約を返す。
@@ -40,8 +43,8 @@ func (r *DoctorReport) Summary() string {
 	if r == nil {
 		return ""
 	}
-	return fmt.Sprintf("orphan rows=%d, recreated files=%d, entity rows=%d, reparented=%d",
-		len(r.OrphanRestored), len(r.FilesRecreated), len(r.RowsRestored), len(r.Reparented))
+	return fmt.Sprintf("orphan rows=%d, recreated files=%d, entity rows=%d, reparented=%d, removed rows=%d",
+		len(r.OrphanRestored), len(r.FilesRecreated), len(r.RowsRestored), len(r.Reparented), len(r.RowsRemoved))
 }
 
 // RunDoctor はバインダー内の整合性（structures ↔ 実体テーブル ↔ 実体ファイル）を
@@ -60,6 +63,9 @@ func (r *DoctorReport) Summary() string {
 //     （マージ後の ReconcileMergedTree と同じ処理を共用）
 //  4. structure 行の親が存在しない（dangling parent）または自己参照
 //     → ツリーから不可視のため、index 直下へ付け替える
+//  5. 実体テーブル行はあるが structure 行も実体ファイルも無い
+//     → 作りかけで止まった残りなど。戻すものが無いので行を消す
+//     （残すと一覧の取り方によっては公開の対象に入り、structure が無いため公開が失敗する）
 //
 // 修復した場合はシステム署名でコミットする。修復が無ければ何も書き込まない。
 func (b *Binder) RunDoctor() (*DoctorReport, error) {
@@ -169,6 +175,20 @@ func (b *Binder) RunDoctor() (*DoctorReport, error) {
 		structureChanged = true
 	}
 
+	// 3. structure 行も実体ファイルも無い実体テーブル行の削除
+	//    （2 で行を復元したものは structure を持つので、取り直してから判定する）
+	removed, changed, err := b.removeStaleEntityRows()
+	if err != nil {
+		return rep, err
+	}
+	rep.RowsRemoved = removed
+	for _, e := range removed {
+		log.Warnf("Doctor: removed stale %s row (no structure, no file): %s", e.Typ, e.Id)
+	}
+	for f := range changed {
+		changedTables[f] = true
+	}
+
 	if !rep.Repaired() {
 		return rep, nil
 	}
@@ -233,6 +253,58 @@ func (b *Binder) entityRowIds() (map[string]map[string]bool, error) {
 	}
 
 	return rows, nil
+}
+
+// removeStaleEntityRows は structure 行も実体ファイルも無い実体テーブル行を消す（コミットは行わない）。
+// 消した一覧と、変更した実体テーブルファイルの集合を返す。
+func (b *Binder) removeStaleEntityRows() ([]fs.RestoredEntity, map[string]bool, error) {
+
+	structures, err := b.db.FindStructures()
+	if err != nil {
+		return nil, nil, xerrors.Errorf("db.FindStructures() error: %w", err)
+	}
+	known := make(map[string]bool, len(structures))
+	for _, s := range structures {
+		known[s.Id] = true
+	}
+
+	rows, err := b.entityRowIds()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	type kind struct {
+		typ     string
+		fileFn  func(id string) string
+		tableFn string
+		del     func(id string) error
+	}
+	kinds := []kind{
+		{"note", fs.NoteFile, fs.NoteTableFile(), b.db.DeleteNote},
+		{"diagram", fs.DiagramFile, fs.DiagramTableFile(), b.db.DeleteDiagram},
+		{"layer", fs.LayerFile, fs.LayerTableFile(), b.db.DeleteLayer},
+		{"asset", func(id string) string { return fs.AssetFile(&json.Asset{Id: id}) }, fs.AssetTableFile(), b.db.DeleteAsset},
+	}
+
+	var removed []fs.RestoredEntity
+	changed := make(map[string]bool)
+	for _, k := range kinds {
+		for id := range rows[k.typ] {
+			if known[id] {
+				continue
+			}
+			// 実体ファイルがあるものは 2（orphan の復元）の対象。ここでは消さない
+			if _, err := b.fileSystem.Stat(k.fileFn(id)); err == nil {
+				continue
+			}
+			if err := k.del(id); err != nil {
+				return nil, nil, xerrors.Errorf("delete %s row(%s) error: %w", k.typ, id, err)
+			}
+			removed = append(removed, fs.RestoredEntity{Id: id, Typ: k.typ})
+			changed[k.tableFn] = true
+		}
+	}
+	return removed, changed, nil
 }
 
 // recreateFile は欠損した実体ファイルを content の内容で作成する（git add 込み）。

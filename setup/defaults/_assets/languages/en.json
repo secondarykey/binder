@@ -735,7 +735,8 @@
         "recreated" : "The content file was missing, so it was recreated empty. The previous content can be restored from the history",
         "orphan" : "It was not in the tree, so it was put back under index",
         "row" : "Its information was missing, so it was filled in",
-        "reparented" : "Its parent was not found, so it was moved under index"
+        "reparented" : "Its parent was not found, so it was moved under index",
+        "removed" : "It was in neither the tree nor the content files and only its information was left, so it was removed"
     },
     "agent" : {
         "welcome" : "Organize notes, rewrite text, draw diagrams. Just ask.",
