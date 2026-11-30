@@ -685,23 +685,23 @@ func (w *wrapper) warnUnreachable(fn string, id string, private bool, republish 
 // エクスポート時は参照した実体を依存関係として記録する（ノートは別ページのため対象外）。
 func (w *wrapper) entryURL(s *model.Structure) (string, error) {
 
+	// 公開先のパスは ID と alias だけで決まり、どちらも structure にある。
+	// ノート・図は実体を取り直さない（GetNote / GetDiagram は実体テーブルを読み、git の状態まで取るので、
+	// ページ内の link・url の数だけ繰り返すと公開がとても遅くなる）
 	switch s.Typ {
 	case "note":
-		n, err := w.owner.GetNote(s.Id)
-		if err != nil {
-			return "", xerrors.Errorf("GetNote() error: %w", err)
-		}
-		return w.convertURL(fs.HTMLFile(n)), nil
+		return w.convertURL(fs.HTMLFile(&json.Note{Id: s.Id, Alias: s.Alias})), nil
 
 	case "diagram":
-		d, err := w.owner.GetDiagram(s.Id)
-		if err != nil {
-			return "", xerrors.Errorf("GetDiagram() error: %w", err)
-		}
 		if w.deps != nil {
+			// エクスポートでは実体を依存関係として持ち出すので、ここだけ取り直す
+			d, err := w.owner.GetDiagram(s.Id)
+			if err != nil {
+				return "", xerrors.Errorf("GetDiagram() error: %w", err)
+			}
 			w.deps.diagrams[s.Id] = d
 		}
-		return w.convertURL(fs.SVGFile(d)), nil
+		return w.convertURL(fs.SVGFile(&json.Diagram{Id: s.Id, Alias: s.Alias})), nil
 
 	case "layer":
 		l, err := w.owner.GetLayerWithParent(s.Id)
