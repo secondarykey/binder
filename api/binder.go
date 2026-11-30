@@ -344,7 +344,11 @@ func (a *App) GenerateAll(items []*json.GenerateItem, message string) ([]string,
 
 	var allFiles []string
 	var warnings []string
-	for _, item := range items {
+	// 書き出しはテンプレートを通すので 1 件ずつ時間が掛かる（件数が多いと十秒を超える）。
+	// 画面が待ち時間に合った進み具合を出せるよう、1 件済むごとに知らせる
+	total := len(items)
+	a.emitPublishProgress(json.PublishPhaseWrite, 0, total)
+	for i, item := range items {
 		switch item.Mode {
 		case "note":
 			result, err := a.CreateNoteHTML(item.Id, false, item.Data)
@@ -388,12 +392,23 @@ func (a *App) GenerateAll(items []*json.GenerateItem, message string) ([]string,
 		default:
 			log.Warnf("Unknown Mode:%s", item.Mode)
 		}
+		a.emitPublishProgress(json.PublishPhaseWrite, i+1, total)
 	}
 
+	// 記録はファイル数で進みを測れない（go-git の Add が 1 ファイルごとに作業ツリー全体を見る）ので、段だけを知らせる
+	a.emitPublishProgress(json.PublishPhaseRecord, total, total)
 	if err := a.current.CommitFiles(message, allFiles...); err != nil {
 		return nil, userError(err)
 	}
 	return warnings, nil
+}
+
+// emitPublishProgress は公開の進み具合を知らせる（PublishEmitter が無ければ何もしない）。
+func (a *App) emitPublishProgress(phase string, current, total int) {
+	if a.PublishEmitter == nil {
+		return
+	}
+	a.PublishEmitter.EmitPublishProgress(&json.PublishProgress{Phase: phase, Current: current, Total: total})
 }
 
 // GetUnpublishedRefs はノートが参照している、まだ公開していない図・アセット・レイヤーを返す。

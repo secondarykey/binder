@@ -11,6 +11,7 @@ import (
 
 	"binder"
 	"binder/api"
+	"binder/api/json"
 	"binder/api/shared"
 	"binder/log"
 	"binder/settings"
@@ -47,6 +48,15 @@ func (e *wailsSearchEmitter) EmitResult(result binder.SearchResult) {
 
 func (e *wailsSearchEmitter) EmitDone() {
 	e.app.Event.Emit("binder:search:done")
+}
+
+// wailsPublishEmitter は api.PublishEmitter を Wails イベントで実装する
+type wailsPublishEmitter struct {
+	app *application.App
+}
+
+func (e *wailsPublishEmitter) EmitPublishProgress(p *json.PublishProgress) {
+	e.app.Event.Emit("binder:publish:progress", p)
 }
 
 func init() {
@@ -181,6 +191,7 @@ func main() {
 
 	// 検索イベントエミッターを設定
 	app.SearchEmitter = &wailsSearchEmitter{app: wailsApp}
+	app.PublishEmitter = &wailsPublishEmitter{app: wailsApp}
 	// バインダー切り替え時にウィンドウを閉じる
 	app.WindowCloser = win
 

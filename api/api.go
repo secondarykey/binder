@@ -4,6 +4,7 @@ import (
 	. "binder/internal"
 
 	"binder"
+	"binder/api/json"
 	"binder/log"
 	"binder/settings"
 	"context"
@@ -15,6 +16,11 @@ import (
 type SearchEmitter interface {
 	EmitResult(result binder.SearchResult)
 	EmitDone()
+}
+
+// PublishEmitter は公開（GenerateAll）の進み具合の知らせを外部に委譲するインターフェース
+type PublishEmitter interface {
+	EmitPublishProgress(p *json.PublishProgress)
 }
 
 // BinderWindowCloser はバインダー切り替え時に関連ウィンドウを閉じるインターフェース
@@ -30,7 +36,9 @@ type App struct {
 	buildLabel    string // 版の後ろに「+」で付ける印（ローカルでビルドしたものは Local。リリース・Dev は空）
 	searchCancel  context.CancelFunc
 	SearchEmitter SearchEmitter
-	WindowCloser  BinderWindowCloser
+	// PublishEmitter は nil でもよい（テスト・進み具合を見せないとき）
+	PublishEmitter PublishEmitter
+	WindowCloser   BinderWindowCloser
 	// startupOkSaved は今セッションで StartupOk(true) を保存済みかどうか。
 	// 最初のバインダーを開けた時点で一度だけ保存するためのガード。
 	startupOkSaved bool

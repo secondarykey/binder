@@ -1190,7 +1190,10 @@ func (f *FileSystem) commit(m string, sig *object.Signature, all bool, files ...
 
 			//fmt.Printf("%c %c\n", s.Worktree, s.Staging)
 			if s.Worktree == git.Modified {
-				_, err := w.Add(f)
+				// 変わっていることは上の Status で分かっているので、Add に Status を取り直させない。
+				// w.Add(f) は 1 ファイルごとに作業ツリー全体の Status を取るため、公開のように
+				// ファイルが多い記録ではそれだけで数秒かかっていた
+				err := w.AddWithOptions(&git.AddOptions{Path: f, SkipStatus: true})
 				if err != nil {
 					return xerrors.Errorf("Modified Add(%s) error: %w", f, err)
 				}
@@ -1268,7 +1271,11 @@ func (f *FileSystem) addLocked(files ...string) error {
 	}
 
 	for _, n := range files {
-		_, err = w.Add(n)
+		// w.Add(n) は 1 ファイルごとに作業ツリー全体の Status を取る（ファイルを作るたびに呼ばれるので、
+		// 初めての公開のように新しいファイルが多いと、それだけで秒単位になる）。
+		// SkipStatus でも、ディレクトリと無いパスは go-git が Status を取って扱う。
+		// ファイルは変わっていなくても索引を書き直すだけで、中身は同じ
+		err = w.AddWithOptions(&git.AddOptions{Path: n, SkipStatus: true})
 		if err != nil {
 			return xerrors.Errorf("Add(%s) error: %w", n, err)
 		}

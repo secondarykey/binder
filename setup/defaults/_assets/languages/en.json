@@ -432,7 +432,10 @@
         "generate" : "Generate",
         "generateSuccess" : "Generated.",
         "generateError" : "Errors occurred in the following files:",
-        "noFilesSelected" : "No files selected."
+        "noFilesSelected" : "No files selected.",
+        "progressRender" : "Rendering ({{current}} / {{total}})",
+        "progressWrite" : "Writing out ({{current}} / {{total}})",
+        "progressRecord" : "Recording"
     },
     "publishRefs" : {
         "title" : "Publish referenced data too?",

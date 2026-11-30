@@ -432,7 +432,10 @@
         "generate" : "Generate",
         "generateSuccess" : "Generate完了",
         "generateError" : "以下のファイルでエラーが発生しました:",
-        "noFilesSelected" : "ファイルが選択されていません。"
+        "noFilesSelected" : "ファイルが選択されていません。",
+        "progressRender" : "公開データを作っています（{{current}} / {{total}}）",
+        "progressWrite" : "書き出しています（{{current}} / {{total}}）",
+        "progressRecord" : "記録しています"
     },
     "publishRefs" : {
         "title" : "参照しているデータも公開しますか？",
