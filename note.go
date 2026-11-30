@@ -258,6 +258,7 @@ func (b *Binder) EditNote(n *json.Note, metaName string) (*json.Note, error) {
 		// Structure作成
 		err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias)
 		if err != nil {
+			b.undoCreate("note", n.Id, fn)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)
 		}
 
@@ -347,6 +348,7 @@ func (b *Binder) createNote(n *json.Note) (string, error) {
 	m := model.ConvertNote(n)
 	err = b.db.InsertNote(m, b.op)
 	if err != nil {
+		b.undoCreate("note", n.Id, fn)
 		return "", xerrors.Errorf("db.InsertNote() error: %w", err)
 	}
 	return fn, nil

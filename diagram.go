@@ -35,12 +35,14 @@ func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
 		//DB設定
 		err = b.db.InsertDiagram(m, b.op)
 		if err != nil {
+			b.undoCreate("diagram", d.Id, f)
 			return nil, xerrors.Errorf("db.InsertDiagram() error: %w", err)
 		}
 
 		// Structure作成
 		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias)
 		if err != nil {
+			b.undoCreate("diagram", d.Id, f)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)
 		}
 

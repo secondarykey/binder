@@ -14,6 +14,11 @@ func (b *Binder) GetFS() *fs.FileSystem {
 	return b.fileSystem
 }
 
+// UndoCreate は作りかけを消す undoCreate をテストから呼ぶ
+func (b *Binder) UndoCreate(typ, id string, files ...string) {
+	b.undoCreate(typ, id, files...)
+}
+
 // PreviewHandler は公開データを確認するプレビューサーバのハンドラを返す
 func (b *Binder) PreviewHandler() (http.Handler, error) {
 	s, err := b.newHTTPServer()

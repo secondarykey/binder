@@ -202,7 +202,13 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 	}
 
 	//新規指定だった場合
-	if a.Id == "" {
+	created := a.Id == ""
+	if created {
+
+		// alias はファイル名から付くので、同じ名前のファイルを落とすと重なる。何かを書く前に断る
+		if err := b.checkNewAlias("asset", a.Alias); err != nil {
+			return nil, xerrors.Errorf("checkNewAlias() error: %w", err)
+		}
 
 		// MimeがなければAliasの拡張子から自動導出（ユーザーがMIMEを意識しなくて済むように）
 		if a.Mime == "" {
@@ -221,6 +227,7 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 		// Structure作成（ParentIdはフロントから渡される）
 		err = b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias)
 		if err != nil {
+			b.undoCreate("asset", a.Id)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)
 		}
 
@@ -282,6 +289,9 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 	if data != nil {
 		fn, err := b.fileSystem.CreateAsset(a, data)
 		if err != nil {
+			if created {
+				b.undoCreate("asset", a.Id, fs.AssetFile(a))
+			}
 			return nil, xerrors.Errorf("fs.CreateAsset() error: %w", err)
 		}
 		files = append(files, fn)
@@ -322,12 +332,14 @@ func (b *Binder) AddTextAsset(parentId string, isPrivate bool) (*json.Asset, err
 	}
 
 	if err := b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias); err != nil {
+		b.undoCreate("asset", a.Id)
 		return nil, xerrors.Errorf("createStructure() error: %w", err)
 	}
 
 	// 空ファイルを作成
 	fn, err := b.fileSystem.CreateAsset(a, []byte{})
 	if err != nil {
+		b.undoCreate("asset", a.Id, fs.AssetFile(a))
 		return nil, xerrors.Errorf("fs.CreateAsset() error: %w", err)
 	}
 
@@ -644,12 +656,14 @@ func (b *Binder) MigrateAssetToNote(assetId string, deleteAsset bool) (*json.Not
 	// アセット内容をノートファイルに書き込む
 	err = b.fileSystem.WriteNoteText(n.Id, data)
 	if err != nil {
+		b.undoCreate("note", n.Id, fn)
 		return nil, xerrors.Errorf("WriteNoteText() error: %w", err)
 	}
 
 	// Structure作成
 	err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias)
 	if err != nil {
+		b.undoCreate("note", n.Id, fn)
 		return nil, xerrors.Errorf("createStructure() error: %w", err)
 	}
 
