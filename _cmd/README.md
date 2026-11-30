@@ -15,7 +15,8 @@
 | [`gen/`](#gen) | DAO（`db/*_dao.go`）の生成器 |
 | [`version.go`](#versiongo) | バージョンの変更・同期 |
 | [`install.go`](#installgo) | Binder・Lite・binder-mcp をまとめてローカルに入れる |
-| `go.mod` | `version.go` / `install.go` のためのモジュール。今は標準ライブラリだけを使う |
+| [`buildinfo.go`](#buildinfogo) | ビルドのときに exe へ埋め込む版・印・コミットを `-ldflags` の形で出す |
+| `go.mod` | `version.go` / `install.go` / `buildinfo.go` のためのモジュール。今は標準ライブラリだけを使う |
 
 ## binder/
 
@@ -128,4 +129,28 @@ Binder・Lite・binder-mcp の `wails3 task local:install` を続けて動かす
 go run ./_cmd/install.go
 go run ./_cmd/install.go -only mcp              # 1 つだけ（binder / lite / mcp）
 go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数はどの task へも渡す
+```
+
+## buildinfo.go
+
+ビルドのときに exe へ埋め込む値を、`go build -ldflags` に渡す `-X main.xxx=...` の並びで出す。ファイルは書き換えない。
+各アプリの `build/<OS>/Taskfile.yml`（binder-mcp は `Taskfile.yml`）の `BUILD_INFO` が呼び、`LDFLAGS` に足して `go build` にだけ渡す
+（`BUILD_FLAGS` は bindings の生成にも渡るので入れない。コミットが変わるたびに生成し直しになるため）。
+
+| ビルド | 渡すもの | 埋め込まれるもの |
+|---|---|---|
+| Dev（`wails3 build DEV=true`。`task dev` が呼ぶ） | `-next` | 次の版（表示は `0.19.1 DEV`） |
+| ローカル（`wails3 build LOCAL=true`。`Taskfile.local.yml` が呼ぶ） | `-next -label Local -commit` | 次の版・印・コミット（表示は `0.19.1+Local`） |
+| それ以外（CI のリリース・素の `wails3 build`） | `-commit` | コミットだけ（表示は今の版のまま） |
+
+- 次の版: `v` + `version` のタグがある（= リリース済み）なら patch を 1 つ上げた版、無ければ `version` の版。判定は `version.go -auto` と同じ。
+  CI のリリースはタグを打ったコミットでビルドするので、`-next` を付けない
+- タグはビルドのときにだけ見る。入れた exe はリポジトリの外で動き、バインダー自体も git リポジトリなので、実行中には見に行かない
+- コミットはログにだけ出す（`Binder Build` / `Binder Lite Build` / `binder-mcp: 始めます` の行）。追跡しているファイルに記録していない変更があれば `-dirty` を付ける。Dev は今のソースなので埋め込まない
+- 印（`Local`）が付いた Binder は、Dev と同じく起動のたびに既定のテーマ・言語を入れ直す（`api/setup.go`）。
+  次の版の番号が設定の `appVersion` に残るので、あとで同じ番号のリリースを入れたときに入れ直しが飛ばないようにするため
+
+```bash
+go run ./_cmd/buildinfo.go -next -label Local -commit
+# -X main.buildVersion=0.19.1 -X main.buildLabel=Local -X main.buildCommit=59e675d6
 ```

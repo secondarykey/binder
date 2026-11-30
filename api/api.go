@@ -27,6 +27,7 @@ type App struct {
 	current       *binder.Binder
 	version       *Version
 	devMode       bool
+	buildLabel    string // 版の後ろに「+」で付ける印（ローカルでビルドしたものは Local。リリース・Dev は空）
 	searchCancel  context.CancelFunc
 	SearchEmitter SearchEmitter
 	WindowCloser  BinderWindowCloser
@@ -60,6 +61,11 @@ func (app *App) SetDevMode(dev bool) {
 	app.devMode = dev
 }
 
+// SetBuildLabel はビルドのときに埋め込んだ印（Local など）を設定する。
+func (app *App) SetBuildLabel(label string) {
+	app.buildLabel = label
+}
+
 func (app *App) SetCurrent(c *binder.Binder) {
 	defer log.PrintTrace(log.Func("SetCurrent()"))
 	app.current = c
@@ -69,6 +75,8 @@ func (app *App) SetCurrent(c *binder.Binder) {
 type VersionInfo struct {
 	Version string `json:"version"`
 	Dev     bool   `json:"dev"`
+	// Label は版の後ろに「+」で付けて見せる印（Local）。無ければ空
+	Label string `json:"label"`
 }
 
 // GetVersionInfo はアプリのバージョン情報を返す
@@ -76,6 +84,7 @@ func (a *App) GetVersionInfo() (*VersionInfo, error) {
 	info := &VersionInfo{
 		Version: a.version.String(),
 		Dev:     a.devMode,
+		Label:   a.buildLabel,
 	}
 	return info, nil
 }

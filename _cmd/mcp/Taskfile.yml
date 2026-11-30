@@ -20,7 +20,11 @@ tasks:
       # -ldflags の -w は外さない。ルートのパッケージが cgo（chai2010/webp）を使うので外部リンカを通り、
       # DWARF を残すと Windows が起動しない exe になる（_cmd/README.md）。
       # 標準入出力でつなぐので -H windowsgui は付けない
-      - go build -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" .
+      - go build -trimpath -buildvcs=false -ldflags="-w -s {{.BUILD_INFO}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" .
+    vars:
+      # ビルドのときに埋め込む版・印・コミット（_cmd/buildinfo.go。LOCAL=true は次の版・+Local・コミット、ほかはコミットだけ）
+      BUILD_INFO:
+        sh: 'cd "$(git rev-parse --show-toplevel)" && go run ./_cmd/buildinfo.go {{if eq (.LOCAL | default "") "true"}}-next -label Local {{end}}-commit'
     env:
       CGO_ENABLED: '1'
 

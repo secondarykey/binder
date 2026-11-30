@@ -22,6 +22,16 @@ var assets embed.FS
 //go:embed version
 var ver string
 
+// ビルドのときに -ldflags の -X で埋め込む（build/<OS>/Taskfile.yml が _cmd/buildinfo.go から受け取る）
+var (
+	// buildVersion は Dev・Local で使う版（リリース済みの版のままなら patch を 1 つ上げたもの）。空なら version の版
+	buildVersion string
+	// buildLabel は版の後ろに「+」で付ける印（Local）
+	buildLabel string
+	// buildCommit はビルドしたコミット。ログにだけ出す（Dev は今のソースなので埋め込まない）
+	buildCommit string
+)
+
 var resetPosition bool
 var safe bool
 var debug bool
@@ -71,7 +81,15 @@ func main() {
 		log.Warnf("異常終了の記録があります: %s", p)
 	}
 
-	app := api.New(strings.TrimSpace(ver))
+	v := strings.TrimSpace(ver)
+	if buildVersion != "" {
+		v = buildVersion
+	}
+	app := api.New(v)
+	app.SetBuildLabel(buildLabel)
+	if buildLabel != "" || buildCommit != "" {
+		log.Notice("Binder Build", "label", buildLabel, "commit", buildCommit)
+	}
 	win := NewWindow(app)
 
 	// 1. アプリケーション作成

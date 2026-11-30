@@ -105,6 +105,8 @@ binder-mcp は Wails のアプリではないが、`wails3 build` は読み込�
 - `build-info` は版が共通なので両アプリの `update build-assets` を CI（versionup.yml）と同じフラグで行い、nfpm.yaml の homepage を直す（Windows に sed は無いので PowerShell）
 - `version.go` と同じくリポジトリルートで動かし（`dir: ../..`）、コミットの対象は両アプリのビルド情報のファイルと `_cmd/mcp/version`（`version.go` が一緒に書き換える）。アイコン（`icons.icns` / `icon.ico`）は入れない
 - `TAG_VERSION` の既定は `"false"`（タグは CI が打つ）
+- `install`・`deploy` のビルドは `wails3 build LOCAL=true`。リリース済みの版のままなら patch を 1 つ上げた版で、`+Local` とコミットを埋め込む
+  （`version` ファイルは書き換えない。Dev も次の版で動く。仕組みは `_cmd/README.md` の `buildinfo.go`）
 
 ```bash
 cd _cmd/binder   # Lite は _cmd/lite、binder-mcp は _cmd/mcp

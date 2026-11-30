@@ -90,7 +90,7 @@ var readOnlyAppMethods = []string{
 // readOnlyLifecycleMethods はバインダーを開く・閉じる・作るもの。このテストでは呼ばない。
 var readOnlyLifecycleMethods = []string{
 	"LoadBinder", "LoadBinderReadOnly", "CloseBinder", "CreateBinder", "CreateRemoteBinder",
-	"SetCurrent", "SetDevMode",
+	"SetCurrent", "SetDevMode", "SetBuildLabel",
 }
 
 // readOnlyMayNoop は、することが無ければ何もせずに成功を返す書き込み系メソッド
