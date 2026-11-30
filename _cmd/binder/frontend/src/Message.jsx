@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Alert, Box, Button, Collapse, Dialog, DialogContent, DialogContentText, DialogTitle, IconButton, Link, Slide, Snackbar } from '@mui/material';
+import { Alert, Box, Button, Collapse, Dialog, DialogContent, DialogContentText, DialogTitle, IconButton, Link, Portal, Slide, Snackbar } from '@mui/material';
 
 import CloseIcon from "@mui/icons-material/Close";
 import Event, { useEventListener } from "./Event";
@@ -80,7 +80,11 @@ export function SystemMessage(props) {
 
     return (
         <>
-            {/** ポップアップ表示（body のみ） */}
+            {/** ポップアップ表示（body のみ）
+              * Snackbar は Dialog と違って portal を使わないので、置き場所の重なり順の中でしか前に出ない。
+              * メインウィンドウは #App が position: fixed（重なり順の区切りになる）のため、
+              * そのままだと body 直下に出るモーダルの後ろに隠れる。body 直下へ出してモーダルより前にする */}
+            <Portal>
             <Snackbar key={msgObj.key}
                 open={msgObj.show && !msgDlg}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
@@ -115,6 +119,7 @@ export function SystemMessage(props) {
                     {msgObj.body}
                 </Alert>
             </Snackbar>
+            </Portal>
 
             {/*  詳細ダイアログ（ダブルクリックで表示） */}
             <Dialog open={msgDlg}
