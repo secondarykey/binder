@@ -17,9 +17,9 @@ func TestKeepPreviousCrashes(t *testing.T) {
 		t.Fatalf("ファイルが無いのに %q", got)
 	}
 
-	empty := filepath.Join(dir, crashPrefix+crashPIDMark+"1.log")
-	crashed := filepath.Join(dir, crashPrefix+crashPIDMark+"2.log")
-	sameSecond := filepath.Join(dir, crashPrefix+crashPIDMark+"3.log")
+	empty := filepath.Join(dir, crashPrefix()+crashPIDMark+"1.log")
+	crashed := filepath.Join(dir, crashPrefix()+crashPIDMark+"2.log")
+	sameSecond := filepath.Join(dir, crashPrefix()+crashPIDMark+"3.log")
 	if err := os.WriteFile(empty, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestKeepPreviousCrashes(t *testing.T) {
 		t.Fatalf("改名先 = %q, want 2", got)
 	}
 	for _, p := range got {
-		if !strings.HasPrefix(filepath.Base(p), crashPrefix+"20261015-173000") {
+		if !strings.HasPrefix(filepath.Base(p), crashPrefix()+"20261015-173000") {
 			t.Errorf("改名先 = %q", p)
 		}
 		if b, err := os.ReadFile(p); err != nil || string(b) != "panic: boom\n" {
@@ -73,7 +73,7 @@ func TestCatchCrash(t *testing.T) {
 	if err := cmd.Run(); err == nil {
 		t.Fatal("異常終了するはず")
 	}
-	crashed := filepath.Join(dir, crashPrefix+crashPIDMark+strconv.Itoa(cmd.Process.Pid)+".log")
+	crashed := filepath.Join(dir, crashPrefix()+crashPIDMark+strconv.Itoa(cmd.Process.Pid)+".log")
 	b, err := os.ReadFile(crashed)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestCatchCrash(t *testing.T) {
 	}
 
 	// 正常に終わるときは書き出し先を消す（Windows では放してからでないと一時フォルダを消せない）
-	own := filepath.Join(dir, crashPrefix+crashPIDMark+strconv.Itoa(os.Getpid())+".log")
+	own := filepath.Join(dir, crashPrefix()+crashPIDMark+strconv.Itoa(os.Getpid())+".log")
 	if _, err := os.Stat(own); err != nil {
 		t.Fatalf("書き出し先が無い: %v", err)
 	}

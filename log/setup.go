@@ -16,14 +16,27 @@ import (
 type Options struct {
 	Dir     string // ログファイルのフォルダ。空ならファイルに書かない（無ければ作る）
 	Console bool   // 標準エラー出力にも出す（開発中だけ立てる。GUI の exe では見えない）
+	// Prefix はログファイルの名前の頭（<Prefix>_20261015.log）。空なら FilePrefix。
+	// 同じフォルダに書くアプリごとに変える（FilePrefix・LiteFilePrefix・MCPFilePrefix）。異常終了の記録（CatchCrash）もこの頭で作る
+	Prefix string
 	// KeepDays は Dir に残す日数（今日を含む）。それより古いログファイルを消す。0 なら消さない
 	KeepDays int
 	// CompressDays はそのまま読める形で残す日数（今日を含む）。それより古いログファイルを gzip（binder_<日付>.log.gz）にする。0 なら圧縮しない
 	CompressDays int
 }
 
-// FilePrefix はログファイルの名前の頭（binder_20261015.log）。
-const FilePrefix = "binder"
+// ログファイルの名前の頭。Binder・Lite・binder-mcp は同じフォルダに書くので、アプリごとにファイルを分ける
+// （同じファイルだと、どのアプリの行か分からず、Binder のログ画面にもほかのアプリの行が出る。
+// 異常終了の記録も、ほかのアプリのものを「前回の記録」として拾ってしまう）。
+// 古いファイルの片付け（RollingFileWriter）は「<頭>_<日付>」にぴったり合うものだけを見るので、ほかの頭のファイルには触らない。
+const (
+	FilePrefix     = "binder"      // Binder（binder_20261015.log）
+	LiteFilePrefix = "binder-lite" // Binder Lite（binder-lite_20261015.log）
+	MCPFilePrefix  = "binder-mcp"  // binder-mcp（binder-mcp_20261015.log）
+)
+
+// filePrefix は Init で決めた今のアプリの頭。CatchCrash もこれを使う
+var filePrefix = FilePrefix
 
 // DirEnv はログのフォルダを変える環境変数。試しに起動するとき（テストやエージェントの確認）に、普段のログと混ぜないために使う。
 const DirEnv = "BINDER_LOG_DIR"
@@ -50,7 +63,7 @@ func DefaultDir() string {
 }
 
 // Init は出口を組み、slog.Default() をそこへ向ける。アプリの main の最初に 1 回だけ呼ぶ。
-// ファイルは Dir に日ごと（binder_20060102.log）に作る。最初に書いたときに開き、日付が変わると次のファイルへ切り替わる。
+// ファイルは Dir に日ごと（<Prefix>_20060102.log）に作る。最初に書いたときに開き、日付が変わると次のファイルへ切り替わる。
 // 古いファイルの片付け（KeepDays・CompressDays）は wenteasy/log の RollingFileWriter に任せる。最初に書いたときと日付が変わったときに、
 // 別の goroutine で動く（書くのは待たない）。片付けのエラーはこのログに Warn で書く。
 // RollingFileWriter が扱わない名前のファイル（removeLeftovers）だけは、ここで書き始める前に消す。
@@ -59,10 +72,14 @@ func Init(opts Options) (io.Closer, error) {
 	var sinks []slog.Handler
 	var closer io.Closer = nopCloser{}
 	var err error
+	filePrefix = FilePrefix
+	if opts.Prefix != "" {
+		filePrefix = opts.Prefix
+	}
 	if opts.Dir != "" {
 		w, werr := wlog.NewRollingFileWriter(opts.Dir, wlog.Day)
 		if werr == nil {
-			w.SetPrefix(FilePrefix)
+			w.SetPrefix(filePrefix)
 			w.SetKeep(opts.KeepDays)
 			w.SetCompressAfter(opts.CompressDays)
 			w.SetErrorHandler(func(err error) {
@@ -95,7 +112,7 @@ func Init(opts Options) (io.Closer, error) {
 // keepDays は Options.KeepDays と同じ数え方（今日を含めて keepDays 日分を残す）。
 //   - <日付>.log（ファイル名に頭の文字が無かったころ＝v0.17.2 までのもの。legacy のとき＝一時フォルダの binder/ だけ。
 //     BINDER_LOG_DIR で指したフォルダには Binder のものではないファイルがあり得るので触らない）
-//   - 中身の無い binder_crash_pid<ID>.log（強制終了で消せなかったもの。書き出し先は書き換わらないので、作った日で見る）。
+//   - 中身の無い <頭>_crash_pid<ID>.log（強制終了で消せなかったもの。今のアプリの頭のものだけ。書き出し先は書き換わらないので、作った日で見る）。
 //     動いているプロセスのものは、Windows では開いているので消せない。ほかの OS で keepDays を超えて動き続けているプロセスのものは
 //     消えてしまい、そのプロセスの異常終了は残らない（まれなので許す）
 //
@@ -114,7 +131,7 @@ func removeLeftovers(dir string, keepDays int, legacy bool, now time.Time) {
 		}
 		path := filepath.Join(dir, name)
 
-		if strings.HasPrefix(name, crashPrefix+crashPIDMark) {
+		if strings.HasPrefix(name, crashPrefix()+crashPIDMark) {
 			info, err := e.Info()
 			if err == nil && info.Size() == 0 && info.ModTime().Before(oldest) {
 				os.Remove(path)
