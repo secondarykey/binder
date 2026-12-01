@@ -7,10 +7,9 @@ import { Events } from '@wailsio/runtime';
 import CheckIcon from '@mui/icons-material/Check';
 import CircularProgress from '@mui/material/CircularProgress';
 import AuthFields from "../components/AuthFields";
-import { GetConfig, EditConfig, GetUserInfo, EditUserInfo, GetAllowedCDNs, IsBinderTrusted, SetBinderTrusted, GetAgents } from "../../bindings/binder/api/app";
+import { GetConfig, EditConfig, GetUserInfo, EditUserInfo, GetAllowedCDNs, IsBinderTrusted, SetBinderTrusted } from "../../bindings/binder/api/app";
 import PluginSetting from "./PluginSetting";
 import RootFileSetting from "./RootFileSetting";
-import BinderAgentSetting from "./BinderAgentSetting";
 import MarkedScript from "../components/editor/engines/Marked";
 import MermaidScript from "../components/editor/engines/Mermaid";
 import Scripter from "../components/editor/engines/Scripter";
@@ -29,8 +28,6 @@ const MENU_ITEMS_KEYS = [
   { key: "script", labelKey: "binder.script" },
   { key: "plugin", labelKey: "plugin.title" },
   { key: "rootfile", labelKey: "rootFile.title" },
-  // アプリ設定で AI アシスタントを足したときだけ出す
-  { key: "agent", labelKey: "binder.agent" },
 ];
 
 /**
@@ -122,14 +119,6 @@ function Binder({ isModal, ...props }) {
   const [authToken, setAuthToken] = useState("");
   const [authPassphrase, setAuthPassphrase] = useState("");
   const [authSSHKey, setAuthSSHKey] = useState("");
-
-  // アプリ設定に AI アシスタントがあるか（無ければ選ぶタブを出さない）
-  const [hasAgents, setHasAgents] = useState(false);
-  const menuItems = MENU_ITEMS_KEYS.filter((item) => item.key !== "agent" || hasAgents);
-
-  useEffect(() => {
-    GetAgents().then((list) => setHasAgents((list || []).length > 0)).catch(() => setHasAgents(false));
-  }, []);
 
   useEffect(() => {
     if (!isModal) evt.changeTitle(t("binder.editTitle"));
@@ -281,7 +270,7 @@ function Binder({ isModal, ...props }) {
         backgroundColor: 'var(--bg-dialog)',
         pt: 1,
       }}>
-        {menuItems.map((item) => (
+        {MENU_ITEMS_KEYS.map((item) => (
           <ListItemButton
             key={item.key}
             selected={activeSection === item.key}
@@ -441,10 +430,6 @@ function Binder({ isModal, ...props }) {
 
         {activeSection === "rootfile" && (
           <RootFileSetting />
-        )}
-
-        {activeSection === "agent" && (
-          <BinderAgentSetting />
         )}
 
         {activeSection === "userinfo" && (

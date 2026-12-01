@@ -732,24 +732,26 @@ Claude Code と別の CLI（あるいは同じ CLI の別の引数）を、バ�
 
 - **アプリ設定に一覧で持つ**（`setting.json` の `agents`）。1 つずつ `id`（UUID v7）・`name`・`default` と、今までの `program` / `args` / `continueArgs` を持つ。
   ID を別に持つのは、名前を直しても、バインダーで選んだものが外れないようにするため
-- **バインダーで選ぶ**。選んだものはアプリの設定（`setting.json` の `binderAgents`。バインダーの絶対パス → ID）に持つ。`agentDirs` と同じ考え（エージェントは PC ごとの設定なので `binder.json` に置かない）。
-  読み取り専用で開いていても保存できる
+- **バインダーで選ぶ**。選んだものはアプリの設定（`setting.json` の `binderAgents`。バインダーの絶対パス → ID）に持つ。`agentDirs` と同じ考え（エージェントは PC ごとの設定なので `binder.json` に置かない。
+  バインダーに残すと、記録・送信で別の PC に渡ってしまう）。読み取り専用で開いていても保存できる
+- **選ぶのは会話のウィンドウ**（タイトルの横）。はじめはバインダー設定にタブを作ったが、使う場所と選ぶ場所が離れていて、
+  どれで動くかが会話のウィンドウを開くまで分からなかった。2 か所に持つと、片方で替えたときにもう片方を出し直すのも要るので、ウィンドウだけにした
 - **使うものの決め方**（`settings.ResolveAgent`）: バインダーで選んだもの → 既定（`default`。アプリ設定の一覧の星）→ 一覧の先頭。選んだものを一覧から消したら、そのバインダーの選択も消す（既定に戻る）
 - **前の設定（`agent` 1 つ）は、読んだときに一覧の既定へ移す**（`migrateAgent`。プログラムが空なら移さない）。次に保存したときから `agent` は書かない
 - **会話の途中で使うものを替えたら、続けずに起動する**（`agentState.lastID`）。替えた先の CLI の「続ける」（`--continue` など）は、その CLI の別の会話に続いてしまうため。
   同じ理由で、アプリを起動して最初の `RunAgent` は、`continued` でも続けない
 - 画面
   - アプリ設定の「AI アシスタント」: 左に一覧（星で既定にする・× で消す・追加）、右に選んだものの欄（名前・プログラム・引数・続けるときの引数）。保存は一覧ごと。名前が空ならプログラムのファイル名で出す（`agentName.js` の `agentLabel`）
-  - バインダー設定に「AI アシスタント」のタブ（`BinderAgentSetting.jsx`）。アプリ設定に 1 つ以上あるときだけ出す。「既定（名前）」と、一覧のものから選ぶ
-  - 左メニューの AI アシスタントは、そのバインダーで使うもののプログラムが空なら出さない（`GetBinderAgent`）。別のバインダーを開いたとき（`Event.ChangeAddress`）と、設定を保存したとき（`binder:agent:changed`）に聞き直す
-  - 会話のウィンドウのタイトルの横に、使うものの名前を出す（アプリ設定に 2 つ以上あるときだけ）
+  - 会話のウィンドウのタイトルの横で選ぶ（`AgentApp.jsx`。アプリ設定に 2 つ以上あるときだけ出す）。「既定（名前）」と、一覧のものから選ぶ。
+    返事を待っている間は替えられない。選ぶとすぐ保存し（`SaveBinderAgentID`）、次に送るときから効く
+  - 左メニューの AI アシスタントは、そのバインダーで使うもののプログラムが空なら出さない（`GetBinderAgent`）。別のバインダーを開いたとき（`Event.ChangeAddress`）と、設定を保存・選択したとき（`binder:agent:changed`）に聞き直す
 
 #### 作ったこと
 
 - settings: `Agent.ID` / `Name` / `Default`、`Setting.Agents` / `BinderAgents`、`GetAgents` / `SaveAgents` / `GetBinderAgentID` / `SaveBinderAgentID` / `ResolveAgent` / `migrateAgent`。`GetAgent` / `SaveAgent` は消した
 - api: `GetAgents` / `SaveAgents` / `GetBinderAgentID` / `SaveBinderAgentID` / `GetBinderAgent`。`RunAgent` は `ResolveAgent` で使うものを決める
 - テスト: `settings/agent_test.go`（移す・保存・決め方）、`api/agent_test.go` の `TestRunAgentBinderAgent`（バインダーごと・途中で替えたら続けない）、
-  `AgentSetting.test.jsx`・`BinderAgentSetting.test.jsx`・`Binder.test.jsx`・`Menu.test.jsx`・`AgentApp.test.jsx`
+  `AgentSetting.test.jsx`・`Menu.test.jsx`・`AgentApp.test.jsx`
 - まだのこと: 画面のアプリで確かめる（前の設定が移って見えること・バインダーを替えたときの左メニュー・会話の途中で替えたとき）。マニュアル（付録I）の設定の節を一覧の形に直す
 
 ### 確かめること（作る前）

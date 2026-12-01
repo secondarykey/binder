@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Box, Chip, CircularProgress, IconButton, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
 import StopIcon from '@mui/icons-material/Stop';
@@ -11,12 +11,12 @@ import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetBinderAgent, GetAgents } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
 import { loadMarked, createMarkdown } from '../agentMarkdown';
-import { agentLabel } from '../agentName';
+import { agentLabel, defaultAgentIndex } from '../agentName';
 
 import '../assets/App.css';
 import '../assets/AgentApp.css';
@@ -86,8 +86,10 @@ function AgentApp() {
   // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）
   const [dirs, setDirs] = useState([]);
   const [dirsError, setDirsError] = useState("");
-  // このバインダーで使う AI アシスタントの名前（アプリ設定に 2 つ以上あるときだけタイトルに出す）
-  const [agentName, setAgentName] = useState("");
+  // アプリ設定の AI アシスタントの一覧と、このバインダーで選んでいるものの ID（空は既定）。
+  // 2 つ以上あるときだけタイトルで選べる。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
+  const [agents, setAgents] = useState([]);
+  const [agentId, setAgentId] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）
   const startedRef = useRef(false);
   const timerRef = useRef(null);
@@ -107,14 +109,30 @@ function AgentApp() {
 
   useEffect(() => {
     const loadAgent = () => {
-      Promise.all([GetBinderAgent(), GetAgents()]).then(([a, list]) => {
-        setAgentName(a && (list || []).length > 1 ? agentLabel(a, t) : "");
-      }).catch(() => setAgentName(""));
+      Promise.all([GetAgents(), GetBinderAgentID()]).then(([list, id]) => {
+        const l = list || [];
+        setAgents(l);
+        // 一覧から消えたものを選んでいたら既定と同じに見せる（Go も既定で起動する）
+        setAgentId(l.some((a) => a.id === id) ? id : "");
+      }).catch(() => setAgents([]));
     };
     loadAgent();
-    // 設定画面（アプリ設定・バインダー設定）で保存したとき
+    // アプリ設定で一覧を保存したとき
     return Events.On("binder:agent:changed", loadAgent);
   }, []);
+
+  // 使う AI アシスタントを替える。次に送るときから効く（替えた直後の 1 通は新しい会話。Go の RunAgent が決める）
+  const handleAgent = (id) => {
+    const prev = agentId;
+    setAgentId(id);
+    SaveBinderAgentID(id).then(() => {
+      // 左メニューの頼むボタンを出し直す
+      Events.Emit('binder:agent:changed');
+    }).catch((err) => {
+      setAgentId(prev);
+      push({ role: 'agent', text: '', status: parseError(err).body || String(err) });
+    });
+  };
 
   const saveDirs = (next) => {
     setDirsError("");
@@ -229,12 +247,24 @@ function AgentApp() {
     Window.SetAlwaysOnTop(p);
   };
 
+  const defaultAgent = agents[defaultAgentIndex(agents)];
+
   return (
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
-        {agentName && (
-          <Typography variant="body2" noWrap data-testid="agent-name" sx={{ ml: 1, color: 'var(--text-muted)' }}>{agentName}</Typography>
+        {agents.length > 1 && (
+          <Select variant="standard" disableUnderline value={agentId} displayEmpty disabled={running}
+            className="agentSelect"
+            onChange={(e) => handleAgent(e.target.value)}
+            inputProps={{ 'aria-label': t("agent.select") }}
+            sx={{ ml: 1, fontSize: '13px', color: 'var(--text-muted)', '& .MuiSelect-icon': { color: 'var(--text-muted)' } }}
+            MenuProps={{ PaperProps: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)' } } }}>
+            <MenuItem value="">{t("agent.selectDefault", { name: defaultAgent ? agentLabel(defaultAgent, t) : "" })}</MenuItem>
+            {agents.map((a) => (
+              <MenuItem key={a.id} value={a.id}>{agentLabel(a, t)}</MenuItem>
+            ))}
+          </Select>
         )}
         <div style={{ flex: 1 }} />
 

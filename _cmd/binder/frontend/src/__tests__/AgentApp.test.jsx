@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { Browser, Events } from '@wailsio/runtime';
 
 vi.mock('../../bindings/binder/api/app', () => ({
@@ -7,8 +7,9 @@ vi.mock('../../bindings/binder/api/app', () => ({
   StopAgent: vi.fn(() => Promise.resolve()),
   GetAgentDirs: vi.fn(() => Promise.resolve([])),
   SaveAgentDirs: vi.fn(() => Promise.resolve()),
-  GetBinderAgent: vi.fn(() => Promise.resolve({ id: 'a', name: 'Claude', program: 'claude' })),
   GetAgents: vi.fn(() => Promise.resolve([{ id: 'a', name: 'Claude', program: 'claude' }])),
+  GetBinderAgentID: vi.fn(() => Promise.resolve('')),
+  SaveBinderAgentID: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFolder: vi.fn(() => Promise.resolve('')),
@@ -25,7 +26,7 @@ vi.mock('../agentBridge', () => ({
   AgentEnd: 'binder:agent:end',
 }));
 
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetBinderAgent, GetAgents } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
 import AgentApp, { formatElapsed, dirLabel } from '../app/AgentApp';
@@ -38,6 +39,7 @@ const send = (text) => {
 describe('AgentApp', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    GetAgents.mockResolvedValue([{ id: 'a', name: 'Claude', program: 'claude' }]);
     request.mockResolvedValue({ ok: true, target: { mode: 'note', id: 'n1', selection: 'sel' } });
   });
 
@@ -192,18 +194,67 @@ describe('AgentApp', () => {
     await waitFor(() => expect(screen.getAllByText(/not set|unexpected/).length).toBeGreaterThan(0));
   });
 
-  // アプリ設定に 2 つ以上あるときだけ、このバインダーで使うものの名前をタイトルに出す
-  it('AI アシスタントが 2 つ以上あれば使うものの名前を出す', async () => {
-    GetAgents.mockResolvedValueOnce([{ id: 'a', name: 'Claude', program: 'claude' }, { id: 'b', name: 'Other', program: 'o' }]);
+  // アプリ設定に 2 つ以上あるときだけ、このバインダーで使うものをタイトルで選べる
+  const twoAgents = [{ id: 'a', name: 'Claude', program: 'claude' }, { id: 'b', name: 'Other', program: 'o', default: true }];
+
+  it('AI アシスタントが 2 つ以上あれば選べ、選ぶと保存して知らせる', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
     render(<AgentApp />);
-    expect(await screen.findByTestId('agent-name')).toHaveTextContent('Claude');
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
     expect(Events.On).toHaveBeenCalledWith('binder:agent:changed', expect.any(Function));
+
+    fireEvent.mouseDown(select);
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['agent.selectDefault', 'Claude', 'Other']);
+    fireEvent.click(options[1]);
+    await waitFor(() => expect(SaveBinderAgentID).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(Events.Emit).toHaveBeenCalledWith('binder:agent:changed'));
+    expect(select).toHaveTextContent('Claude');
   });
 
-  it('AI アシスタントが 1 つなら名前を出さない', async () => {
+  it('選んでいるものを出し、一覧から消えたものは既定として出す', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    GetBinderAgentID.mockResolvedValueOnce('b');
+    const { unmount } = render(<AgentApp />);
+    expect(await screen.findByRole('combobox', { name: 'agent.select' })).toHaveTextContent('Other');
+    unmount();
+
+    GetBinderAgentID.mockResolvedValueOnce('gone');
     render(<AgentApp />);
-    await waitFor(() => expect(GetBinderAgent).toHaveBeenCalled());
-    expect(screen.queryByTestId('agent-name')).toBeNull();
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+  });
+
+  it('保存に失敗したら元に戻し、やり取りに出す', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    SaveBinderAgentID.mockRejectedValueOnce(new Error('save failed'));
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+    fireEvent.mouseDown(select);
+    fireEvent.click(within(screen.getByRole('listbox')).getAllByRole('option')[2]);
+    await waitFor(() => expect(screen.getAllByText(/save failed|unexpected/).length).toBeGreaterThan(0));
+    expect(select).toHaveTextContent('agent.selectDefault');
+    expect(Events.Emit).not.toHaveBeenCalledWith('binder:agent:changed');
+  });
+
+  it('返事を待っている間は替えられない', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    let resolve;
+    RunAgent.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    send('a');
+    await waitFor(() => expect(select).toHaveAttribute('aria-disabled', 'true'));
+    await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'));
+  });
+
+  it('AI アシスタントが 1 つなら選ぶ欄を出さない', async () => {
+    render(<AgentApp />);
+    await waitFor(() => expect(GetBinderAgentID).toHaveBeenCalled());
+    expect(screen.queryByRole('combobox', { name: 'agent.select' })).toBeNull();
   });
 });
 
