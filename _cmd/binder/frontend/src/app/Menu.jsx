@@ -125,7 +125,7 @@ function Menu(props) {
   };
   useEffect(() => {
     loadAgent();
-    // 設定画面（アプリ設定・バインダー設定）で保存したとき
+    // アプリ設定で保存したときと、会話のウィンドウで使うものを替えたとき
     const off = Events.On("binder:agent:changed", loadAgent);
     return () => off();
   }, []);

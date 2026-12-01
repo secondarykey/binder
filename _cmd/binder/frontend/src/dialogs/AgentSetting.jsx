@@ -23,7 +23,7 @@ import { useTranslation } from 'react-i18next';
 
 /**
  * Binder から頼むときに起動する外のエージェントの CLI の設定（_docs/ai-editing.md の「Binder から頼む」）。
- * 幾つでも足せ、どれを使うかはバインダー設定で選ぶ（選んでいないバインダーは既定のもの。星で選ぶ）。
+ * 幾つでも足せ、どれを使うかはバインダーごとに会話のウィンドウで選ぶ（選んでいないバインダーは既定のもの。星で選ぶ）。
  * バインダーで使うもののプログラムが空なら、左メニューに頼むボタンを出さない。
  * binder-mcp のパスは持たない（${mcpConfig} はアプリの中の MCP につなぐ。_docs/ai-editing.md の「アプリの中の MCP」）。
  */
@@ -182,7 +182,7 @@ function AgentSetting() {
             </Box>
 
             {current && (<>
-              {/** バインダー設定で選ぶときの名前 */}
+              {/** 会話のウィンドウで選ぶときの名前 */}
               <FormControl>
                 {label(t("setting.agentName"), t("setting.agentNameHint"))}
                 <TextField size="small" value={current.name} onChange={(e) => update("name", e.target.value)} />
