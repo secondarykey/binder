@@ -87,7 +87,7 @@ function AgentApp() {
   const [dirs, setDirs] = useState([]);
   const [dirsError, setDirsError] = useState("");
   // アプリ設定の AI アシスタントの一覧と、このバインダーで選んでいるものの ID（空は既定）。
-  // 2 つ以上あるときだけタイトルで選べる。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
+  // 1 つ以上あればタイトルに出して選べる（1 つでも、何で動くかが見えるように出す）。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
   const [agents, setAgents] = useState([]);
   const [agentId, setAgentId] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）
@@ -253,7 +253,7 @@ function AgentApp() {
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
-        {agents.length > 1 && (
+        {agents.length > 0 && (
           <Select variant="standard" disableUnderline value={agentId} displayEmpty disabled={running}
             className="agentSelect"
             onChange={(e) => handleAgent(e.target.value)}
