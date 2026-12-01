@@ -194,10 +194,10 @@ describe('AgentApp', () => {
     await waitFor(() => expect(screen.getAllByText(/not set|unexpected/).length).toBeGreaterThan(0));
   });
 
-  // アプリ設定に 2 つ以上あるときだけ、このバインダーで使うものをタイトルで選べる
+  // アプリ設定に 1 つ以上あれば、このバインダーで使うものをタイトルに出して選べる
   const twoAgents = [{ id: 'a', name: 'Claude', program: 'claude' }, { id: 'b', name: 'Other', program: 'o', default: true }];
 
-  it('AI アシスタントが 2 つ以上あれば選べ、選ぶと保存して知らせる', async () => {
+  it('AI アシスタントを選べ、選ぶと保存して知らせる', async () => {
     GetAgents.mockResolvedValue(twoAgents);
     render(<AgentApp />);
     const select = await screen.findByRole('combobox', { name: 'agent.select' });
@@ -251,7 +251,14 @@ describe('AgentApp', () => {
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'));
   });
 
-  it('AI アシスタントが 1 つなら選ぶ欄を出さない', async () => {
+  it('AI アシスタントが 1 つでも使うものを出す', async () => {
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+  });
+
+  it('AI アシスタントが無ければ選ぶ欄を出さない', async () => {
+    GetAgents.mockResolvedValue([]);
     render(<AgentApp />);
     await waitFor(() => expect(GetBinderAgentID).toHaveBeenCalled());
     expect(screen.queryByRole('combobox', { name: 'agent.select' })).toBeNull();
