@@ -876,6 +876,7 @@
         "tabLicense" : "ライセンス",
         "license" : "ライセンス",
         "thirdPartyLicense" : "サードパーティライセンス",
+        "logFile" : "ログファイル",
         "openNewWindow" : "新しいウィンドウで開く",
         "copyTab" : "コピー",
         "pasteTab" : "貼り付け",
