@@ -4,6 +4,7 @@ import (
 	. "binder/internal"
 
 	"binder"
+	"binder/api/json"
 	"binder/log"
 	"binder/settings"
 	"context"
@@ -17,6 +18,11 @@ type SearchEmitter interface {
 	EmitDone()
 }
 
+// PublishEmitter は公開（GenerateAll）の進み具合の知らせを外部に委譲するインターフェース
+type PublishEmitter interface {
+	EmitPublishProgress(p *json.PublishProgress)
+}
+
 // BinderWindowCloser はバインダー切り替え時に関連ウィンドウを閉じるインターフェース
 type BinderWindowCloser interface {
 	CloseBinderWindows()
@@ -27,9 +33,12 @@ type App struct {
 	current       *binder.Binder
 	version       *Version
 	devMode       bool
+	buildLabel    string // 版の後ろに「+」で付ける印（ローカルでビルドしたものは Local。リリース・Dev は空）
 	searchCancel  context.CancelFunc
 	SearchEmitter SearchEmitter
-	WindowCloser  BinderWindowCloser
+	// PublishEmitter は nil でもよい（テスト・進み具合を見せないとき）
+	PublishEmitter PublishEmitter
+	WindowCloser   BinderWindowCloser
 	// startupOkSaved は今セッションで StartupOk(true) を保存済みかどうか。
 	// 最初のバインダーを開けた時点で一度だけ保存するためのガード。
 	startupOkSaved bool
@@ -60,6 +69,11 @@ func (app *App) SetDevMode(dev bool) {
 	app.devMode = dev
 }
 
+// SetBuildLabel はビルドのときに埋め込んだ印（Local など）を設定する。
+func (app *App) SetBuildLabel(label string) {
+	app.buildLabel = label
+}
+
 func (app *App) SetCurrent(c *binder.Binder) {
 	defer log.PrintTrace(log.Func("SetCurrent()"))
 	app.current = c
@@ -69,6 +83,8 @@ func (app *App) SetCurrent(c *binder.Binder) {
 type VersionInfo struct {
 	Version string `json:"version"`
 	Dev     bool   `json:"dev"`
+	// Label は版の後ろに「+」で付けて見せる印（Local）。無ければ空
+	Label string `json:"label"`
 }
 
 // GetVersionInfo はアプリのバージョン情報を返す
@@ -76,6 +92,7 @@ func (a *App) GetVersionInfo() (*VersionInfo, error) {
 	info := &VersionInfo{
 		Version: a.version.String(),
 		Dev:     a.devMode,
+		Label:   a.buildLabel,
 	}
 	return info, nil
 }

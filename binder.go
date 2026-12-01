@@ -121,13 +121,19 @@ func CreateRemote(url, dir, branch, workBranch string, userInfo *json.UserInfo, 
 }
 
 func Load(dir string) (rtn *Binder, rtnErr error) {
+	return LoadAs(dir, "")
+}
+
+// LoadAs は、「開いている」印の持ち主を tool にして開く（fs.AcquireOpenAs）。空なら Load と同じ。
+// アプリの中で動く MCP（AI アシスタント）が使う。同じプロセスの中でも、持ち主の違う Load とは同時に開けない。
+func LoadAs(dir, tool string) (rtn *Binder, rtnErr error) {
 
 	log.Noticef("Load Binder:%s", dir)
 
 	// 「開いている」印を最初に立てる。この後のインデックス復旧・スキーマ修復・doctor も
 	// バインダーへ書き込むため、その前に外部のツールから見えるようにする（fs/openmark.go）。
 	// 別のプロセスが開いていれば開かない（同時に書くと .git/index や CSV が壊れる）
-	if err := fs.AcquireOpen(dir); err != nil {
+	if err := fs.AcquireOpenAs(dir, tool); err != nil {
 		return nil, xerrors.Errorf("fs.AcquireOpen() error: %w", err)
 	}
 	// 印を立てたときの様子（前に閉じたときの HEAD・前に開いていたものが落ちたか）。

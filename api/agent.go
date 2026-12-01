@@ -7,7 +7,6 @@ import (
 	"binder/settings"
 
 	"bytes"
-	ejson "encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,7 +21,8 @@ import (
 // Binder から頼む（_docs/ai-editing.md の「Binder から頼む」）。
 //
 // 画面で頼まれたら、フロントが未記録の変更を記録し、バインダーを読み取り専用で開き直して（ロックを外して）から RunAgent を呼ぶ。
-// RunAgent は設定のコマンド（外のエージェントの CLI）を起動し、終わるまで待つ。CLI は binder-mcp でバインダーを書く。
+// RunAgent は設定のコマンド（外のエージェントの CLI）を起動し、終わるまで待つ。
+// CLI は、その間だけアプリの中で立てる MCP（agent_mcp.go。binder-mcp と同じツール）でバインダーを書く。
 // 終わったらフロントが書ける形で開き直し、外部の記録の知らせ（TakeDoctorReport）で結果を知らせる。
 
 // 引数の中で置き換える印
@@ -45,12 +45,10 @@ const agentMcpServerName = "binder"
 var (
 	// ErrAgentNotSet はエージェントのコマンドが設定されていないときのエラー
 	ErrAgentNotSet = errors.New("agent program is not set")
-	// ErrAgentMcpNotSet は引数に ${mcpConfig} があるのに binder-mcp のパスが設定されていないときのエラー
-	ErrAgentMcpNotSet = errors.New("binder-mcp path is not set")
 	// ErrAgentRunning はエージェントがもう動いているときのエラー（同時に 1 つだけ）
 	ErrAgentRunning = errors.New("agent is already running")
 	// ErrAgentNotHandedOver はバインダーを読み取り専用にしていない（ロックを持ったまま）ときのエラー。
-	// このまま起動すると binder-mcp は読むだけになり、書く依頼を断る
+	// このまま起動すると、アプリの中の MCP は画面とロックの持ち主が違うので開けず、書く依頼を断る
 	ErrAgentNotHandedOver = errors.New("binder is not handed over (open it read-only first)")
 )
 
@@ -87,6 +85,7 @@ func (a *App) SaveAgent(ag *settings.Agent) error {
 // continued は同じ会話の 2 通目からか（続けるときの引数が設定されていれば、それで起動する）。
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
+// 引数に ${mcpConfig} があれば、起動の前にアプリの中の MCP を立て、そこへつなぐ設定を渡す。CLI が終わったら止める。
 func (a *App) RunAgent(prompt, mode, id, selection string, continued bool) (*json.AgentResult, error) {
 	defer log.PrintTrace(log.Func("RunAgent()"))
 
@@ -124,10 +123,27 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		argsStr = strings.Join(tokens, " ")
 	}
 
-	// MCP の設定の JSON は、引数で使うときだけ書き出す
+	// 同時に 1 つだけ。MCP を立てる前に見る（動いている MCP とロックを取り合わないように）
+	a.agent.mu.Lock()
+	running := a.agent.run != nil
+	a.agent.mu.Unlock()
+	if running {
+		return nil, ErrAgentRunning
+	}
+
+	// MCP は、引数で使うときだけ立てる。設定の JSON にはその URL とトークンを書く
 	mcpConfig := ""
 	if strings.Contains(argsStr, agentMcpConfigMark) {
-		p, err := writeAgentMcpConfig(cfg.McpPath, dir)
+		version := ""
+		if a.version != nil {
+			version = a.version.String()
+		}
+		srv, err := startAgentMCP(version, dir)
+		if err != nil {
+			return nil, xerrors.Errorf("startAgentMCP() error: %w", err)
+		}
+		defer srv.close()
+		p, err := writeAgentMcpConfig(srv.url, srv.token)
 		if err != nil {
 			return nil, xerrors.Errorf("writeAgentMcpConfig() error: %w", err)
 		}
@@ -194,7 +210,8 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 	}, nil
 }
 
-// StopAgent は動いているエージェントを止める（子の binder-mcp も一緒に止める）。動いていなければ何もしない。
+// StopAgent は動いているエージェントを止める（子のプロセスも一緒に止める）。動いていなければ何もしない。
+// アプリの中の MCP は、CLI が終わったあとに RunAgent が止める。
 func (a *App) StopAgent() error {
 	defer log.PrintTrace(log.Func("StopAgent()"))
 
@@ -363,45 +380,6 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string 
 	return b.String()
 }
 
-// writeAgentMcpConfig は、binder-mcp を開いているバインダーで起動する MCP の設定の JSON を一時フォルダに書き出し、そのパスを返す。
-// 形は Claude Desktop / Claude Code の --mcp-config と同じ（mcpServers → 名前 → command / args）。
-func writeAgentMcpConfig(mcpPath, dir string) (string, error) {
-	if strings.TrimSpace(mcpPath) == "" {
-		return "", ErrAgentMcpNotSet
-	}
-	conf := map[string]any{
-		"mcpServers": map[string]any{
-			agentMcpServerName: map[string]any{
-				"command": mcpPath,
-				"args":    []string{"-binder", dir},
-			},
-		},
-	}
-	data, err := ejson.MarshalIndent(conf, "", "  ")
-	if err != nil {
-		return "", xerrors.Errorf("json.MarshalIndent() error: %w", err)
-	}
-
-	tmpDir := filepath.Join(os.TempDir(), "binder")
-	if err := os.MkdirAll(tmpDir, 0755); err != nil {
-		return "", xerrors.Errorf("os.MkdirAll() error: %w", err)
-	}
-	f, err := os.CreateTemp(tmpDir, "agent-mcp-*.json")
-	if err != nil {
-		return "", xerrors.Errorf("os.CreateTemp() error: %w", err)
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return "", xerrors.Errorf("Write() error: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
-		return "", xerrors.Errorf("Close() error: %w", err)
-	}
-	return f.Name(), nil
-}
-
 // splitArgs は、空白区切りでダブルクォートの中を 1 つの引数にして分ける（外部エディタの引数と同じ書き方）。
 // 空のクォート（""）は空の引数にする。
 func splitArgs(v string) []string {
@@ -422,8 +400,6 @@ func agentError(err error) error {
 	switch {
 	case errors.Is(err, ErrAgentNotSet):
 		return Wrap(err, tOr("go.error.agentNotSet", "No program is set for the AI Assistant. Set it in the app settings"))
-	case errors.Is(err, ErrAgentMcpNotSet):
-		return Wrap(err, tOr("go.error.agentMcpNotSet", "The arguments use ${mcpConfig}, but the binder-mcp path is not set."))
 	case errors.Is(err, ErrAgentRunning):
 		return Warning(err, tOr("go.error.agentRunning", "The AI Assistant is already running"))
 	case errors.Is(err, ErrAgentNotHandedOver):

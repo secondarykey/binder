@@ -37,7 +37,7 @@ function LicenseSetting() {
         {versionInfo && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
             <Typography variant="subtitle1" sx={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>
-              Binder Version {versionInfo.version}{versionInfo.dev ? " (DEV)" : ""}
+              Binder Version {versionInfo.version}{versionInfo.label ? "+" + versionInfo.label : ""}{versionInfo.dev ? " (DEV)" : ""}
             </Typography>
             <Tooltip title={t("setting.openSystemLog")}>
               <IconButton

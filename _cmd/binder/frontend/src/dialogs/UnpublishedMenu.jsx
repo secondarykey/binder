@@ -25,6 +25,7 @@ import "../language";
 import { useTranslation } from 'react-i18next';
 import { publishWarningMessage } from "../publish-warning";
 import { renderPublishItem, publishCommentLines } from "../publish-items";
+import { Phase, withPublishProgress } from "../publish-progress";
 
 /**
  * 未公開一覧
@@ -103,25 +104,25 @@ function UnpublishedMenu({ date: dateProp, template, filterIds, onNavigate, onCl
       return;
     }
 
-    evt.raise(Event.PublishProgress, { running: true, current: 0, total: all.length });
+    evt.raise(Event.PublishProgress, { running: true, phase: Phase.Render, current: 0, total: all.length });
 
     const items = [];
     const errors = [];
     for (let i = 0; i < all.length; i++) {
       const leaf = all[i];
-      evt.raise(Event.PublishProgress, { running: true, current: i, total: all.length });
       try {
         items.push(await renderPublishItem(leaf));
       } catch (err) {
         errors.push(leaf.name);
       }
+      evt.raise(Event.PublishProgress, { running: true, phase: Phase.Render, current: i + 1, total: all.length });
     }
 
     let generateOk = true;
     let genWarnings = [];
     if (items.length > 0) {
       try {
-        genWarnings = await GenerateAll(items, "Regenerate All") || [];
+        genWarnings = await withPublishProgress(evt, () => GenerateAll(items, "Regenerate All")) || [];
       } catch (err) {
         generateOk = false;
         evt.showErrorMessage(err);
@@ -259,19 +260,19 @@ function UnpublishedMenu({ date: dateProp, template, filterIds, onNavigate, onCl
     }
 
     const total = selected.length;
-    evt.raise(Event.PublishProgress, { running: true, current: 0, total });
+    evt.raise(Event.PublishProgress, { running: true, phase: Phase.Render, current: 0, total });
 
     // 各アイテムをレンダリングして items 配列に積む（レンダリング失敗分は errors に記録）
     const items = [];
     const errors = [];
     for (let i = 0; i < selected.length; i++) {
       const leaf = selected[i];
-      evt.raise(Event.PublishProgress, { running: true, current: i, total });
       try {
         items.push(await renderPublishItem(leaf));
       } catch (err) {
         errors.push(leaf.name);
       }
+      evt.raise(Event.PublishProgress, { running: true, phase: Phase.Render, current: i + 1, total });
     }
 
     // 一緒に公開する参照先を記録のメッセージに足す
@@ -285,7 +286,7 @@ function UnpublishedMenu({ date: dateProp, template, filterIds, onNavigate, onCl
     let genWarnings = [];
     if (items.length > 0) {
       try {
-        genWarnings = await GenerateAll(items, comment) || [];
+        genWarnings = await withPublishProgress(evt, () => GenerateAll(items, comment)) || [];
       } catch (err) {
         generateOk = false;
         evt.showErrorMessage(err);

@@ -254,6 +254,62 @@ Binder は操作ごとに、触ったテーブルの CSV を**ファイルごと
 - まだ確かめていないこと: 画面のアプリで開いたときのスナックバーと詳細の見え方。
   エージェントが git の `core.autocrlf` で改行を変えて記録した CSV は、中身が HEAD と違って見え、開いたときに 1 度だけ「記録されていなかった」として記録し直されるかもしれない
 
+### 穴 4: 記録が細切れで、どこへ戻すか分からない
+
+2026-12-01 に話した案。**まだ決めていない・作っていない**。
+
+エージェントの 1 回の作業が、いくつもの記録に分かれる。binder-mcp は `record` でまとめる方針（下の「MCP サーバにする場合」の「決めたこと」1）だが、
+作成・移動・削除は Binder のメソッドがその場で記録するので、10 件消せば 10 の記録と最後の `record` が残る。
+人が戻したいのは「エージェントが作業する前」の 1 点だけなのに、履歴にはその途中の点が並ぶ。
+
+git の履歴としては細かいほうがよいが、人が作業を戻す履歴としては粗いほうがよい、というのが問題。
+
+#### どこへ戻しても中身は食い違わないか
+
+ほぼ食い違わない。
+
+- 記録はその時点のバインダー全体。履歴の「復元」（`fs/diff.go` の `restoreToCommit`）は、今の状態とその記録の差を書き戻して全体をその記録の状態にする
+- Binder の操作は、1 回ごとに DB（CSV）とその操作が触ったファイルをまとめて記録するので、どの記録でも structure・実体テーブル・実体ファイルは揃っている
+
+例外:
+
+- **記録に残りものが入っている** — ずれた状態がそのまま記録されることがある（2026-12-01 のアセットの行。`_docs/binder-transaction.md` の「きっかけ」）。そこへ戻すと残りものも戻る。開いたときに Doctor が直す
+- **作業の途中の点** — 形は揃っていても意味としては途中。binder-mcp でノートを作った直後の記録へ戻すと、本文が `# ` だけのノートになる（作成はすぐ記録し、本文は `record` で記録するため）
+
+壊れた状態には戻らないが、意味の無い途中の点へも戻れてしまう。
+
+#### 考えた形
+
+| 案 | 中身 | よいところ | 困るところ |
+|---|---|---|---|
+| A. 後でまとめる | 作業の始めの HEAD を控え、終わりに soft reset して 1 つの記録にする | 履歴が人の単位になる | 履歴を書き換える。途中で送信していると壊れる。git の細かい履歴が消える |
+| B. 途中で記録しない | エージェントが使う間は作成・削除も未記録に残し、`record` で 1 回だけ記録する | 書き換えが要らない | 途中で落ちると構造の変更まで未記録で残る（開いたときに記録はされる）。Binder のメソッドに「記録しない」動き方が要る |
+| C. 記録はそのまま、戻す点に印を付ける | 作業の始まりと終わりを控え、履歴の画面でまとめて見せる。「この作業の前に戻す」は始まりの点へ戻す | git の履歴は細かいまま。書き換えも無い | 印の持ち方と、画面でまとめて見せる処理が要る |
+
+**C がよさそう**（git の記録と、人が戻す点〔チェックポイント〕を分ける）。
+
+#### C の区切り
+
+「1 回の作業」の区切りは Binder がすでに知っている。
+
+- **AI アシスタント（アプリの中の MCP）** — `RunAgent` の始まりと終わりがそのまま 1 回の作業。いちばん簡単
+- **binder-mcp** — 呼ばれたときに開き、しばらく呼ばれなければ閉じる（`mcptool/manager.go`）。開いてから閉じるまでの間はロックで Binder も書けないので、その間の記録はすべてエージェントのもの
+- **開いたときの知らせ**（穴 3）— `binder-last.json`（前に閉じたときの HEAD）から「前に閉じたあとの外の記録」を数えているのも同じ区切り。外のツール（binder-organize スキル）の作業は、ここで 1 つにまとめて見せられる
+
+印の持ち方の候補:
+
+- 作業の始まりの記録を、ブランチの外の参照で指す（例: `refs/binder/work/<時刻>`。`_docs/binder-transaction.md` の `refs/binder/tx` と同じく `refs/heads/` の外に置き、作業が終わっても消さずに残す）
+- 記録のメッセージに作業の ID を添える
+
+画面の操作は 1 つのボタンが 1 つの記録なので、本人には何をした点か分かる。
+困るのは主に「自分がしていない作業がまとめて入ってくる」とき（AI の作業と外のツールの作業）。この 2 つに C の区切りを付ければ大部分は片付く。
+
+#### 決めること
+
+- 印の持ち方（参照かメッセージか）。参照なら、送信で外に出ないこと・不要データの削除（GC）・履歴の整理（`SquashHistory`）・取り込みで残るか消えるかを決める
+- 履歴の画面（`OverallHistoryMenu`）での見せ方。まとめて畳むか、区切りの線を引くだけか
+- 「この作業の前に戻す」のあとに、作業の途中の点へ戻す手段を残すか（細かい記録は git に残るので、畳んだ中を開けば戻せる）
+
 ## MCP サーバにする場合（binder-mcp。最初の版を作った）
 
 MCP で得られるのは 2 つで、どちらも今は別の手段で代わりにしている。
@@ -354,7 +410,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
   `tools.go`（13 のツール）、`instructions.go`（サーバの説明）。ツールの説明・結果・エラーは英語で書いた（どの言語のモデルでも読みやすい。ユーザへの返事はモデルがユーザの言葉でする）
 - **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/version.go` が `_cmd/mcp/version` も書き換える（7 ファイル）
 - **Binder 側に足したもの**:
-  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは Binder 自身の印なので）
+  - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは `Options.Tool` の持ち主で開く。下の「アプリの中の MCP」）
   - `Binder.CommitModified`（自動保存の記録を、メッセージを渡せる形に分けた。`record` と閉じるときの記録が使う）
   - MCP の Go SDK（`github.com/modelcontextprotocol/go-sdk` v1.8.0）
 - **作りで決めたこと**:
@@ -416,7 +472,7 @@ Binder の画面からエージェントに頼めるようにする。binder-mcp
 | 形 | 中身 | 判断 |
 |---|---|---|
 | A. チャット欄から API を直接呼ぶ | Binder がチャット欄を持ち、AI の API を呼ぶ | 採らない。API キー・課金・モデルの選択を Binder が抱え、特定の AI を前提にする（上の「方針」） |
-| B. アプリの中で MCP を動かす | Binder が Streamable HTTP の MCP の口を持ち、開いたままのバインダーを外のエージェントが書く。プロンプトは外のチャット欄に書く | **今は作らない**（下の「アプリの中の MCP を後にする理由」） |
+| B. アプリの中で MCP を動かす | Binder が Streamable HTTP の MCP の口を持ち、開いたままのバインダーを外のエージェントが書く。プロンプトは外のチャット欄に書く | **今は作らない**（下の「アプリの中の MCP を後にする理由」）。C のつなぎ方だけをアプリの中の MCP にしたのは別（下の「アプリの中の MCP」） |
 | C. 画面から CLI を起動する | Binder の入力欄から、外のエージェントの CLI（`claude -p` など）を起動する。CLI は binder-mcp でバインダーを書く | **binder-mcp の上で作る** |
 
 ### アプリの中の MCP を後にする理由
@@ -490,7 +546,7 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
    - 記録は自動保存と同じ `Binder.CommitModified`（`autosave.go`）。ユーザの変更とエージェントの変更が別の記録になり、`record` に混ざらない
 3. **設定の置き場所** — アプリの設定（`setting.json`）。`binder.json` は記録されてリモートにも送られるので、PC ごとの exe のパスに向かない
    - 外部エディタ（`Look.Editor` の Program / Args。`window.go` の `RunEditor` が `exec.Command` で起動する）と同じ形で、コマンドと引数を書く
-   - **binder-mcp のパスも設定に持ち、Binder が MCP の設定の JSON を一時フォルダに書き出して `${mcpConfig}` で渡す**。中身は `mcpServers` → `binder`（名前は固定。`--allowedTools "mcp__binder"` と合わせる）→ binder-mcp と `-binder <開いているバインダー>`。ユーザは JSON を手で書かない
+   - **binder-mcp のパスも設定に持ち、Binder が MCP の設定の JSON を一時フォルダに書き出して `${mcpConfig}` で渡す**。中身は `mcpServers` → `binder`（名前は固定。`--allowedTools "mcp__binder"` と合わせる）→ binder-mcp と `-binder <開いているバインダー>`。ユーザは JSON を手で書かない（**2026-11-30 に変えた**: binder-mcp は使わず、アプリの中の MCP の URL とトークンを書く。下の「アプリの中の MCP」）
    - 置き換えは `${prompt}`・`${binder}`・`${note}`・`${selection}`・`${mcpConfig}`
    - 既定のコマンドは持たない（特定のエージェントを前提にしない）。コマンドが空なら「頼む」ボタンを出さない。ひな形（Claude Code 用など）を選べるようにするかは作るときに決める
 4. **待っている間** — モーダルに実行中と経過時間を出し、「止める」ボタンだけを置く。時間の上限は持たない
@@ -617,6 +673,57 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
 - `AgentApp.jsx` のフォルダの札（足す・外す。名前は `dirLabel`）
 - テスト: `TestAgentArgsDirs`・`TestAgentDirs`（バインダーごと・キーが絶対パス・今あるものだけを渡す・前置き）、`AgentApp.test.jsx`（足す・外す・取り消し）
 
+### アプリの中の MCP（2026-11-30）
+
+AI アシスタントが binder-mcp（exe）に頼らないようにする。binder-mcp は、外のチャットツール（Claude Desktop・aibow など）から使う人のために、今のまま残して配る。
+上の「アプリの中の MCP を後にする理由」は形 B（書ける形で開いたまま外から書かせる）の話で、ここでは形 B にはしない。**会話の間は今と同じく画面を読み取り専用にし、書くのはアプリの中の MCP だけ**にする。
+
+#### 見直したこと
+
+- 1 往復の時間（2026-11-29 のログ）は約 100 秒で、そのうち binder-mcp の起動・`Load`・閉じるのは 1 秒に届かない。残りは CLI とモデル。埋め込みで速くはならない
+- 埋め込むと Binder の exe は約 1.9 MB 増える（Windows・production のビルドで 29.79 MB → 31.69 MB。MCP の SDK・`mcptool`・Streamable HTTP の受け口まで入れて測った）。
+  git・DB・Doctor はもともと Binder が持っているので、足されるのは SDK とその依存だけ（binder-mcp.exe は 15.9 MB）
+- 得られるもの: binder-mcp のパスの設定が要らない・版のずれが無い・止めたときに子の binder-mcp が残ってロックが外れない、が起きない
+
+#### 決めたこと
+
+1. **つなぎ方は Streamable HTTP**。`RunAgent` の間だけ、`127.0.0.1` のその都度のポートで待ち受け、CLI が終わったら閉じる（今の binder-mcp の寿命と同じ）。
+   会話の間ずっと待ち受けることはしない（速さは変わらず、閉じるときの記録・ロックの外れ方が今と変わってしまう）
+2. **守り**: 起動するたびにトークンを作り、`Authorization: Bearer <トークン>` が無い呼び出しは断る。ブラウザからの呼び出し（クロスオリジン）も断る（`http.CrossOriginProtection`）。
+   DNS rebinding は SDK が既定で断る（`127.0.0.1` に来た `localhost` 以外の Host）
+3. **MCP の設定**は今と同じく `${mcpConfig}` の一時ファイルに書く。中身は `mcpServers` → `binder` → `type: "http"`・`url`・`headers`（トークン）。トークンが入るので、終わったら消す（今と同じ）。
+   CLI が HTTP の MCP に対応している必要がある（Claude Code は対応）。stdio しか使えない CLI はそのときに考え直す
+4. **アプリの設定から binder-mcp のパスを外す**（`settings.Agent.McpPath`・設定画面の欄・`go.error.agentMcpNotSet`）。前の `setting.json` に残った `mcpPath` は読まれないだけ
+5. **ツールの中身は binder-mcp と共有する**（`mcptool.Manager` と `Register` をそのまま使う）。開くのは今と同じく `RunAgent` が渡したバインダー（既定のバインダー）
+6. **同じプロセスの中でのロック**: 「開いている」印は同じプロセスの中では参照の数で数えるので（`fs/openmark.go`）、そのままだと会話の間に画面で書ける形に開き直す（鍵のボタン）と、ロックに当たらず両方が書ける。
+   印に持ち主（ツールの名前）を持たせ、持ち主の違う `AcquireOpen` は同じプロセスの中でも `ErrOpenedElsewhere` にする（`fs.AcquireOpenAs` / `binder.LoadAs`）。
+   `fs.IsOpenedElsewhere` も、持ち主の違う印を「ほかで開いている」と答える（鍵のボタンが「解除されています」と言わないように）。
+   アプリの中の MCP の持ち主の名前は `binder-ai-assistant`。画面では「AI アシスタントが編集しています」と出す
+7. **記録・知らせは今と同じ**。閉じるときに記録し忘れを記録し、`binder-last.json` は書かない。開き直したときに「ほかで N 件記録されています」が出る
+
+#### 作るもの
+
+- fs: `AcquireOpenAs(dir, tool)`（`AcquireOpen` は `AcquireOpenAs(dir, "")`）。印に持ち主を持たせ、違えば断る。`binder-open.json` の `tool` は持ち主（空なら `SetOpenTool` の名前）。`IsOpenedElsewhere` は持ち主の違う印を数える
+- ルート: `binder.LoadAs(dir, tool)`
+- mcptool: `Options.Tool`（空なら `binder-mcp`）。開くのは `LoadAs`、記録し忘れのメッセージの頭もこの名前
+- api（`agent_mcp.go`）: 待ち受け・トークン・クロスオリジン・MCP の設定の JSON。`RunAgent` の前に立て、終わったら閉じる
+- 設定・画面・言語ファイル: binder-mcp のパスを外す。`${mcpConfig}` の説明を直す。`openedElsewhereError` で持ち主が `binder-ai-assistant` なら「AI アシスタント」と出す
+- テスト: fs（同じプロセスで持ち主が違えば断る・同じなら数える・`IsOpenedElsewhere`）、api（CLI の代わりのテストの実行ファイルが、MCP の設定の URL とトークンでつないでツールを呼び、書けること・トークンが無いと断られること・終わったら待ち受けが閉じてロックが外れること・会話の間に書ける形で開こうとすると断られること）
+
+#### 作ったこと（2026-11-30）
+
+- fs: `AcquireOpenAs`・`openEntry.tool`・`holdsOpenBy`。`binder-open.json` の `tool` は持ち主。持ち主の違う印では、インデックスの自動復旧（`holdsOpen`）も動かさない（その持ち主が書いている最中かもしれない）
+- ルート: `binder.LoadAs`。mcptool: `Options.Tool`（空なら `binder-mcp`。記録し忘れのメッセージの頭もこれ）。binder-mcp（exe）は変えていない
+- api: `agent_mcp.go`（`startAgentMCP` / `close` / `agentAuth` / `writeAgentMcpConfig`）。`RunAgent` は `${mcpConfig}` があるときだけ立て、CLI が終わったら閉じる（待ち受けを止めてから `Manager.Close`）。
+  `ErrAgentMcpNotSet` と `settings.Agent.McpPath` を消した。`openedElsewhereError` は持ち主が `binder-ai-assistant` なら `agent.title`（「AI アシスタント」）で出す
+- 画面: アプリ設定の「AI アシスタント」から binder-mcp の欄を外した。言語ファイルの `setting.agentMcpPath` / `agentMcpPathHint` / `go.error.agentMcpNotSet` を消し、`${mcpConfig}` の説明を直した
+- `_cmd/binder/go.mod` に MCP の SDK が入った（`go mod tidy`）。Binder の exe は 31.70 MB（前は 29.79 MB）
+- テスト: `fs/openmark_test.go` の `TestOpenMarkOwner`、`api/agent_mcp_test.go`（`TestRunAgentMCP`・`TestAgentMCPAuth`・`TestAgentMCPLocksScreen`・`TestAgentMCPRefusesScreenBinder`）、`api/error_test.go`、`AgentSetting.test.jsx`
+- 確かめたこと: Claude Code 2.1.330 の `claude -p --model haiku --mcp-config <書き出した設定> --strict-mcp-config --allowedTools "mcp__binder"` を `RunAgent` から起動し（試し用のバインダー）、
+  HTTP の MCP につないでノートを作り、`record` で 1 つの記録になった。終わったあとロックと `binder-open.json` が残らない
+- まだのこと: 画面のアプリで会話してみる（会話の間の鍵のボタンで「AI アシスタントが編集しています」が出ること・「会話を終える」で「ほかで N 件記録されています」が出ること）。
+  マニュアル（付録I）の AI アシスタントの設定から binder-mcp の欄を消す。macOS / Linux での確認
+
 ### 確かめること（作る前）
 
 - ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
@@ -654,7 +761,9 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
 1. ~~穴 1~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 2. ~~穴 2~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りはリリースノート
 3. ~~穴 3~~ — 2026-11-26 に決めて作った（上の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
-4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）
+4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）。
+   2026-11-30 に、AI アシスタントのつなぎ方だけをアプリの中の MCP にした（形 B ではない。上の「アプリの中の MCP」）。binder-mcp は外のチャットツール向けに残す
 5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作り、会話のウィンドウにした（上の「Binder から頼む」の「作ったこと」「会話にする」）。残りは画面のアプリでの確認
+6. 穴 4（記録が細切れで、どこへ戻すか分からない）— 2026-12-01 に案だけ書いた。記録はそのままにして、戻す点に印を付ける形（C）がよさそう。印の持ち方と画面の見せ方が未決
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。

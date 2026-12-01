@@ -73,12 +73,14 @@ func (b *Binder) CreateMergeLogNote(mergeLog *fs.MergeLog) error {
 	// Structure を作成
 	err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias)
 	if err != nil {
+		b.undoCreate("note", n.Id, fn)
 		return xerrors.Errorf("createStructure() error: %w", err)
 	}
 
 	// Markdown コンテンツを書き込み
 	err = b.fileSystem.WriteNoteText(noteId, []byte(content))
 	if err != nil {
+		b.undoCreate("note", n.Id, fn)
 		return xerrors.Errorf("WriteNoteText() error: %w", err)
 	}
 

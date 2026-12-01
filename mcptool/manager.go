@@ -6,7 +6,7 @@
 // 書き込みの順番・ID・CSV・記録は Binder の画面と同じ処理が守る。
 //
 // つなぎ方（stdio / Streamable HTTP）は知らない。Register でツールを *mcp.Server に載せるだけで、
-// 外側（_cmd/mcp の exe、あとでアプリの中）がつなぎ方を決める。
+// 外側（_cmd/mcp の exe は stdio、アプリの中の AI アシスタントは api/agent_mcp.go の HTTP）がつなぎ方を決める。
 package mcptool
 
 import (
@@ -35,8 +35,8 @@ const ToolName = "binder-mcp"
 // 開いている間は Binder で編集できないので、使っていないときは閉じる。
 const DefaultIdle = time.Minute
 
-// leftoverMessage は、エージェントが record をせずに残した変更を、閉じるときに記録するときのメッセージ。
-const leftoverMessage = "binder-mcp: changes left unrecorded"
+// leftoverSuffix は、エージェントが record をせずに残した変更を、閉じるときに記録するときのメッセージ（頭に Options.Tool を付ける）。
+const leftoverSuffix = ": changes left unrecorded"
 
 // Options は Manager の設定。
 type Options struct {
@@ -47,6 +47,9 @@ type Options struct {
 	DefaultBinder string
 	// Idle は呼ばれなくなってから閉じるまでの時間。0 なら DefaultIdle
 	Idle time.Duration
+	// Tool は「開いている」印の持ち主の名前（binder.LoadAs）。空なら ToolName（binder-mcp）。
+	// アプリの中で動かすときは、画面（持ち主は空）と別の名前にする。同じプロセスの中でも、画面と同時に書ける形で開かないため
+	Tool string
 }
 
 // Manager は、ツールが使うバインダーを開いて閉じる。
@@ -76,6 +79,9 @@ var ErrOpenedInBinder = errors.New("the binder is open in Binder (or another too
 func NewManager(opts Options) (*Manager, error) {
 	if opts.Idle <= 0 {
 		opts.Idle = DefaultIdle
+	}
+	if opts.Tool == "" {
+		opts.Tool = ToolName
 	}
 	var v *internal.Version
 	if opts.AppVersion != "" {
@@ -178,7 +184,7 @@ func (m *Manager) use(path string, write bool) (*entry, error) {
 	}
 
 	e := &entry{dir: dir}
-	b, err := binder.Load(dir)
+	b, err := binder.LoadAs(dir, m.opts.Tool)
 	if err != nil {
 		if !errors.Is(err, fs.ErrOpenedElsewhere) {
 			return nil, xerrors.Errorf("binder.Load(%s) error: %w", dir, err)
@@ -262,7 +268,7 @@ func (m *Manager) checkCompat(dir string) error {
 // binder-last.json は書かない（MCP での記録を、次に Binder で開いたときに「ほかでの記録」として知らせるため）。
 func (m *Manager) closeEntry(e *entry) {
 	if !e.readOnly {
-		if n, err := e.b.CommitModified(leftoverMessage); err != nil {
+		if n, err := e.b.CommitModified(m.opts.Tool + leftoverSuffix); err != nil {
 			log.Warnf("binder-mcp: 閉じる前の記録に失敗 (%s):\n%+v", e.dir, err)
 		} else if n > 0 {
 			log.Info("binder-mcp: 記録されていない変更を記録しました", "dir", e.dir, "files", n)

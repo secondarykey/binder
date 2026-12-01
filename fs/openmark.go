@@ -76,6 +76,9 @@ type openEntry struct {
 	start *OpenStart
 	// skipLast が true なら、印を下ろすときに binder-last.json を書かない（SkipLastClose）
 	skipLast bool
+	// tool は印の持ち主（AcquireOpenAs の tool。空なら SetOpenTool の名前）。
+	// 同じプロセスの中でも、持ち主の違う AcquireOpenAs は ErrOpenedElsewhere にする
+	tool string
 }
 
 // OpenStart は、このプロセスが印を立てたときに見つけたもの（lastclose.go）。
@@ -122,13 +125,33 @@ func openKey(dir string) string {
 // 別のプロセスが開いていれば ErrOpenedElsewhere を返す。
 // .git が無いディレクトリでは何もしない（バインダーではないので、呼び出し側の Load が失敗する）。
 func AcquireOpen(dir string) error {
+	return AcquireOpenAs(dir, "")
+}
+
+// AcquireOpenAs は、持ち主 tool として印を立てる（空なら SetOpenTool の名前。Binder 本体は空）。
+//
+// 同じプロセスの中では参照の数で数えるが、持ち主が違えば別のプロセスと同じく ErrOpenedElsewhere を返す。
+// アプリの中で動く MCP（AI アシスタント）が書いている間に、画面が同じバインダーを書ける形で開くと、
+// ロックに当たらずに両方が書いてしまうため（_docs/ai-editing.md の「アプリの中の MCP」）。
+func AcquireOpenAs(dir, tool string) error {
 
 	key := openKey(dir)
 
 	openMu.Lock()
 	defer openMu.Unlock()
 
+	if tool == "" {
+		tool = openTool
+	}
+
 	if e, ok := openEntries[key]; ok {
+		if e.tool != tool {
+			info, _ := ReadOpenInfo(dir)
+			if info == nil {
+				info = &OpenInfo{PID: os.Getpid(), Tool: e.tool}
+			}
+			return xerrors.Errorf("AcquireOpen() error: %w", &OpenedElsewhereError{Dir: dir, Info: info})
+		}
 		e.count++
 		return nil
 	}
@@ -165,11 +188,11 @@ func AcquireOpen(dir string) error {
 	}
 
 	// 情報の書き込みは失敗しても続ける（判定はロックで行うため）
-	if err := writeOpenInfo(gitDir); err != nil {
+	if err := writeOpenInfo(gitDir, tool); err != nil {
 		log.Warnf("binder-open.json の書き込みに失敗（開くのは続けます）:\n%+v", err)
 	}
 
-	openEntries[key] = &openEntry{file: f, git: gitDir, count: 1, start: start}
+	openEntries[key] = &openEntry{file: f, git: gitDir, count: 1, start: start, tool: tool}
 	return nil
 }
 
@@ -204,9 +227,10 @@ func SkipLastClose(dir string) {
 //
 // 印を立てずにロックを試し、取れたらすぐ外す。ロックファイルが無ければ誰も開いていない
 // （最後の ReleaseOpen が消す）ので、作らずに false を返す。このプロセスが印を持っていれば false。
+// ただし、このプロセスの中でも持ち主の違う印（アプリの中の MCP）なら true（AcquireOpen が断るため）。
 func IsOpenedElsewhere(dir string) (bool, error) {
-	if holdsOpen(dir) {
-		return false, nil
+	if held, other := holdsOpenBy(dir); held {
+		return other, nil
 	}
 	lockPath := filepath.Join(dir, git.GitDirName, OpenLockName)
 	f, err := os.OpenFile(lockPath, os.O_RDWR, 0)
@@ -232,12 +256,22 @@ func IsOpenedElsewhere(dir string) (bool, error) {
 
 // holdsOpen は、このプロセスが dir の「開いている」印を持っているかを返す。
 // 持っていなければ、別のプロセスがそのバインダーを開いて書いている最中かもしれない。
+// 持ち主の違う印（アプリの中の MCP）は持っていないものとして扱う（その持ち主が書いている最中かもしれない）。
 func holdsOpen(dir string) bool {
+	held, other := holdsOpenBy(dir)
+	return held && !other
+}
+
+// holdsOpenBy は、このプロセスが dir の印を持っているかと、その持ち主が AcquireOpen（SetOpenTool の名前）と違うかを返す。
+func holdsOpenBy(dir string) (held, other bool) {
 	key := openKey(dir)
 	openMu.Lock()
 	defer openMu.Unlock()
-	_, ok := openEntries[key]
-	return ok
+	e, ok := openEntries[key]
+	if !ok {
+		return false, false
+	}
+	return true, e.tool != openTool
 }
 
 // ReleaseOpen は AcquireOpen で立てた印を下ろす。最後の 1 つで印のファイルを消す。
@@ -288,7 +322,7 @@ func ReleaseOpen(dir string) {
 	}
 }
 
-func writeOpenInfo(gitDir string) error {
+func writeOpenInfo(gitDir, tool string) error {
 	host, _ := os.Hostname()
 	app := ""
 	if exe, err := os.Executable(); err == nil {
@@ -299,7 +333,7 @@ func writeOpenInfo(gitDir string) error {
 		Host:     host,
 		App:      app,
 		OpenedAt: time.Now(),
-		Tool:     openTool, // 呼び出し元（AcquireOpen）が openMu を持っている
+		Tool:     tool,
 	}
 	buf, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {

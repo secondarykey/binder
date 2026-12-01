@@ -82,6 +82,23 @@ describe('SystemMessage', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  // #App は position: fixed で重なり順の区切りになるため、その中に置くとモーダルの後ろに隠れる。
+  // スナックバーは置き場所の外（body 直下）へ出す
+  it('renders the snackbar outside its container (portal to body)', () => {
+    const evt = new Event();
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <div id="App"><SystemMessage /></div>
+      </EventContext.Provider>
+    );
+    act(() => {
+      evt.showMessage({ type: 'error', body: 'failed', detail: '', debug: '' });
+    });
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('failed');
+    expect(container.querySelector('#App').contains(alert)).toBe(false);
+  });
+
   it('shows no action button without an action', () => {
     const evt = new Event();
     render(

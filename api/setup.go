@@ -16,7 +16,10 @@ import (
 // main() はエラーをログに残して起動を続けるため、nil を返すとそこで落ちる。
 func (a *App) Setup() (*settings.Setting, error) {
 
-	err := setup.EnsureExists(a.version, a.devMode)
+	// ローカルでビルドしたもの（印あり）も Dev と同じく既定のテーマ・言語を毎回入れ直す。
+	// 次の版（リリース前の番号）が設定に残るので、あとで同じ番号のリリースを入れたときに
+	// 「版が変わっていない」と見なされて入れ直しが飛ばないようにする
+	err := setup.EnsureExists(a.version, a.devMode || a.buildLabel != "")
 	set := settings.Get()
 	if err != nil {
 		return set, xerrors.Errorf("setup.EnsureExists() error: %w", err)

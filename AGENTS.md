@@ -28,9 +28,10 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
 | mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
 | 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
-| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由） | `_docs/ai-editing.md` |
+| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題の案・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由） | `_docs/ai-editing.md` |
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
 | 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
+| 操作の途中で失敗したときに戻す案（CSV・実体ファイル・git のずれ・DB のトランザクション・ブランチに載せない仮コミットで戻す「ブランチトランザクション」。考え方だけで未実装） | `_docs/binder-transaction.md` |
 | フロントエンドの高速化（点滅対策・打鍵時の再描画で済んだもの・決めたこと・残りの候補・測り方） | `_docs/frontend-performance.md` |
 | macOS の署名・notarization（Gatekeeper対策・必要なSecrets・検証手順） | `_docs/macos-signing.md` |
 | 公開HTMLのデザイン構造（layout/content テンプレート・テンプレートに渡るデータ・CSSアセット・プレビューと公開の差） | `_docs/publish-design.md` |
@@ -105,6 +106,8 @@ binder-mcp は Wails のアプリではないが、`wails3 build` は読み込�
 - `build-info` は版が共通なので両アプリの `update build-assets` を CI（versionup.yml）と同じフラグで行い、nfpm.yaml の homepage を直す（Windows に sed は無いので PowerShell）
 - `version.go` と同じくリポジトリルートで動かし（`dir: ../..`）、コミットの対象は両アプリのビルド情報のファイルと `_cmd/mcp/version`（`version.go` が一緒に書き換える）。アイコン（`icons.icns` / `icon.ico`）は入れない
 - `TAG_VERSION` の既定は `"false"`（タグは CI が打つ）
+- `install`・`deploy` のビルドは `wails3 build LOCAL=true`。リリース済みの版のままなら patch を 1 つ上げた版で、`+Local` とコミットを埋め込む
+  （`version` ファイルは書き換えない。Dev も次の版で動く。仕組みは `_cmd/README.md` の `buildinfo.go`）
 
 ```bash
 cd _cmd/binder   # Lite は _cmd/lite、binder-mcp は _cmd/mcp
@@ -184,7 +187,8 @@ entity/ — バインダーの中身を表す型と定数（Note・Diagram・Ass
 - **`api.App`** (api/api.go) — Wails v3 の Service として登録される構造体。初期化（`Setup()`）は Wails の Service ライフサイクルとは独立しており、`main()` から直接呼び出される。フロントエンドからのメソッド呼び出しを受け、`Binder`に委譲
 - **`Window`** (_cmd/binder/window.go) — Wails v3 の第2 Service。ウィンドウ操作（サイズ変更・移動・最小化・最大化）を担当
 - **`shared.Shared`** (api/shared/shared.go) — Binder/Lite 共通の第3 Service。テーマ・言語・フォント一覧の取得。Lite からも使うので `binder`（ルート）・`db`・`fs` を import しない
-- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層（`_docs/ai-editing.md` の「MCP サーバにする場合」）。つなぎ方を知らず、`Register` で `*mcp.Server` に載せる。中身は `binder.Binder` のメソッド。exe は `_cmd/mcp`（`binder-mcp`。stdio）。開いている間の印に `tool = binder-mcp` を入れ（`fs.SetOpenTool`。exe が起動したときに呼ぶ）、閉じるときに `binder-last.json` を書かない
+- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層（`_docs/ai-editing.md` の「MCP サーバにする場合」）。つなぎ方を知らず、`Register` で `*mcp.Server` に載せる。中身は `binder.Binder` のメソッド。exe は `_cmd/mcp`（`binder-mcp`。stdio。外のチャットツール向け）。開いている間の印に `tool = binder-mcp` を入れ（`fs.SetOpenTool`。exe が起動したときに呼ぶ）、閉じるときに `binder-last.json` を書かない。
+  Binder の AI アシスタントは exe を使わず、同じツールをアプリの中で HTTP で立てる（`api/agent_mcp.go`。印の持ち主は `binder-ai-assistant`）
 - **`setup/defaults`** — テーマ・言語・Lite のプレビュー・同梱プラグインを `~/.binder` へ配置する（アセットは `setup/defaults/_assets/`）。Binder（`setup` 経由）と Lite が使う。`settings` と `log` だけに依存する。バインダーの作成・移行は `setup` 側（アセットは `setup/_assets/`）
 - **`fs.FileSystem`** (fs/fs.go) — go-gitリポジトリのラッパー。全コンテンツ変更はここを経由し、gitコミットされる
 - **`fs.BinderMeta`** (fs/meta.go) — `binder.json` の読み書きを担当。アプリバージョン・name・detail を保持。`Schema` フィールドは後方互換用（非推奨）
@@ -284,8 +288,8 @@ cd _cmd/binder && wails3 generate bindings -f '' -clean=true
 - ロギングは `log/` パッケージ（`binder/log`）から出す（標準の `log`・`slog`・wenteasy/log を直接使わない）。`log/` の中身は [`github.com/wenteasy/log`](https://github.com/wenteasy/log)（ハンドラ・日ごとのファイル）
   - 書き方は 2 つで混ぜない: `log.Info("保存しました", "path", p)`（slog と同じメッセージ + キーと値）と `log.Infof("失敗:\n%+v", err)`（printf）。`log.Info` に書式を渡すと整形されない
   - ほかに `log.PrintTrace(log.Func(...))` / `log.PrintStackTrace(err)` / `defer log.NoneStop()`
-  - ログは `os.TempDir()\binder\binder_<日付>.log`（環境変数 `BINDER_LOG_DIR` で変えられる。試しに起動するときは普段のログと混ぜない）。開発中（`wails3 dev`）はコンソールにも出る。古いログの片付けは wenteasy/log の `RollingFileWriter` に任せている（最初に書いたときと日付が変わったときに別の goroutine で動く）。3 日（`log.DefaultCompressDays`）より古いものは `.log.gz` に圧縮し、90 日（`log.DefaultKeepDays`）より古いものは消す。頭に `binder_` の無い旧形式のファイルと空の `binder_crash_pid*.log` だけは `log.Init` が消す
-  - 拾われなかった panic は同じフォルダの `binder_crash_<日時>.log` に残る（`log.CatchCrash`。書いている間は `binder_crash_pid<ID>.log`）
+  - ログは `os.TempDir()\binder\binder_<日付>.log`（環境変数 `BINDER_LOG_DIR` で変えられる。試しに起動するときは普段のログと混ぜない）。フォルダは共通で、ファイルはアプリごとに分ける（Lite は `binder-lite_<日付>.log`、binder-mcp は `binder-mcp_<日付>.log`。`log.Options.Prefix` に `log.FilePrefix` / `LiteFilePrefix` / `MCPFilePrefix` を渡す。異常終了の記録も同じ頭で分かれる）。開発中（`wails3 dev`）はコンソールにも出る。古いログの片付けは wenteasy/log の `RollingFileWriter` に任せている（最初に書いたときと日付が変わったときに別の goroutine で動く）。3 日（`log.DefaultCompressDays`）より古いものは `.log.gz` に圧縮し、90 日（`log.DefaultKeepDays`）より古いものは消す。頭に `binder_` の無い旧形式のファイルと、空の `<頭>_crash_pid*.log`（自分のアプリのもの）だけは `log.Init` が消す
+  - 拾われなかった panic は同じフォルダの `binder_crash_<日時>.log` に残る（`log.CatchCrash`。書いている間は `binder_crash_pid<ID>.log`。Lite は `binder-lite_crash_...`）
 - `log/` の作り方の決まりごとの正は wenteasy/log の README「使う側のやり方（自分の log パッケージを作る）」（ひな形・よくある間違い）。`log/` はそのひな形（アプリだけの形。`SetLogger` は持たない）に揃えている。残りは `log/TODO.md`
 - IDはUUID v7（`github.com/google/uuid`）
 - Wailsアプリのエントリーポイントは`_cmd/binder/`（アンダースコアプレフィックスに注意）

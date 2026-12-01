@@ -4,6 +4,7 @@ import PublishedWithChangesIcon from "@mui/icons-material/PublishedWithChanges";
 
 import Event, { EventContext, useEventListener } from '../Event';
 import { ActionButton } from './components/ActionButton';
+import { progressView } from '../publish-progress';
 import "../language";
 import { useTranslation } from 'react-i18next';
 
@@ -53,13 +54,20 @@ function GenerateForm({ date, template }) {
         />
       </FormControl>
 
-      {progress.running && (
-        <LinearProgress
-          variant="determinate"
-          value={progress.total > 0 ? (progress.current / progress.total) * 100 : 0}
-          sx={{ mx: 1 }}
-        />
-      )}
+      {progress.running && (() => {
+        const view = progressView(progress);
+        return (
+          <div style={{ margin: "0 8px" }}>
+            <LinearProgress
+              variant={view.value === null ? "indeterminate" : "determinate"}
+              value={view.value ?? undefined}
+            />
+            <Typography variant="caption" sx={{ display: 'block', mt: 0.5, color: 'var(--text-secondary)' }}>
+              {t(view.label, view.params)}
+            </Typography>
+          </div>
+        );
+      })()}
 
       <FormControl style={{ display: "flex", flexFlow: "row", margin: "10px", justifyContent: "flex-end" }}>
         <ActionButton variant="confirm" label={t("publishModal.generate")} icon={<PublishedWithChangesIcon />} onClick={handleGenerate} disabled={progress.running} />

@@ -25,9 +25,14 @@ tasks:
             ref: .DEV
       - task: common:generate:icons
     cmds:
-      - go build {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"
+      - go build {{.BUILD_FLAGS}} -ldflags="{{.LDFLAGS}}" -o "{{.OUTPUT}}"
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
+      # ビルドのときに埋め込む版・印・コミット（_cmd/buildinfo.go。Dev は次の版、LOCAL=true は次の版・+Local・コミット、ほかはコミットだけ）
+      BUILD_INFO:
+        sh: 'cd "$(git rev-parse --show-toplevel)" && go run ./_cmd/buildinfo.go {{if eq .DEV "true"}}-next{{else if eq (.LOCAL | default "") "true"}}-next -label Local -commit{{else}}-commit{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false{{end}}'
+      # bindings の生成（common:build:frontend）にも渡る BUILD_FLAGS には入れず、go build にだけ渡す
+      LDFLAGS: '{{if ne .DEV "true"}}-w -s {{end}}{{.BUILD_INFO}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
     env:

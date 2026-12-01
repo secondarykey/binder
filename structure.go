@@ -4,6 +4,7 @@ import (
 	"binder/db"
 	"binder/db/model"
 	"binder/fs"
+	"binder/log"
 	"errors"
 	"time"
 
@@ -66,14 +67,8 @@ func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) 
 	s.Detail = detail
 	s.Alias = alias
 
-	if alias != "" {
-		exists, err := b.db.ExistsStructureAlias(alias, typ, "")
-		if err != nil {
-			return xerrors.Errorf("db.ExistsStructureAlias() error: %w", err)
-		}
-		if exists {
-			return db.DuplicateAlias
-		}
+	if err := b.checkNewAlias(typ, alias); err != nil {
+		return err
 	}
 
 	err = b.db.InsertStructure(&s, b.op)
@@ -81,6 +76,55 @@ func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) 
 		return xerrors.Errorf("db.InsertStructure() error: %w", err)
 	}
 	return nil
+}
+
+// checkNewAlias は新しく作るものの alias が、同じ種類のほかのものと重なっていないかを確かめる。
+// 重なっていれば db.DuplicateAlias。実体テーブル行やファイルを書く前に呼ぶ
+// （createStructure でだけ確かめると、先に書いた行やファイルが残る）。
+func (b *Binder) checkNewAlias(typ, alias string) error {
+	if alias == "" {
+		return nil
+	}
+	exists, err := b.db.ExistsStructureAlias(alias, typ, "")
+	if err != nil {
+		return xerrors.Errorf("db.ExistsStructureAlias() error: %w", err)
+	}
+	if exists {
+		return db.DuplicateAlias
+	}
+	return nil
+}
+
+// undoCreate は新しく作る途中で失敗したときに、それまでに書いた structure 行・実体テーブル行・
+// 実体ファイル（files）を消す。記録の前に止まったものが、行やファイルだけ残らないようにする
+// （残った行は一覧の取り方によっては公開の対象に入り、公開を失敗させる。Doctor の removeStaleEntityRows）。
+// 消すのに失敗してもログに残すだけにする（呼ぶ側は元のエラーを返す。残りは次に開いたときに Doctor が直す）。
+func (b *Binder) undoCreate(typ, id string, files ...string) {
+
+	if err := b.db.DeleteStructure(id); err != nil && !db.IsNotExist(err) {
+		log.Warnf("undoCreate: DeleteStructure(%s) error: %v", id, err)
+	}
+
+	var err error
+	switch typ {
+	case "note":
+		err = b.db.DeleteNote(id)
+	case "diagram":
+		err = b.db.DeleteDiagram(id)
+	case "layer":
+		err = b.db.DeleteLayer(id)
+	case "asset":
+		err = b.db.DeleteAsset(id)
+	}
+	if err != nil && !db.IsNotExist(err) {
+		log.Warnf("undoCreate: delete %s row(%s) error: %v", typ, id, err)
+	}
+
+	for _, fn := range files {
+		if err := b.fileSystem.RemoveFile(fn); err != nil {
+			log.Warnf("undoCreate: RemoveFile(%s) error: %v", fn, err)
+		}
+	}
 }
 
 // updateStructure は既存のStructure行を更新する。

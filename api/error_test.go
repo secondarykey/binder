@@ -148,8 +148,15 @@ func TestUserErrorOpenedByTool(t *testing.T) {
 		t.Errorf("code = %q", me.Code)
 	}
 
+	// アプリの中の MCP（AI アシスタント）は、画面での呼び方で出す
+	ai := &fs.OpenedElsewhereError{Dir: dir, Info: &fs.OpenInfo{PID: 1, Tool: AgentToolName}}
+	got = userError(fmt.Errorf("binder.Load() error: %w", ai))
+	if !errors.As(got, &me) || !strings.Contains(me.Body, settings.T("agent.title")) || strings.Contains(me.Body, AgentToolName) {
+		t.Errorf("AI アシスタント: body = %q", me.Body)
+	}
+
 	// tool が無ければ（別の Binder）、今までの文
-	binder := &fs.OpenedElsewhereError{Dir: dir, Info: &fs.OpenInfo{PID: 1, App: "Binder.exe"}}
+	binder :=&fs.OpenedElsewhereError{Dir: dir, Info: &fs.OpenInfo{PID: 1, App: "Binder.exe"}}
 	got = userError(fmt.Errorf("binder.Load() error: %w", binder))
 	want := strings.ReplaceAll(settings.T("go.error.openedElsewhereAt"), "{{path}}", dir)
 	if !errors.As(got, &me) || me.Body != want {
