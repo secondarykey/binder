@@ -52,7 +52,7 @@ func run() int {
 	flag.Parse()
 
 	// 標準出力はプロトコルが使うので、ログはファイルにだけ書く（Console は立てない）
-	logs, err := log.Init(log.Options{Dir: log.DefaultDir(), KeepDays: log.DefaultKeepDays, CompressDays: log.DefaultCompressDays})
+	logs, err := log.Init(log.Options{Dir: log.DefaultDir(), Prefix: log.MCPFilePrefix, KeepDays: log.DefaultKeepDays, CompressDays: log.DefaultCompressDays})
 	if err != nil {
 		log.Warnf("ログファイルの初期化に失敗:\n%+v", err)
 	}

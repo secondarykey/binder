@@ -20,10 +20,12 @@ import (
 //
 // 画面から呼ばれたメソッドの中の panic は Wails が recover してログに Error で書くので、ここには来ない。
 
-// crashPrefix は書き出し先の名前の頭。
+// crashPrefix は書き出し先の名前の頭。ログファイルと同じくアプリごとに分ける（Init の Prefix。Binder なら次のとおり）。
 //   - 書いている間: binder_crash_pid<プロセスID>.log（正常に終わったら消す）
 //   - 前回の記録: binder_crash_<日時>.log（次の起動で改名して残す）
-const crashPrefix = FilePrefix + "_crash_"
+func crashPrefix() string {
+	return filePrefix + "_crash_"
+}
 
 const crashPIDMark = "pid"
 
@@ -38,7 +40,7 @@ func CatchCrash(dir string) (io.Closer, []string, error) {
 	}
 	previous := keepPreviousCrashes(dir)
 
-	path := filepath.Join(dir, crashPrefix+crashPIDMark+strconv.Itoa(os.Getpid())+".log")
+	path := filepath.Join(dir, crashPrefix()+crashPIDMark+strconv.Itoa(os.Getpid())+".log")
 	f, err := os.Create(path)
 	if err != nil {
 		return nopCloser{}, previous, xerrors.Errorf("異常終了の記録 %s を作れません: %w", path, err)
@@ -70,7 +72,7 @@ func (c crashCloser) Close() error {
 // 空のものは、動いている別のプロセスのもの（または強制終了で消せなかったもの）なので触らない。
 // 改名すること（消さない・上書きしない）。
 func keepPreviousCrashes(dir string) []string {
-	paths, err := filepath.Glob(filepath.Join(dir, crashPrefix+crashPIDMark+"*.log"))
+	paths, err := filepath.Glob(filepath.Join(dir, crashPrefix()+crashPIDMark+"*.log"))
 	if err != nil {
 		return nil
 	}
@@ -80,11 +82,11 @@ func keepPreviousCrashes(dir string) []string {
 		if err != nil || st.Size() == 0 {
 			continue
 		}
-		name := crashPrefix + st.ModTime().Format("20060102-150405")
+		name := crashPrefix() + st.ModTime().Format("20060102-150405")
 		dst := filepath.Join(dir, name+".log")
 		// 同じ秒に複数のプロセスが落ちたときは、プロセス ID を足して分ける
 		if _, err := os.Stat(dst); err == nil {
-			pid := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), crashPrefix+crashPIDMark), ".log")
+			pid := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), crashPrefix()+crashPIDMark), ".log")
 			dst = filepath.Join(dir, name+"_"+pid+".log")
 		}
 		if err := os.Rename(path, dst); err != nil {

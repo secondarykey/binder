@@ -880,6 +880,7 @@
         "tabLicense" : "License",
         "license" : "License",
         "thirdPartyLicense" : "Third Party Licenses",
+        "logFile" : "Log File",
         "openNewWindow" : "Open in New Window",
         "copyTab" : "Copy Tab",
         "pasteTab" : "Paste Tab",

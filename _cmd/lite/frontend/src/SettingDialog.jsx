@@ -4,7 +4,7 @@ import {
   Button, Box, Select, MenuItem, Switch, Typography, Tabs, Tab,
 } from '@mui/material';
 
-import { GetFont, SaveFont, SetTheme, SetLanguage, SaveEditorSettings, Version, OpenPreviewFiles } from '../bindings/binder/api/lite/app';
+import { GetFont, SaveFont, SetTheme, SetLanguage, SaveEditorSettings, Version, LogPath, OpenPreviewFiles } from '../bindings/binder/api/lite/app';
 import { GetThemeList, GetLanguageList, GetFontNames } from '../bindings/binder/api/shared/shared';
 import { license, thirdPartyLicenses } from '@shared/licenses';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
@@ -36,6 +36,7 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
 
   // --- ライセンスタブ ---
   const [version, setVersion] = useState('');
+  const [logPath, setLogPath] = useState('');
 
   // ダイアログを開いた時に設定をロード
   useEffect(() => {
@@ -58,6 +59,7 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
     GetFont(effectiveTheme).then(f => { if (f) setFont(f); }).catch(() => {});
 
     Version().then(v => setVersion(v || '')).catch(() => {});
+    LogPath().then(p => setLogPath(p || '')).catch(() => {});
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // テーマ変更時にフォントを再読み込み
@@ -215,6 +217,17 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
               <Typography sx={{ fontSize: '16px', fontWeight: 'bold', color: 'var(--text-primary)', mb: 2 }}>
                 Binder Lite {version && `v${version}`}
               </Typography>
+
+              {logPath && (
+                <Box sx={{ mb: 2 }}>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', mb: 0.5 }}>
+                    {t('lite.logFile')}
+                  </Typography>
+                  <Typography sx={{ fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-secondary)', userSelect: 'text', wordBreak: 'break-all' }}>
+                    {logPath}
+                  </Typography>
+                </Box>
+              )}
 
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', mb: 0.5 }}>
                 {t('lite.license')}

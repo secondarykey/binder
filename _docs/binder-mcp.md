@@ -205,5 +205,5 @@ AI アシスタントは binder-mcp.exe を使わない（2026-11-30 から。[a
 | `binder is required` | `-binder` を書いていない・モデルがパスを渡していない。`list_binders` を使うように頼むか、`-binder` を書く |
 | `old_text was not found` / `matches N places` | モデルが本文を写し間違えた・短すぎた。モデルは読み直してやり直す（失敗しても何も書かれていない） |
 
-ログは Binder と同じ `%TEMP%\binder\binder_<日付>.log` に `binder-mcp:` の行で出る（開いた・閉じた・閉じるときに記録した）。
+ログは Binder と同じフォルダの `%TEMP%\binder\binder-mcp_<日付>.log` に `binder-mcp:` の行で出る（開いた・閉じた・閉じるときに記録した。0.19.0 までは Binder と同じ `binder_<日付>.log`）。
 分けたいときは、aibow の設定の `env` に `"BINDER_LOG_DIR": "D:/tmp/binder-mcp-log"` を書く。`-debug` を `args` に足すと細かく出る。

@@ -45,6 +45,12 @@ func (a *App) Version() string {
 	return a.version
 }
 
+// LogPath は今のログファイル（binder-lite_<日付>.log）の場所を返す。
+// Lite にはログ画面が無いので、設定画面に出して開けるようにする。まだ 1 行も書いていなければ空
+func (a *App) LogPath() string {
+	return log.Path()
+}
+
 // ReadFile は指定パスのファイル内容をテキストとして返す。
 func (a *App) ReadFile(path string) (string, error) {
 	defer log.PrintTrace(log.Func("ReadFile()", path))

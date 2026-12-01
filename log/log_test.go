@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -206,26 +207,26 @@ func TestRemoveLeftovers(t *testing.T) {
 	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.Local)
 	old := now.AddDate(0, 0, -20)
 	files := map[string]bool{ // 名前 → 消えるか
-		"20261006.log":                       false, // 頭の文字が無かったころのもの・10 日目（残す一番古い日）
-		"20261005.log":                       true,  // 頭の文字が無かったころのもの・11 日目
-		FilePrefix + "_20261001.log":         false, // RollingFileWriter が片付ける
-		"memo.log":                           false, // 日付ではない
-		FilePrefix + "_memo.log":             false,
-		crashPrefix + "20261001-120000.log":  false, // 改名した異常終了の記録
-		crashPrefix + crashPIDMark + "1.log": true,  // 中身の無い古い書き出し先
-		crashPrefix + crashPIDMark + "2.log": false, // 中身があるもの（次の CatchCrash が改名する）
-		crashPrefix + crashPIDMark + "3.log": false, // 中身の無い新しい書き出し先（動いているプロセスのもの）
+		"20261006.log":                         false, // 頭の文字が無かったころのもの・10 日目（残す一番古い日）
+		"20261005.log":                         true,  // 頭の文字が無かったころのもの・11 日目
+		FilePrefix + "_20261001.log":           false, // RollingFileWriter が片付ける
+		"memo.log":                             false, // 日付ではない
+		FilePrefix + "_memo.log":               false,
+		crashPrefix() + "20261001-120000.log":  false, // 改名した異常終了の記録
+		crashPrefix() + crashPIDMark + "1.log": true,  // 中身の無い古い書き出し先
+		crashPrefix() + crashPIDMark + "2.log": false, // 中身があるもの（次の CatchCrash が改名する）
+		crashPrefix() + crashPIDMark + "3.log": false, // 中身の無い新しい書き出し先（動いているプロセスのもの）
 	}
 	for name := range files {
 		body := []byte("x")
-		if name == crashPrefix+crashPIDMark+"1.log" || name == crashPrefix+crashPIDMark+"3.log" {
+		if name == crashPrefix()+crashPIDMark+"1.log" || name == crashPrefix()+crashPIDMark+"3.log" {
 			body = nil
 		}
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, body, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if name != crashPrefix+crashPIDMark+"3.log" {
+		if name != crashPrefix()+crashPIDMark+"3.log" {
 			if err := os.Chtimes(path, old, old); err != nil {
 				t.Fatal(err)
 			}
@@ -287,5 +288,49 @@ func TestInitKeepDays(t *testing.T) {
 	}
 	if !exists(kept) {
 		t.Errorf("%s が残っていない", kept)
+	}
+}
+
+// Prefix を渡すと、ログファイルも異常終了の記録もその頭で作り、ほかのアプリ（Binder）の記録には触らないこと。
+func TestInitPrefix(t *testing.T) {
+	dir := t.TempDir()
+	keepDefault(t)
+	t.Cleanup(func() { filePrefix = FilePrefix })
+
+	// Binder が前に落ちたときの記録（中身あり）。Lite の CatchCrash は前回の記録として拾わない
+	binderCrash := filepath.Join(dir, FilePrefix+"_crash_"+crashPIDMark+"1.log")
+	if err := os.WriteFile(binderCrash, []byte("panic: binder\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	logs, err := Init(Options{Dir: dir, Prefix: LiteFilePrefix})
+	if err != nil {
+		t.Fatalf("Init() error: %+v", err)
+	}
+	Warnf("lite %d", 1)
+	p := Path()
+	if !strings.HasPrefix(filepath.Base(p), LiteFilePrefix+"_") {
+		t.Errorf("Path() = %q, want %s_*.log", p, LiteFilePrefix)
+	}
+
+	c, previous, err := CatchCrash(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(previous) != 0 {
+		t.Errorf("Binder の記録を拾った: %q", previous)
+	}
+	own := filepath.Join(dir, LiteFilePrefix+"_crash_"+crashPIDMark+strconv.Itoa(os.Getpid())+".log")
+	if _, err := os.Stat(own); err != nil {
+		t.Errorf("Lite の書き出し先が無い: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := logs.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(binderCrash); err != nil {
+		t.Errorf("Binder の記録を触った: %v", err)
 	}
 }
