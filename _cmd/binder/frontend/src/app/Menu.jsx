@@ -15,7 +15,7 @@ import { SettingsApplications, LibraryBooks as LibraryBooksIcon, Search as Searc
 import LockIcon from '@mui/icons-material/Lock';
 import { useReadOnly } from '../readOnly';
 import { OpenSearchWindow, OpenAgentWindow } from '../../bindings/main/window';
-import { GetAgent } from '../../bindings/binder/api/app';
+import { GetBinderAgent } from '../../bindings/binder/api/app';
 import { Events } from '@wailsio/runtime';
 import TemplateTree from './TemplateTree';
 
@@ -76,7 +76,7 @@ function Menu(props) {
   //メニュー非表示用のクラス
   const [menuClasses, setMenuClasses] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // Binder から頼む（_docs/ai-editing.md）。コマンドが設定されているときだけボタンを出す
+  // Binder から頼む（_docs/ai-editing.md）。開いているバインダーで使うもののコマンドが設定されているときだけボタンを出す
   const [agentReady, setAgentReady] = useState(false);
   // イベントハンドラ内で最新の開閉状態を参照するための ref
   const menuOpenRef = useRef(true);
@@ -120,15 +120,17 @@ function Menu(props) {
     }
   });
 
+  const loadAgent = () => {
+    GetBinderAgent().then((a) => setAgentReady(!!a?.program?.trim())).catch(() => setAgentReady(false));
+  };
   useEffect(() => {
-    const loadAgent = () => {
-      GetAgent().then((a) => setAgentReady(!!a?.program?.trim())).catch(() => setAgentReady(false));
-    };
     loadAgent();
-    // 設定画面で保存したとき
+    // 設定画面（アプリ設定・バインダー設定）で保存したとき
     const off = Events.On("binder:agent:changed", loadAgent);
     return () => off();
   }, []);
+  // 別のバインダーを開いたとき（使うものはバインダーごとに違う）
+  useEventListener(Event.ChangeAddress, loadAgent);
 
   useEffect(() => {
     const offOpen = Events.On("binder:search:open", () => setSearchOpen(true));

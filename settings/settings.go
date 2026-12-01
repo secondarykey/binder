@@ -42,8 +42,13 @@ type Setting struct {
 	// TrustedBinders はプレビューでスクリプトを動かしてよいバインダーのディレクトリパス。
 	// バインダーの中に置くと取り込んだ相手が書き換えられるため、アプリ側に持つ。
 	TrustedBinders []string `json:"trustedBinders,omitempty"`
-	// Agent は Binder から頼むときに起動する外のエージェントの CLI（agent.go）
+	// Agent は、エージェントを 1 つだけ持っていたころの設定。Get() が読んだときに Agents へ移し、もう書かない（agent.go の migrateAgent）
 	Agent *Agent `json:"agent,omitempty"`
+	// Agents は Binder から頼むときに起動する外のエージェントの CLI の一覧（agent.go）
+	Agents []*Agent `json:"agents,omitempty"`
+	// BinderAgents はバインダーごとに、どのエージェントを使うか（Agent.ID）。選んでいなければ既定を使う（agent.go の ResolveAgent）。
+	// キーはバインダーのディレクトリ（絶対パス）。エージェントは PC ごとの設定なので binder.json には置かない
+	BinderAgents map[string]string `json:"binderAgents,omitempty"`
 	// AgentDirs はバインダーごとに、Binder から頼むときにエージェントへ読ませるフォルダ（agent.go）。
 	// キーはバインダーのディレクトリ（絶対パス）。PC ごとのパスなので binder.json には置かない
 	AgentDirs map[string][]string `json:"agentDirs,omitempty"`
@@ -249,6 +254,7 @@ func Get() *Setting {
 	if pSet.AutoSave.IntervalMinutes <= 0 {
 		pSet.AutoSave.IntervalMinutes = DefaultAutoSaveInterval
 	}
+	pSet.migrateAgent()
 	return pSet
 }
 

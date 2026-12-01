@@ -11,11 +11,12 @@ import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetBinderAgent, GetAgents } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
 import { loadMarked, createMarkdown } from '../agentMarkdown';
+import { agentLabel } from '../agentName';
 
 import '../assets/App.css';
 import '../assets/AgentApp.css';
@@ -85,6 +86,8 @@ function AgentApp() {
   // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）
   const [dirs, setDirs] = useState([]);
   const [dirsError, setDirsError] = useState("");
+  // このバインダーで使う AI アシスタントの名前（アプリ設定に 2 つ以上あるときだけタイトルに出す）
+  const [agentName, setAgentName] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）
   const startedRef = useRef(false);
   const timerRef = useRef(null);
@@ -100,6 +103,17 @@ function AgentApp() {
   useEffect(() => {
     loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
     GetAgentDirs().then((d) => setDirs(d || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const loadAgent = () => {
+      Promise.all([GetBinderAgent(), GetAgents()]).then(([a, list]) => {
+        setAgentName(a && (list || []).length > 1 ? agentLabel(a, t) : "");
+      }).catch(() => setAgentName(""));
+    };
+    loadAgent();
+    // 設定画面（アプリ設定・バインダー設定）で保存したとき
+    return Events.On("binder:agent:changed", loadAgent);
   }, []);
 
   const saveDirs = (next) => {
@@ -219,6 +233,9 @@ function AgentApp() {
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
+        {agentName && (
+          <Typography variant="body2" noWrap data-testid="agent-name" sx={{ ml: 1, color: 'var(--text-muted)' }}>{agentName}</Typography>
+        )}
         <div style={{ flex: 1 }} />
 
         <Tooltip title={t("agent.end")}>

@@ -72,13 +72,15 @@ func agentHelper(t *testing.T, mode string, args string) {
 	if err != nil {
 		t.Fatalf("os.Executable() error: %v", err)
 	}
-	if err := settings.SaveAgent(&settings.Agent{
+	if err := settings.SaveAgents([]*settings.Agent{{
+		ID:      "helper",
+		Default: true,
 		Program: exe,
 		Args:    "-test.run=^TestAgentHelperProcess$ -- " + args,
-	}); err != nil {
-		t.Fatalf("SaveAgent() error: %v", err)
+	}}); err != nil {
+		t.Fatalf("SaveAgents() error: %v", err)
 	}
-	t.Cleanup(func() { settings.SaveAgent(nil) })
+	t.Cleanup(func() { settings.SaveAgents(nil) })
 }
 
 // openAgentBinder はテスト用のバインダーを作り、読み取り専用で開いた App を返す（頼む前の状態）。
@@ -158,7 +160,7 @@ func TestRunAgentNeedsHandOver(t *testing.T) {
 
 func TestRunAgentNotSet(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_notset", true)
-	settings.SaveAgent(nil)
+	settings.SaveAgents(nil)
 	if _, err := app.runAgent("x", "", "", "", false); !errors.Is(err, ErrAgentNotSet) {
 		t.Fatalf("runAgent() error = %v, want ErrAgentNotSet", err)
 	}
@@ -280,7 +282,7 @@ func TestRunAgentContinue(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_continue", true)
 	agentHelper(t, "ok", "first ${prompt}")
 	exe, _ := os.Executable()
-	first := settings.GetAgent()
+	first := settings.GetAgents()[0]
 
 	run := func(continued bool) string {
 		t.Helper()
@@ -300,7 +302,7 @@ func TestRunAgentContinue(t *testing.T) {
 	if got := run(true); got != "first" {
 		t.Errorf("続けるときの引数が空なのに %q で起動した", got)
 	}
-	settings.SaveAgent(&settings.Agent{Program: exe, Args: first.Args, ContinueArgs: "-test.run=^TestAgentHelperProcess$ -- second ${prompt}"})
+	settings.SaveAgents([]*settings.Agent{{ID: first.ID, Program: exe, Args: first.Args, ContinueArgs: "-test.run=^TestAgentHelperProcess$ -- second ${prompt}"}})
 	if got := run(false); got != "first" {
 		t.Errorf("1 通目が %q で起動した", got)
 	}
@@ -397,10 +399,14 @@ func TestContinueTokens(t *testing.T) {
 func TestRunAgentContinueArgs(t *testing.T) {
 	app, _ := openAgentBinder(t, "agent_continue_args", true)
 	agentHelper(t, "ok", "${prompt} --mcp-config ${mcpConfig}")
-	cfg := settings.GetAgent()
+	cfg := settings.GetAgents()[0]
 	cfg.ContinueArgs = "${args} --continue"
-	if err := settings.SaveAgent(cfg); err != nil {
+	if err := settings.SaveAgents([]*settings.Agent{cfg}); err != nil {
 		t.Fatal(err)
+	}
+	// 1 通目（続けるのは、前に同じエージェントを起動したときだけ）
+	if _, err := app.RunAgent("x", "", "", "", false); err != nil {
+		t.Fatalf("RunAgent() error: %v", err)
 	}
 	res, err := app.RunAgent("x", "", "", "", true)
 	if err != nil {
@@ -427,4 +433,77 @@ func sameDir(a, b string) bool {
 		return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 	}
 	return strings.EqualFold(ea, eb)
+}
+
+// バインダーごとに選んだエージェントで起動する。選んでいなければ既定。途中で替えたら続けずに起動する
+func TestRunAgentBinderAgent(t *testing.T) {
+	app, dir := openAgentBinder(t, "agent_select", true)
+	other, _ := openAgentBinder(t, "agent_select_other", true)
+	t.Setenv(agentHelperEnv, "ok")
+	exe, _ := os.Executable()
+	helper := func(word string) string { return "-test.run=^TestAgentHelperProcess$ -- " + word + " ${prompt}" }
+	if err := settings.SaveAgents([]*settings.Agent{
+		{ID: "a", Name: "A", Program: exe, Args: helper("a"), ContinueArgs: helper("a-continue")},
+		{ID: "b", Name: "B", Default: true, Program: exe, Args: helper("b"), ContinueArgs: helper("b-continue")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settings.SaveAgents(nil) })
+
+	run := func(app *App, continued bool) string {
+		t.Helper()
+		res, err := app.RunAgent("x", "", "", "", continued)
+		if err != nil {
+			t.Fatalf("RunAgent() error: %v", err)
+		}
+		var out struct {
+			Args []string `json:"args"`
+		}
+		if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil || len(out.Args) == 0 {
+			t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+		}
+		return out.Args[0]
+	}
+
+	// 選んでいなければ既定
+	if id, err := app.GetBinderAgentID(); err != nil || id != "" {
+		t.Fatalf("GetBinderAgentID() = %q, %v", id, err)
+	}
+	if got := app.GetBinderAgent(); got == nil || got.ID != "b" {
+		t.Fatalf("GetBinderAgent() = %+v, want b", got)
+	}
+	if got := run(app, false); got != "b" {
+		t.Errorf("既定で %q が起動した", got)
+	}
+	if got := run(app, true); got != "b-continue" {
+		t.Errorf("続けて %q が起動した", got)
+	}
+
+	// 会話の途中で替えると、続けずに替えた先で起動する。その次からは続ける
+	if err := app.SaveBinderAgentID("a"); err != nil {
+		t.Fatalf("SaveBinderAgentID() error: %v", err)
+	}
+	if got := run(app, true); got != "a" {
+		t.Errorf("替えたあとに %q が起動した（続けない）", got)
+	}
+	if got := run(app, true); got != "a-continue" {
+		t.Errorf("替えたあとの 2 通目で %q が起動した", got)
+	}
+
+	// 選んだのはこのバインダーだけ。キーは絶対パス
+	if got := other.GetBinderAgent(); got == nil || got.ID != "b" {
+		t.Errorf("ほかのバインダーの GetBinderAgent() = %+v", got)
+	}
+	abs, _ := filepath.Abs(dir)
+	if id := settings.GetBinderAgentID(filepath.Clean(abs)); id != "a" {
+		t.Errorf("設定のキーが絶対パスでない: %#v", settings.Get().BinderAgents)
+	}
+
+	// 選択を消すと既定に戻る
+	if err := app.SaveBinderAgentID(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.GetBinderAgent(); got == nil || got.ID != "b" {
+		t.Errorf("消したあとの GetBinderAgent() = %+v", got)
+	}
 }

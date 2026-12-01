@@ -30,7 +30,8 @@
 - RemoteSetting.jsx — リモートの一覧・追加・編集・削除ダイアログ
 - PluginSetting.jsx / RootFileSetting.jsx — バインダー設定のタブ（プラグイン / ルートファイル）
 - AppPluginSetting.jsx — アプリ設定のプラグインタブ
-- AgentSetting.jsx — アプリ設定のエージェントタブ（Binder から頼む。`_docs/ai-editing.md` の「Binder から頼む」）
+- AgentSetting.jsx — アプリ設定のエージェントタブ（Binder から頼む。`_docs/ai-editing.md` の「Binder から頼む」）。幾つも持て、星で既定を選ぶ
+- BinderAgentSetting.jsx — バインダー設定の AI アシスタントタブ。このバインダーで使うものを選ぶ（アプリの設定に保存。`_docs/ai-editing.md` の「AI アシスタントを幾つも持つ」）
 - ModifiedMenu.jsx / UnpublishedMenu.jsx — 未記録一覧・未公開一覧
 - PublishRefsDialog.jsx — ノートの公開時に、まだ公開していない参照先（図・アセット・レイヤー）を一緒に公開するかを選ぶダイアログ（`usePublishRefsDialog` で Promise として使う）。公開する 1 件の描画は `src/publish-items.js`（`_docs/publish-design.md`）
 

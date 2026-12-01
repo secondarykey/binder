@@ -7,6 +7,7 @@ import { DialogErrorContext } from '../dialogs/components/DialogError';
 const config = vi.fn(() => Promise.resolve({}));
 const trusted = vi.fn(() => Promise.resolve(false));
 const setTrusted = vi.fn(() => Promise.resolve());
+const agents = vi.fn(() => Promise.resolve([]));
 
 vi.mock('../../bindings/binder/api/app', () => ({
   GetConfig: vi.fn(() => config()),
@@ -16,12 +17,14 @@ vi.mock('../../bindings/binder/api/app', () => ({
   GetAllowedCDNs: vi.fn(() => Promise.resolve([])),
   IsBinderTrusted: vi.fn(() => trusted()),
   SetBinderTrusted: vi.fn((v) => setTrusted(v)),
+  GetAgents: vi.fn(() => agents()),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFileContent: vi.fn(() => Promise.resolve('')),
 }));
 vi.mock('../dialogs/PluginSetting', () => ({ default: () => <div>PluginSetting</div> }));
 vi.mock('../dialogs/RootFileSetting', () => ({ default: () => <div>RootFileSetting</div> }));
+vi.mock('../dialogs/BinderAgentSetting', () => ({ default: () => <div>BinderAgentSetting</div> }));
 
 import Binder from '../dialogs/Binder';
 import MarkedScript from '../components/editor/engines/Marked';
@@ -103,5 +106,19 @@ describe('Binder', () => {
 
     await waitFor(() => expect(setTrusted).toHaveBeenCalledWith(false));
     await waitFor(() => expect(Events.Emit).toHaveBeenCalledWith('binder:preview:trustChanged', false));
+  });
+
+  // AI アシスタントのタブは、アプリ設定に足したものがあるときだけ出す
+  it('AI アシスタントがあるときだけ選ぶタブを出す', async () => {
+    renderBinder();
+    await waitFor(() => expect(agents).toHaveBeenCalled());
+    expect(screen.queryByText('binder.agent')).toBeNull();
+  });
+
+  it('AI アシスタントのタブで選ぶ画面を出す', async () => {
+    agents.mockResolvedValueOnce([{ id: 'a', name: 'A', program: 'a' }]);
+    renderBinder();
+    fireEvent.click(await screen.findByText('binder.agent'));
+    expect(screen.getByText('BinderAgentSetting')).toBeTruthy();
   });
 });

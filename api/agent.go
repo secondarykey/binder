@@ -62,27 +62,67 @@ type agentRun struct {
 type agentState struct {
 	mu  sync.Mutex
 	run *agentRun
+	// lastID は前に起動したエージェントの ID。会話の途中で使うものが替わったら、続けずに新しい会話で起動する
+	// （替えた先の CLI の「続ける」は、そのエージェントの別の会話に続いてしまう）
+	lastID string
 }
 
-// GetAgent はエージェントの設定を返す。
-func (a *App) GetAgent() *settings.Agent {
-	defer log.PrintTrace(log.Func("GetAgent()"))
-	return settings.GetAgent()
+// GetAgents はエージェントの一覧を返す（アプリの設定）。
+func (a *App) GetAgents() []*settings.Agent {
+	defer log.PrintTrace(log.Func("GetAgents()"))
+	return settings.GetAgents()
 }
 
-// SaveAgent はエージェントの設定を保存する。
-func (a *App) SaveAgent(ag *settings.Agent) error {
-	defer log.PrintTrace(log.Func("SaveAgent()"))
-	if err := settings.SaveAgent(ag); err != nil {
+// SaveAgents はエージェントの一覧を保存する。ID が空のもの（足したもの）には付ける。
+func (a *App) SaveAgents(list []*settings.Agent) error {
+	defer log.PrintTrace(log.Func("SaveAgents()"))
+	if err := settings.SaveAgents(list); err != nil {
 		log.PrintStackTrace(err)
 		return userError(err)
 	}
 	return nil
 }
 
+// GetBinderAgentID は、開いているバインダーで使うと選んだエージェントの ID を返す。選んでいなければ空（既定を使う）。
+func (a *App) GetBinderAgentID() (string, error) {
+	defer log.PrintTrace(log.Func("GetBinderAgentID()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return "", userError(err)
+	}
+	return settings.GetBinderAgentID(key), nil
+}
+
+// SaveBinderAgentID は、開いているバインダーで使うエージェントを保存する。空なら既定を使う。
+// 読み取り専用で開いていても保存できる（アプリの設定に書く）。
+func (a *App) SaveBinderAgentID(id string) error {
+	defer log.PrintTrace(log.Func("SaveBinderAgentID()", id))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return userError(err)
+	}
+	if err := settings.SaveBinderAgentID(key, id); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
+}
+
+// GetBinderAgent は、開いているバインダーで使うエージェントを返す（選んだもの → 既定 → 先頭）。
+// 1 つも無ければ nil。バインダーを開いていなければ既定を返す。
+func (a *App) GetBinderAgent() *settings.Agent {
+	defer log.PrintTrace(log.Func("GetBinderAgent()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		key = ""
+	}
+	return settings.ResolveAgent(key)
+}
+
 // RunAgent は設定のコマンドを起動し、終わるまで待って出力を返す。
 // prompt は頼んだこと、mode と id は開いているノート・図（無ければ空）、selection は選んでいる範囲の文。
 // continued は同じ会話の 2 通目からか（続けるときの引数が設定されていれば、それで起動する）。
+// 起動するのは、開いているバインダーで使うエージェント（settings.ResolveAgent）。前と違うものなら続けずに起動する。
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
 // 引数に ${mcpConfig} があれば、起動の前にアプリの中の MCP を立て、そこへつなぐ設定を渡す。CLI が終わったら止める。
@@ -111,10 +151,17 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("filepath.Abs() error: %w", err)
 	}
 
-	cfg := settings.GetAgent()
-	if strings.TrimSpace(cfg.Program) == "" {
+	cfg := settings.ResolveAgent(filepath.Clean(dir))
+	if cfg == nil || strings.TrimSpace(cfg.Program) == "" {
 		return nil, ErrAgentNotSet
 	}
+
+	a.agent.mu.Lock()
+	if continued && a.agent.lastID != cfg.ID {
+		log.Info("RunAgent: 使うエージェントが替わったので、新しい会話で起動します", "agent", cfg.ID)
+		continued = false
+	}
+	a.agent.mu.Unlock()
 
 	argsStr := cfg.Args
 	tokens := splitArgs(cfg.Args)
@@ -180,9 +227,10 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("command start error: %w", err)
 	}
 	a.agent.run = run
+	a.agent.lastID = cfg.ID
 	a.agent.mu.Unlock()
 
-	log.Info("RunAgent: 起動しました", "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
+	log.Info("RunAgent: 起動しました", "agent", cfg.Name, "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
 	waitErr := cmd.Wait()
 
 	a.agent.mu.Lock()

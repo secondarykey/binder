@@ -7,6 +7,8 @@ vi.mock('../../bindings/binder/api/app', () => ({
   StopAgent: vi.fn(() => Promise.resolve()),
   GetAgentDirs: vi.fn(() => Promise.resolve([])),
   SaveAgentDirs: vi.fn(() => Promise.resolve()),
+  GetBinderAgent: vi.fn(() => Promise.resolve({ id: 'a', name: 'Claude', program: 'claude' })),
+  GetAgents: vi.fn(() => Promise.resolve([{ id: 'a', name: 'Claude', program: 'claude' }])),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFolder: vi.fn(() => Promise.resolve('')),
@@ -23,7 +25,7 @@ vi.mock('../agentBridge', () => ({
   AgentEnd: 'binder:agent:end',
 }));
 
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetBinderAgent, GetAgents } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
 import AgentApp, { formatElapsed, dirLabel } from '../app/AgentApp';
@@ -189,4 +191,19 @@ describe('AgentApp', () => {
     send('a');
     await waitFor(() => expect(screen.getAllByText(/not set|unexpected/).length).toBeGreaterThan(0));
   });
+
+  // アプリ設定に 2 つ以上あるときだけ、このバインダーで使うものの名前をタイトルに出す
+  it('AI アシスタントが 2 つ以上あれば使うものの名前を出す', async () => {
+    GetAgents.mockResolvedValueOnce([{ id: 'a', name: 'Claude', program: 'claude' }, { id: 'b', name: 'Other', program: 'o' }]);
+    render(<AgentApp />);
+    expect(await screen.findByTestId('agent-name')).toHaveTextContent('Claude');
+    expect(Events.On).toHaveBeenCalledWith('binder:agent:changed', expect.any(Function));
+  });
+
+  it('AI アシスタントが 1 つなら名前を出さない', async () => {
+    render(<AgentApp />);
+    await waitFor(() => expect(GetBinderAgent).toHaveBeenCalled());
+    expect(screen.queryByTestId('agent-name')).toBeNull();
+  });
 });
+

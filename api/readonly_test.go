@@ -84,7 +84,8 @@ var readOnlyAppMethods = []string{
 	"GetSnippets", "SaveSnippets",
 	// Binder から頼む（agent.go）。RunAgent は読み取り専用で開いているときに呼ぶもので、Binder 自身は書かない
 	// （書くのは起動した CLI の binder-mcp）
-	"GetAgent", "SaveAgent", "RunAgent", "StopAgent", "GetAgentDirs", "SaveAgentDirs",
+	"GetAgents", "SaveAgents", "GetBinderAgentID", "SaveBinderAgentID", "GetBinderAgent",
+	"RunAgent", "StopAgent", "GetAgentDirs", "SaveAgentDirs",
 }
 
 // readOnlyLifecycleMethods はバインダーを開く・閉じる・作るもの。このテストでは呼ばない。
