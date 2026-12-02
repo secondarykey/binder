@@ -890,6 +890,7 @@
         "license" : "License",
         "thirdPartyLicense" : "Third Party Licenses",
         "logFile" : "Log File",
+        "logPathCopied" : "Copied",
         "openNewWindow" : "Open in New Window",
         "copyTab" : "Copy Tab",
         "pasteTab" : "Paste Tab",

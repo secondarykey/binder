@@ -890,6 +890,7 @@
         "license" : "ライセンス",
         "thirdPartyLicense" : "サードパーティライセンス",
         "logFile" : "ログファイル",
+        "logPathCopied" : "コピーしました",
         "openNewWindow" : "新しいウィンドウで開く",
         "copyTab" : "コピー",
         "pasteTab" : "貼り付け",
