@@ -225,7 +225,7 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 		}
 
 		// Structure作成（ParentIdはフロントから渡される）
-		err = b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias)
+		err = b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias, a.Private)
 		if err != nil {
 			b.undoCreate("asset", a.Id)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)
@@ -331,7 +331,7 @@ func (b *Binder) AddTextAsset(parentId string, isPrivate bool) (*json.Asset, err
 		return nil, xerrors.Errorf("db.InsertAsset() error: %w", err)
 	}
 
-	if err := b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias); err != nil {
+	if err := b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias, a.Private); err != nil {
 		b.undoCreate("asset", a.Id)
 		return nil, xerrors.Errorf("createStructure() error: %w", err)
 	}
@@ -661,7 +661,7 @@ func (b *Binder) MigrateAssetToNote(assetId string, deleteAsset bool) (*json.Not
 	}
 
 	// Structure作成
-	err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias)
+	err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias, n.Private)
 	if err != nil {
 		b.undoCreate("note", n.Id, fn)
 		return nil, xerrors.Errorf("createStructure() error: %w", err)

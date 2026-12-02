@@ -116,6 +116,47 @@ func TestEditDiagramDefaultStyleTemplate(t *testing.T) {
 	}
 }
 
+// 作るときに渡した非公開は残る（画面は親の非公開を渡して引き継ぐ。前は Structure に入らず消えていた）
+func TestCreateKeepsPrivate(t *testing.T) {
+	b := test.CreateBinder(t, "create_keeps_private")
+	defer b.Close()
+
+	parent := createDiagram(t, b).ParentId
+
+	n, err := b.EditNote(&json.Note{ParentId: parent, Name: "PrivateNote", Private: true}, "")
+	if err != nil {
+		t.Fatalf("EditNote() error: %v", err)
+	}
+	if got, err := b.GetNote(n.Id); err != nil || !got.Private {
+		t.Errorf("note Private = %v (err %v), want true", got != nil && got.Private, err)
+	}
+
+	d, err := b.EditDiagram(&json.Diagram{ParentId: parent, Name: "PrivateDiagram", Private: true})
+	if err != nil {
+		t.Fatalf("EditDiagram() error: %v", err)
+	}
+	if got, err := b.GetDiagram(d.Id); err != nil || !got.Private {
+		t.Errorf("diagram Private = %v (err %v), want true", got != nil && got.Private, err)
+	}
+
+	a, err := b.AddTextAsset(parent, true)
+	if err != nil {
+		t.Fatalf("AddTextAsset() error: %v", err)
+	}
+	if got, err := b.GetAsset(a.Id); err != nil || !got.Private {
+		t.Errorf("asset Private = %v (err %v), want true", got != nil && got.Private, err)
+	}
+
+	// 渡さなければ公開のまま
+	pub, err := b.EditNote(&json.Note{ParentId: parent, Name: "PublicNote"}, "")
+	if err != nil {
+		t.Fatalf("EditNote() error: %v", err)
+	}
+	if got, err := b.GetNote(pub.Id); err != nil || got.Private {
+		t.Errorf("public note Private = %v (err %v), want false", got != nil && got.Private, err)
+	}
+}
+
 func TestRemoveDiagram(t *testing.T) {
 	b := test.CreateBinder(t, "remove_diagram")
 	defer b.Close()

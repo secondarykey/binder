@@ -52,7 +52,7 @@ func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
 		}
 
 		// Structure作成
-		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias)
+		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias, d.Private)
 		if err != nil {
 			b.undoCreate("diagram", d.Id, f)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)

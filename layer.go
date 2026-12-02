@@ -107,7 +107,7 @@ func (b *Binder) EditLayer(l *json.Layer) (*json.Layer, error) {
 			return nil, xerrors.Errorf("db.InsertLayer() error: %w", err)
 		}
 
-		err = b.createStructure(l.Id, l.ParentId, "layer", l.Name, l.Detail, l.Alias)
+		err = b.createStructure(l.Id, l.ParentId, "layer", l.Name, l.Detail, l.Alias, l.Private)
 		if err != nil {
 			b.undoCreate("layer", l.Id, f)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)
