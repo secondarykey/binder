@@ -11,7 +11,10 @@ import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID } from '../../bindings/binder/api/app';
+import {
+  RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
+  GetAgentConversation, EndAgentConversation,
+} from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
@@ -34,6 +37,26 @@ export function formatElapsed(sec) {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * CLI の結果を画面のやり取りにする。止めた・失敗したときは標準エラーも並べる。
+ * r は RunAgent の結果（output）か、記録のやり取り（text）
+ */
+export function agentMessage(r, t) {
+  let status;
+  if (r.stopped) status = t("agent.stopped");
+  else if (r.exitCode) status = t("agent.failed", { code: r.exitCode });
+  let text = (r.output ?? r.text) || "";
+  if ((r.stopped || r.exitCode) && r.errorOutput) {
+    text = text ? text + "\n\n" + r.errorOutput : r.errorOutput;
+  }
+  return { role: 'agent', text, status };
+}
+
+/** やり取りの記録（GetAgentConversation）を画面のやり取りにする */
+export function conversationMessages(conv, t) {
+  return (conv?.messages || []).map((m) => (m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" }));
 }
 
 // Go が会話のウィンドウが前面に戻ったときに送る（IME の状態を戻すため。メインウィンドウの binder:window:focus と同じ）
@@ -68,7 +91,8 @@ function AgentReply({ text, render }) {
  * 設定のコマンド（外のエージェントの CLI）を起動して返事を待つ。2 通目からは続けるときの引数で起動する。
  * 返事が来たら、メインウィンドウは読み取り専用のまま読み直す（エージェントの変更が見える）。
  * 「会話を終える」かウィンドウを閉じると、メインウィンドウは書ける形で開き直し、記録を知らせる。
- * やり取りは画面に並べるだけで、中身は CLI が覚えている（閉じたら消える）。
+ * やり取りは Go がバインダーごとに記録する（RunAgent）。ウィンドウを閉じても消えず、開き直すと前のやり取りを並べ、続きから頼める。
+ * 中身（前の話の内容）は CLI が覚えている。「会話を終える」で記録を消し、次は新しい会話。
  */
 function AgentApp() {
   const { t } = useTranslation();
@@ -90,8 +114,10 @@ function AgentApp() {
   // 1 つ以上あればタイトルに出して選べる（1 つでも、何で動くかが見えるように出す）。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
   const [agents, setAgents] = useState([]);
   const [agentId, setAgentId] = useState("");
-  // 会話の 2 通目からか（続けるときの引数で起動する）
+  // 会話の 2 通目からか（続けるときの引数で起動する）。前の会話の記録があれば、開いたときから続き
   const startedRef = useRef(false);
+  // 前の会話の記録を読む Promise。送るときは読み終えるのを待つ（読む前に送ると、新しい会話で前の記録を置き換えてしまう）
+  const loadRef = useRef(Promise.resolve());
   const timerRef = useRef(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -105,6 +131,16 @@ function AgentApp() {
   useEffect(() => {
     loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
     GetAgentDirs().then((d) => setDirs(d || [])).catch(() => {});
+    // 前の会話（ウィンドウを閉じても、起動し直しても残っている）。読めなければ新しい会話から
+    // 読み終える前に送ったものは、前のやり取りの後ろに並べる
+    loadRef.current = GetAgentConversation().then((conv) => {
+      const list = conversationMessages(conv, t);
+      if (list.length > 0) {
+        startedRef.current = true;
+        setMessages((prev) => [...list, ...prev]);
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -201,6 +237,8 @@ function AgentApp() {
     setStopping(false);
     changeRunning(true);
     try {
+      // 前の会話の記録を読み終えてから（続けるかが決まる）
+      await loadRef.current;
       // 読み取り専用にしてもらい（済んでいれば何もしない）、メインウィンドウで見ているものを受け取る
       const hand = await request(AgentHandover);
       if (!hand.ok) {
@@ -210,15 +248,7 @@ function AgentApp() {
       const target = hand.target || {};
       const res = await RunAgent(text, target.mode ?? "", target.id ?? "", target.selection ?? "", startedRef.current);
       startedRef.current = true;
-
-      let status;
-      if (res.stopped) status = t("agent.stopped");
-      else if (res.exitCode !== 0) status = t("agent.failed", { code: res.exitCode });
-      let body = res.output || "";
-      if ((res.stopped || res.exitCode !== 0) && res.errorOutput) {
-        body = body ? body + "\n\n" + res.errorOutput : res.errorOutput;
-      }
-      push({ role: 'agent', text: body, status });
+      push(agentMessage(res, t));
 
       // エージェントの変更をメインウィンドウに出す
       Events.Emit(AgentReload);
@@ -234,11 +264,13 @@ function AgentApp() {
     StopAgent().catch(() => {});
   };
 
-  // 会話を終える: 書ける形で開き直してもらい、やり取りを消す（次は新しい会話）
+  // 会話を終える: 書ける形で開き直してもらい、やり取りとその記録を消す（次は新しい会話）。
+  // ウィンドウを閉じるだけなら記録は残る（次に開いたときに続きから）
   const handleEnd = () => {
     Events.Emit(AgentEnd);
     startedRef.current = false;
     setMessages([]);
+    EndAgentConversation().catch((err) => push({ role: 'agent', text: '', status: parseError(err).body || String(err) }));
   };
 
   const handlePin = () => {

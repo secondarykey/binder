@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/xerrors"
 )
@@ -58,13 +59,11 @@ type agentRun struct {
 	stopped bool
 }
 
-// agentState は App が持つ、動いているエージェントの状態
+// agentState は App が持つ、動いているエージェントの状態。
+// 会話を続けているエージェントは、やり取りの記録（settings.AgentConversation）に持つ（ウィンドウを閉じても、起動し直しても続けられるように）
 type agentState struct {
 	mu  sync.Mutex
 	run *agentRun
-	// lastID は前に起動したエージェントの ID。会話の途中で使うものが替わったら、続けずに新しい会話で起動する
-	// （替えた先の CLI の「続ける」は、そのエージェントの別の会話に続いてしまう）
-	lastID string
 }
 
 // GetAgents はエージェントの一覧を返す（アプリの設定）。
@@ -122,7 +121,9 @@ func (a *App) GetBinderAgent() *settings.Agent {
 // RunAgent は設定のコマンドを起動し、終わるまで待って出力を返す。
 // prompt は頼んだこと、mode と id は開いているノート・図（無ければ空）、selection は選んでいる範囲の文。
 // continued は同じ会話の 2 通目からか（続けるときの引数が設定されていれば、それで起動する）。
-// 起動するのは、開いているバインダーで使うエージェント（settings.ResolveAgent）。前と違うものなら続けずに起動する。
+// 起動するのは、開いているバインダーで使うエージェント（settings.ResolveAgent）。
+// やり取りの記録が無いか、記録のエージェントと違うものなら続けずに起動する（替えた先の CLI の「続ける」は、その CLI の別の会話に続いてしまう）。
+// 頼んだ文と結果は、バインダーごとのやり取りの記録に足す（続けないときは新しい記録にする）。GetAgentConversation で読める。
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
 // 引数に ${mcpConfig} があれば、起動の前にアプリの中の MCP を立て、そこへつなぐ設定を渡す。CLI が終わったら止める。
@@ -151,17 +152,25 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("filepath.Abs() error: %w", err)
 	}
 
-	cfg := settings.ResolveAgent(filepath.Clean(dir))
+	key := filepath.Clean(dir)
+	cfg := settings.ResolveAgent(key)
 	if cfg == nil || strings.TrimSpace(cfg.Program) == "" {
 		return nil, ErrAgentNotSet
 	}
 
-	a.agent.mu.Lock()
-	if continued && a.agent.lastID != cfg.ID {
-		log.Info("RunAgent: 使うエージェントが替わったので、新しい会話で起動します", "agent", cfg.ID)
+	conv, err := settings.GetAgentConversation(key)
+	if err != nil {
+		// 読めない記録は捨てて、新しい会話にする（頼むことは止めない）
+		log.PrintStackTrace(err)
+		conv = nil
+	}
+	if continued && (conv == nil || conv.AgentID != cfg.ID) {
+		log.Info("RunAgent: 続けている会話の記録が無いか、使うエージェントが替わったので、新しい会話で起動します", "agent", cfg.ID)
 		continued = false
 	}
-	a.agent.mu.Unlock()
+	if !continued {
+		conv = &settings.AgentConversation{AgentID: cfg.ID}
+	}
 
 	argsStr := cfg.Args
 	tokens := splitArgs(cfg.Args)
@@ -227,10 +236,10 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("command start error: %w", err)
 	}
 	a.agent.run = run
-	a.agent.lastID = cfg.ID
 	a.agent.mu.Unlock()
 
 	log.Info("RunAgent: 起動しました", "agent", cfg.Name, "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
+	sent := time.Now()
 	waitErr := cmd.Wait()
 
 	a.agent.mu.Lock()
@@ -250,12 +259,56 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("command wait error: %w", waitErr)
 	}
 
-	return &json.AgentResult{
+	res := &json.AgentResult{
 		Output:      stdout.String(),
 		ErrorOutput: stderr.String(),
 		ExitCode:    code,
 		Stopped:     stopped,
-	}, nil
+	}
+
+	// CLI は頼んだ文を受け取ったので、止めた・失敗したときも記録に足す（CLI の会話にも残っている）。
+	// 記録できなくても、CLI がしたことは返す
+	conv.Messages = append(conv.Messages,
+		&settings.AgentMessage{Role: settings.AgentRoleUser, Text: prompt, Time: sent},
+		&settings.AgentMessage{Role: settings.AgentRoleAgent, Text: res.Output, ErrorOutput: res.ErrorOutput,
+			ExitCode: res.ExitCode, Stopped: res.Stopped, Time: time.Now()},
+	)
+	if err := settings.SaveAgentConversation(key, conv); err != nil {
+		log.PrintStackTrace(err)
+	}
+	return res, nil
+}
+
+// GetAgentConversation は、開いているバインダーで続けている会話の記録を返す。無ければ nil（次は新しい会話）。
+// 会話のウィンドウを開いたときに、前のやり取りを並べるのに使う。
+func (a *App) GetAgentConversation() (*settings.AgentConversation, error) {
+	defer log.PrintTrace(log.Func("GetAgentConversation()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return nil, userError(err)
+	}
+	conv, err := settings.GetAgentConversation(key)
+	if err != nil {
+		// 読めない記録は無いものとして扱う（次に頼んだときに新しい記録で置き換わる）
+		log.PrintStackTrace(err)
+		return nil, nil
+	}
+	return conv, nil
+}
+
+// EndAgentConversation は、開いているバインダーの会話の記録を消す（「会話を終える」。次は新しい会話）。
+// 読み取り専用で開いていても消せる（アプリの側の記録）。
+func (a *App) EndAgentConversation() error {
+	defer log.PrintTrace(log.Func("EndAgentConversation()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return userError(err)
+	}
+	if err := settings.DeleteAgentConversation(key); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
 }
 
 // StopAgent は動いているエージェントを止める（子のプロセスも一緒に止める）。動いていなければ何もしない。

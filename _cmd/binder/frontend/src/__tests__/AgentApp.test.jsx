@@ -10,6 +10,8 @@ vi.mock('../../bindings/binder/api/app', () => ({
   GetAgents: vi.fn(() => Promise.resolve([{ id: 'a', name: 'Claude', program: 'claude' }])),
   GetBinderAgentID: vi.fn(() => Promise.resolve('')),
   SaveBinderAgentID: vi.fn(() => Promise.resolve()),
+  GetAgentConversation: vi.fn(() => Promise.resolve(null)),
+  EndAgentConversation: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFolder: vi.fn(() => Promise.resolve('')),
@@ -26,10 +28,13 @@ vi.mock('../agentBridge', () => ({
   AgentEnd: 'binder:agent:end',
 }));
 
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID } from '../../bindings/binder/api/app';
+import {
+  RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
+  GetAgentConversation, EndAgentConversation,
+} from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
-import AgentApp, { formatElapsed, dirLabel } from '../app/AgentApp';
+import AgentApp, { formatElapsed, dirLabel, agentMessage, conversationMessages } from '../app/AgentApp';
 
 const send = (text) => {
   fireEvent.change(screen.getByLabelText('agent.prompt'), { target: { value: text } });
@@ -91,6 +96,68 @@ describe('AgentApp', () => {
     send('b');
     await screen.findByText('ok');
     expect(RunAgent).toHaveBeenLastCalledWith('b', 'note', 'n1', 'sel', false);
+    // 記録も消す
+    expect(EndAgentConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('前の会話の記録があれば、開いたときに並べて、続きから頼む', async () => {
+    GetAgentConversation.mockResolvedValueOnce({
+      agentId: 'a',
+      messages: [
+        { role: 'user', text: '前に頼んだこと' },
+        { role: 'agent', text: '前の返事' },
+        { role: 'user', text: '失敗したこと' },
+        { role: 'agent', text: '', errorOutput: 'boom', exitCode: 2 },
+      ],
+    });
+    RunAgent.mockResolvedValue({ output: '続きの返事', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+
+    await screen.findByText('前の返事');
+    expect(screen.getByText('前に頼んだこと')).toBeInTheDocument();
+    expect(screen.getByText('agent.failed')).toBeInTheDocument();
+    expect(screen.getByText('boom')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-welcome')).toBeNull();
+    // 会話の途中なので、使うものは替えられない・終えられる
+    expect(screen.getByRole('button', { name: 'end' })).toBeEnabled();
+
+    send('続けて');
+    await screen.findByText('続きの返事');
+    expect(RunAgent).toHaveBeenLastCalledWith('続けて', 'note', 'n1', 'sel', true);
+    const roles = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.dataset.role);
+    expect(roles).toEqual(['user', 'agent', 'user', 'agent', 'user', 'agent']);
+  });
+
+  it('前の会話の記録を読む前に送っても、読み終えてから続きとして頼む', async () => {
+    let resolve;
+    GetAgentConversation.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    RunAgent.mockResolvedValue({ output: '新しい返事', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+
+    send('すぐ送る');
+    await act(async () => resolve({ agentId: 'a', messages: [{ role: 'user', text: '前' }, { role: 'agent', text: '前の返事' }] }));
+    await screen.findByText('新しい返事');
+    expect(RunAgent).toHaveBeenLastCalledWith('すぐ送る', 'note', 'n1', 'sel', true);
+    const texts = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.textContent);
+    expect(texts).toEqual(['前', '前の返事', 'すぐ送る', '新しい返事']);
+  });
+
+  it('前の会話の記録が読めなければ、新しい会話から', async () => {
+    GetAgentConversation.mockRejectedValueOnce(new Error('x'));
+    RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('a');
+    await screen.findByText('ok');
+    expect(RunAgent).toHaveBeenLastCalledWith('a', 'note', 'n1', 'sel', false);
+  });
+
+  it('agentMessage は止めた・失敗したときだけ標準エラーを足す', () => {
+    const t = (k, o) => (o ? `${k}:${o.code}` : k);
+    expect(agentMessage({ output: 'a', errorOutput: 'e', exitCode: 0 }, t)).toEqual({ role: 'agent', text: 'a', status: undefined });
+    expect(agentMessage({ output: 'a', errorOutput: 'e', exitCode: 3 }, t)).toEqual({ role: 'agent', text: 'a\n\ne', status: 'agent.failed:3' });
+    expect(agentMessage({ text: '', errorOutput: 'k', stopped: true }, t)).toEqual({ role: 'agent', text: 'k', status: 'agent.stopped' });
+    expect(conversationMessages(null, t)).toEqual([]);
+    expect(conversationMessages({ messages: [{ role: 'user', text: 'u' }] }, t)).toEqual([{ role: 'user', text: 'u' }]);
   });
 
   it('読み取り専用に切り替えられなければ起動しない', async () => {

@@ -404,7 +404,7 @@ func TestRunAgentContinueArgs(t *testing.T) {
 	if err := settings.SaveAgents([]*settings.Agent{cfg}); err != nil {
 		t.Fatal(err)
 	}
-	// 1 通目（続けるのは、前に同じエージェントを起動したときだけ）
+	// 1 通目（続けるのは、同じエージェントとのやり取りの記録があるときだけ）
 	if _, err := app.RunAgent("x", "", "", "", false); err != nil {
 		t.Fatalf("RunAgent() error: %v", err)
 	}
@@ -426,6 +426,109 @@ func TestRunAgentContinueArgs(t *testing.T) {
 		t.Errorf("MCP の設定が書き出されていない: %q", out.McpConfig)
 	}
 }
+
+// やり取りはバインダーごとに記録し、アプリを起動し直しても（別の App でも）続けられる。会話を終えると消え、次は新しい会話
+func TestAgentConversation(t *testing.T) {
+	app, dir := openAgentBinder(t, "agent_conversation", true)
+	other, _ := openAgentBinder(t, "agent_conversation_other", true)
+	agentHelper(t, "ok", "first ${prompt}")
+	cfg := settings.GetAgents()[0]
+	cfg.ContinueArgs = "-test.run=^TestAgentHelperProcess$ -- second ${prompt}"
+	if err := settings.SaveAgents([]*settings.Agent{cfg}); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(app *App, prompt string, continued bool) string {
+		t.Helper()
+		res, err := app.RunAgent(prompt, "", "", "", continued)
+		if err != nil {
+			t.Fatalf("RunAgent() error: %v", err)
+		}
+		var out struct {
+			Args []string `json:"args"`
+		}
+		if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil || len(out.Args) == 0 {
+			t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+		}
+		return out.Args[0]
+	}
+
+	if conv, err := app.GetAgentConversation(); err != nil || conv != nil {
+		t.Fatalf("頼む前の GetAgentConversation() = %+v, %v", conv, err)
+	}
+	if got := run(app, "one", false); got != "first" {
+		t.Fatalf("1 通目が %q で起動した", got)
+	}
+	conv, err := app.GetAgentConversation()
+	if err != nil || conv == nil {
+		t.Fatalf("GetAgentConversation() = %+v, %v", conv, err)
+	}
+	if conv.AgentID != cfg.ID || len(conv.Messages) != 2 ||
+		conv.Messages[0].Role != settings.AgentRoleUser || conv.Messages[0].Text != "one" ||
+		conv.Messages[1].Role != settings.AgentRoleAgent || !strings.Contains(conv.Messages[1].Text, `"args"`) {
+		t.Fatalf("記録 = %+v", conv)
+	}
+	// 記録は頼んだ文だけ（前置きは足さない）
+	if strings.Contains(conv.Messages[0].Text, "Request:") {
+		t.Errorf("頼んだ文に前置きが入っている: %q", conv.Messages[0].Text)
+	}
+
+	// ほかのバインダーには出ない
+	if o, err := other.GetAgentConversation(); err != nil || o != nil {
+		t.Errorf("ほかのバインダーの GetAgentConversation() = %+v, %v", o, err)
+	}
+
+	// 起動し直した（別の App）あとも、記録があれば続ける
+	again := New(test.LatestVersion.String())
+	if _, err := again.LoadBinderReadOnly(dir); err != nil {
+		t.Fatalf("LoadBinderReadOnly() error: %v", err)
+	}
+	t.Cleanup(func() { again.CloseBinder() })
+	if got := run(again, "two", true); got != "second" {
+		t.Errorf("起動し直したあとの 2 通目が %q で起動した", got)
+	}
+	if conv, _ := again.GetAgentConversation(); conv == nil || len(conv.Messages) != 4 || conv.Messages[2].Text != "two" {
+		t.Errorf("続けたあとの記録 = %+v", conv)
+	}
+
+	// 失敗したときも記録する
+	t.Setenv(agentHelperEnv, "fail")
+	if _, err := again.RunAgent("three", "", "", "", true); err != nil {
+		t.Fatalf("RunAgent() error: %v", err)
+	}
+	t.Setenv(agentHelperEnv, "ok")
+	conv, _ = again.GetAgentConversation()
+	if conv == nil || len(conv.Messages) != 6 {
+		t.Fatalf("失敗したあとの記録 = %+v", conv)
+	}
+	if last := conv.Messages[5]; last.ExitCode != 3 || last.ErrorOutput != "something failed" {
+		t.Errorf("失敗の記録 = %+v", last)
+	}
+
+	// 会話を終えると消え、次は続けない（続けるつもりで呼んでも）
+	if err := again.EndAgentConversation(); err != nil {
+		t.Fatalf("EndAgentConversation() error: %v", err)
+	}
+	if conv, err := again.GetAgentConversation(); err != nil || conv != nil {
+		t.Fatalf("終えたあとの GetAgentConversation() = %+v, %v", conv, err)
+	}
+	if got := run(again, "four", true); got != "first" {
+		t.Errorf("終えたあとに %q で起動した", got)
+	}
+	// 無いときに終えても失敗しない
+	if err := other.EndAgentConversation(); err != nil {
+		t.Errorf("記録が無いときの EndAgentConversation() error: %v", err)
+	}
+
+	// 続けないで頼むと、前の記録は新しい会話で置き換わる
+	if got := run(again, "five", false); got != "first" {
+		t.Errorf("新しい会話が %q で起動した", got)
+	}
+	if conv, _ := again.GetAgentConversation(); conv == nil || len(conv.Messages) != 2 || conv.Messages[0].Text != "five" {
+		t.Errorf("新しい会話の記録 = %+v", conv)
+	}
+}
+
 func sameDir(a, b string) bool {
 	ea, err1 := filepath.EvalSymlinks(a)
 	eb, err2 := filepath.EvalSymlinks(b)
