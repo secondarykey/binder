@@ -801,6 +801,39 @@ CLI のほうは閉じても会話を覚えている（`--continue` なら、そ
   - `--continue` の「同じフォルダの直前の会話」の穴は、時間が空くほど起きやすくなる（閉じてから日をまたぐ間に、同じフォルダで別に `claude` を使う）
   - 記録は消さない限り残る。バインダーを消したり動かしたりしたときの記録は残ったまま（小さいので今は片付けない）
 
+### ほかの CLI に対応する（2026-12-02 のメモ。未着手）
+
+AI アシスタントはコマンドを設定に書く形で、特定のエージェントを前提にしていない。ただ、確かめたのは Claude Code だけ。
+Codex（OpenAI）・Copilot（GitHub）・Gemini（Google）の CLI でも動くようにするかのメモ。調べて作るのはまだ。
+
+#### 対応する理由
+
+- **無料枠ではない**。2026-12 の時点で、どれも普段使いできる無料枠はほぼない（料金はよく変わるので、マニュアルには「無料」と書かない）。
+  Claude Code は無料のプランでは使えない。Gemini CLI は個人の Google アカウントの無料枠が 2026-06 に終わったという情報が多い（残るのは無料の API キーで Flash だけ）。
+  Codex CLI は ChatGPT の無料プランで使えるかが資料によって違う。Copilot CLI は無料のプランにも入っているが、量は少ない
+- 理由は **Claude を契約していない人がすでに持っているもの**で使えること。ChatGPT Plus を持っている人は Codex、GitHub Copilot を持っている人は Copilot CLI
+- **Copilot は 2 つある**。Microsoft Copilot / Microsoft 365 Copilot（チャット・Office の中）は CLI のエージェントが無く、Binder からは使えない。
+  使えるのは GitHub Copilot（開発者向け。Copilot CLI がある）。「会社で使ってよいのが Copilot だけ」は Microsoft 365 Copilot のことが多く、その人には効かない。
+  効くのは、会社で GitHub Copilot を持っている開発者が技術文書を書く場合
+- Gemini は個人の無料枠が無くなったので、3 つの中では後でよい
+
+#### 今の作りで足りないもの
+
+- **`${mcpConfig}` の JSON が Claude Code の形**（`mcpServers` → `binder` → `type: "http"`・`url`・`headers`。上の「アプリの中の MCP」の決めたこと 3）。CLI ごとに MCP の渡し方が違う
+- 案: `${mcpUrl}`・`${mcpToken}` の印を足すか、トークンを環境変数で渡し、それぞれの CLI の書き方で渡せるようにする。CLI ごとのひな形をアプリ設定で選べるようにする（上の「決めたこと」の 3。作るときに決めるとしていたもの）
+- 続けるときの引数（`continueArgs`）・読ませるフォルダ（`${dir}`）・読むツールの許可も、CLI ごとに書き方が違う
+
+#### 各 CLI の引数（覚えている範囲。確かめていない）
+
+| CLI | 1 回きりで動かす | MCP の渡し方 | 続ける |
+|---|---|---|---|
+| Copilot CLI | `copilot -p` | `--additional-mcp-config`（Claude に近い JSON） | `--continue` |
+| Codex CLI | `codex exec` | TOML の設定（`~/.codex/config.toml`）か `-c` で上書き。トークンは環境変数から読む形 | `codex exec resume --last` |
+| Gemini CLI | `gemini -p` | プロジェクトの `.gemini/settings.json`（`httpUrl`）。引数で渡せないかもしれない | `--resume` |
+
+- 確かめるなら Copilot CLI から（無料のプランでも CLI が使えるので、いちばん安く試せる）。次に Codex
+- 確かめること: HTTP の MCP にトークン付きでつなげるか・`-p` 相当で途中の許可を聞かずに binder のツールを使えるか・続けるときに前の会話が通じるか・止めたときにプロセスが残らないか
+
 ### 確かめること（作る前）
 
 - ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
@@ -842,5 +875,6 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
    2026-11-30 に、AI アシスタントのつなぎ方だけをアプリの中の MCP にした（形 B ではない。上の「アプリの中の MCP」）。binder-mcp は外のチャットツール向けに残す
 5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作り、会話のウィンドウにした（上の「Binder から頼む」の「作ったこと」「会話にする」）。残りは画面のアプリでの確認
 6. 穴 4（記録が細切れで、どこへ戻すか分からない）— 2026-12-01 に案だけ書いた。記録はそのままにして、戻す点に印を付ける形（C）がよさそう。印の持ち方と画面の見せ方が未決
+7. ほかの CLI（Codex・Copilot）に対応するか — 2026-12-02 にメモだけ書いた（上の「ほかの CLI に対応する」）。MCP の渡し方とひな形が未決
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。
