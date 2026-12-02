@@ -339,8 +339,10 @@ function AgentApp() {
       </Toolbar>
 
       {/** やり取り */}
+      {/** 右端は Wails がウィンドウのサイズ変更に使う（Windows の枠の幅。数 px）。
+           スクロールバーが右端にあると掴めないので、その分だけ内側へ寄せる */}
       <Box ref={listRef} data-testid="agent-messages"
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, mr: '8px', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         {/** まだやり取りが無いときの言葉（送ると消える） */}
         {messages.length === 0 && !running && (
           <Typography variant="body2" data-testid="agent-welcome"
