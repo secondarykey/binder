@@ -834,6 +834,29 @@ Codex（OpenAI）・Copilot（GitHub）・Gemini（Google）の CLI でも動く
 - 確かめるなら Copilot CLI から（無料のプランでも CLI が使えるので、いちばん安く試せる）。次に Codex
 - 確かめること: HTTP の MCP にトークン付きでつなげるか・`-p` 相当で途中の許可を聞かずに binder のツールを使えるか・続けるときに前の会話が通じるか・止めたときにプロセスが残らないか
 
+#### ほかの候補（2026-12-03。記事からの又聞きで、引数は確かめていない）
+
+| エージェント | 会社 | 持っている人 | 1 回きりで動かす | メモ |
+|---|---|---|---|---|
+| OpenCode | オープンソース | だれでも（各社の API キー・手元の LLM） | `opencode run` | 1 つ対応すれば多くのモデルにつながる。手元の LLM ならお金をかけずに使える |
+| Goose | Block（Linux Foundation の団体が運営という情報もある） | 同上 | `goose run` | MCP が中心の作り。OpenCode と立ち位置が近い |
+| Cursor CLI | Cursor | Cursor を契約している開発者 | `-p` | 2026-01 に出た。MCP の設定はプロジェクトのフォルダの中（`.cursor/mcp.json`）らしい |
+| Kiro CLI | AWS（Amazon Q Developer CLI の後継） | AWS を使っている会社 | `kiro-cli chat --no-interactive` | 会社の決まりで使えるものが限られる人に効く |
+| Qwen Code | Alibaba | Alibaba Cloud の利用者 | `qwen -p` | Gemini CLI からの派生。無料の枠は 2026-04 に終わったという情報が多い。後でよい |
+
+ほかに Mistral Vibe・Amp・Factory Droid・Cline CLI などがあるが、使う人は限られる。
+
+順番の案: Copilot CLI・Codex CLI → OpenCode（Claude を持っていない人へのいちばん広い答え。手元の LLM でも試せる）→ Cursor CLI・Kiro CLI → Gemini CLI・Qwen Code
+
+#### バインダーの中に設定を書く CLI に気をつける
+
+Gemini CLI（`.gemini/settings.json`）・Cursor CLI（`.cursor/mcp.json`）・Qwen Code は、MCP の設定をプロジェクトのフォルダに置く形らしい。作業フォルダはバインダーなので、Binder が書くと
+
+- バインダーに AI 向けのファイルを勝手に置くことになる（AI 向けのファイルはオプトインだけにしている）
+- 未記録一覧に出て、記録・送信で別の PC にも渡る。中にトークンが入る
+
+対応するなら、引数か環境変数で MCP を渡せる CLI を先にする。どうしても要るなら、終わったら消す（止めた・落ちたときも残さない）・すでにあるファイルは上書きしない、を決めてから
+
 ### 確かめること（作る前）
 
 - ~~binder-mcp を Claude Code から実際に使う~~ — 2026-11-29 に `claude -p` で確かめた（下の「確かめたこと」）
@@ -875,6 +898,6 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
    2026-11-30 に、AI アシスタントのつなぎ方だけをアプリの中の MCP にした（形 B ではない。上の「アプリの中の MCP」）。binder-mcp は外のチャットツール向けに残す
 5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作り、会話のウィンドウにした（上の「Binder から頼む」の「作ったこと」「会話にする」）。残りは画面のアプリでの確認
 6. 穴 4（記録が細切れで、どこへ戻すか分からない）— 2026-12-01 に案だけ書いた。記録はそのままにして、戻す点に印を付ける形（C）がよさそう。印の持ち方と画面の見せ方が未決
-7. ほかの CLI（Codex・Copilot）に対応するか — 2026-12-02 にメモだけ書いた（上の「ほかの CLI に対応する」）。MCP の渡し方とひな形が未決
+7. ほかの CLI（Codex・Copilot・OpenCode など）に対応するか — 2026-12-02・03 にメモだけ書いた（上の「ほかの CLI に対応する」）。MCP の渡し方とひな形が未決
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。
