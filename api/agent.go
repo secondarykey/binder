@@ -296,7 +296,7 @@ func (a *App) GetAgentConversation() (*settings.AgentConversation, error) {
 	return conv, nil
 }
 
-// EndAgentConversation は、開いているバインダーの会話の記録を消す（「会話を終える」。次は新しい会話）。
+// EndAgentConversation は、開いているバインダーの会話の記録を消す（「新しい会話」のボタン）。
 // 読み取り専用で開いていても消せる（アプリの側の記録）。
 func (a *App) EndAgentConversation() error {
 	defer log.PrintTrace(log.Func("EndAgentConversation()"))
