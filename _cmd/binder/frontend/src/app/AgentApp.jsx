@@ -314,7 +314,7 @@ function AgentApp() {
         <div style={{ flex: 1 }} />
 
         {/** 右のボタン群は少し間をあける */}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Tooltip title={t("agent.newConversation")}>
             <span>
               <IconButton size="small" color="inherit" aria-label="new" onClick={handleNew}
