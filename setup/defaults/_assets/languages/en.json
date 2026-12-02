@@ -754,6 +754,7 @@
         "title" : "AI Assistant",
         "select" : "AI Assistant for this binder",
         "selectDefault" : "Default ({{name}})",
+        "selectLocked" : "End the conversation to change it",
         "prompt" : "Message",
         "run" : "Send",
         "stop" : "Stop",

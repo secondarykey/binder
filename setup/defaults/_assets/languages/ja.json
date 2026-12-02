@@ -754,6 +754,7 @@
         "title" : "AI アシスタント",
         "select" : "このバインダーで使う AI アシスタント",
         "selectDefault" : "既定（{{name}}）",
+        "selectLocked" : "会話を終えると替えられます",
         "prompt" : "メッセージ",
         "run" : "送る",
         "stop" : "止める",

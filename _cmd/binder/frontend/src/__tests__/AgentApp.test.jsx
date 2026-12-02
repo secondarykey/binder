@@ -239,15 +239,22 @@ describe('AgentApp', () => {
     expect(Events.Emit).not.toHaveBeenCalledWith('binder:agent:changed');
   });
 
-  it('返事を待っている間は替えられない', async () => {
+  it('会話が始まったら替えられず、会話を終えると替えられる', async () => {
     GetAgents.mockResolvedValue(twoAgents);
     let resolve;
     RunAgent.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
     render(<AgentApp />);
     const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    expect(select).not.toHaveAttribute('aria-disabled');
     send('a');
     await waitFor(() => expect(select).toHaveAttribute('aria-disabled', 'true'));
+    // 返事が来たあとも、会話の途中は替えられない
     await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
+    await screen.findByText('ok');
+    expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(select).toHaveTextContent('agent.selectDefault');
+
+    fireEvent.click(screen.getByRole('button', { name: 'end' }));
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'));
   });
 

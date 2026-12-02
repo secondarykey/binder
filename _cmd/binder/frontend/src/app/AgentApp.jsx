@@ -248,23 +248,35 @@ function AgentApp() {
   };
 
   const defaultAgent = agents[defaultAgentIndex(agents)];
+  // 会話が始まったら使うものを替えさせない（替えた先は前のやり取りを知らないのに、画面には残って続きに見える）。
+  // 替えるのは「会話を終える」で区切ってから。押せない間も、何で動いているかは見せたまま
+  const agentLocked = running || messages.length > 0;
 
   return (
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
         {agents.length > 0 && (
-          <Select variant="standard" disableUnderline value={agentId} displayEmpty disabled={running}
-            className="agentSelect"
-            onChange={(e) => handleAgent(e.target.value)}
-            inputProps={{ 'aria-label': t("agent.select") }}
-            sx={{ ml: 1, fontSize: '13px', color: 'var(--text-muted)', '& .MuiSelect-icon': { color: 'var(--text-muted)' } }}
-            MenuProps={{ PaperProps: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)' } } }}>
-            <MenuItem value="">{t("agent.selectDefault", { name: defaultAgent ? agentLabel(defaultAgent, t) : "" })}</MenuItem>
-            {agents.map((a) => (
-              <MenuItem key={a.id} value={a.id}>{agentLabel(a, t)}</MenuItem>
-            ))}
-          </Select>
+          <Tooltip title={agentLocked ? t("agent.selectLocked") : ""}>
+            <span className="agentSelect">
+              <Select variant="standard" disableUnderline value={agentId} displayEmpty disabled={agentLocked}
+                onChange={(e) => handleAgent(e.target.value)}
+                inputProps={{ 'aria-label': t("agent.select") }}
+                sx={{
+                  ml: 1, fontSize: '13px', color: 'var(--text-muted)',
+                  '& .MuiSelect-icon': { color: 'var(--text-muted)' },
+                  // 押せない間も同じ色のまま（MUI の既定の disabled の色はテーマに合わない）。矢印だけ消す
+                  '& .MuiSelect-select.Mui-disabled': { color: 'var(--text-muted)', WebkitTextFillColor: 'var(--text-muted)' },
+                  '& .MuiSelect-icon.Mui-disabled': { display: 'none' },
+                }}
+                MenuProps={{ PaperProps: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)' } } }}>
+                <MenuItem value="">{t("agent.selectDefault", { name: defaultAgent ? agentLabel(defaultAgent, t) : "" })}</MenuItem>
+                {agents.map((a) => (
+                  <MenuItem key={a.id} value={a.id}>{agentLabel(a, t)}</MenuItem>
+                ))}
+              </Select>
+            </span>
+          </Tooltip>
         )}
         <div style={{ flex: 1 }} />
 
