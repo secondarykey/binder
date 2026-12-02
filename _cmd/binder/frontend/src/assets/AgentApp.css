@@ -2,7 +2,7 @@
 
 /* タイトルバー。枠なしのウィンドウなので、ここを掴んで動かす（ボタンは除く） */
 #agentTitle {
-    padding-left: 8px !important;
+    padding-left: 12px !important;
     padding-right: 0px;
     padding-top: 2px !important;
     color: var(--text-primary) !important;
