@@ -843,10 +843,11 @@ Codex（OpenAI）・Copilot（GitHub）・Gemini（Google）の CLI でも動く
 | Cursor CLI | Cursor | Cursor を契約している開発者 | `-p` | 2026-01 に出た。MCP の設定はプロジェクトのフォルダの中（`.cursor/mcp.json`）らしい |
 | Kiro CLI | AWS（Amazon Q Developer CLI の後継） | AWS を使っている会社 | `kiro-cli chat --no-interactive` | 会社の決まりで使えるものが限られる人に効く |
 | Qwen Code | Alibaba | Alibaba Cloud の利用者 | `qwen -p` | Gemini CLI からの派生。無料の枠は 2026-04 に終わったという情報が多い。後でよい |
+| Muse Code | Meta | 少ない（2026-08 にベータで出たばかり） | 分からない | モデルは Llama ではなく Muse Spark。トークンの従量制で、コードを学習に使ってよいとするとかなり安いらしい。headless で動くか・MCP のつなぎ方は分からない。後でよい |
 
 ほかに Mistral Vibe・Amp・Factory Droid・Cline CLI などがあるが、使う人は限られる。
 
-順番の案: Copilot CLI・Codex CLI → OpenCode（Claude を持っていない人へのいちばん広い答え。手元の LLM でも試せる）→ Cursor CLI・Kiro CLI → Gemini CLI・Qwen Code
+順番の案: Copilot CLI・Codex CLI → OpenCode（Claude を持っていない人へのいちばん広い答え。手元の LLM でも試せる）→ Cursor CLI・Kiro CLI → Gemini CLI・Qwen Code・Muse Code
 
 #### バインダーの中に設定を書く CLI に気をつける
 
