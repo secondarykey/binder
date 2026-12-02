@@ -50,8 +50,9 @@ func (b *Binder) ResolveLinkPath(path string) (*model.Structure, error) {
 	return b.db.FindStructureByAlias(info.alias, info.typ)
 }
 
-// createStructure は新しいエンティティのStructure行を作成する
-func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) error {
+// createStructure は新しいエンティティのStructure行を作成する。
+// private は Structure にしか持たないので、作る側が渡す（画面は親の非公開を渡して引き継ぐ）
+func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string, private bool) error {
 
 	maxSeq, err := b.db.GetMaxSeq(parentId)
 	if err != nil {
@@ -66,6 +67,7 @@ func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) 
 	s.Name = name
 	s.Detail = detail
 	s.Alias = alias
+	s.Private = private
 
 	if err := b.checkNewAlias(typ, alias); err != nil {
 		return err

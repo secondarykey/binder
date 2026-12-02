@@ -62,6 +62,19 @@ func (inst *Instance) FindDefaultLayoutTemplate() (*model.Template, error) {
 	return results[0], nil
 }
 
+// FindDefaultDiagramTemplate は図のスタイルテンプレートの先頭（画面の選択肢と同じ並びの 1 件目）を返す。
+// ダイアグラム新規作成時のデフォルトテンプレート選択に使用する。無ければ nil。
+func (inst *Instance) FindDefaultDiagramTemplate() (*model.Template, error) {
+	results, err := inst.findTemplate("type = ?", "seq asc, updated_date desc", 1, 0, string(entity.DiagramTemplateType))
+	if err != nil {
+		return nil, err
+	}
+	if len(results) == 0 {
+		return nil, nil
+	}
+	return results[0], nil
+}
+
 func (inst *Instance) FindTemplates() ([]*model.Template, error) {
 	return inst.findTemplate("", "seq asc, updated_date desc", -1, -1)
 }
