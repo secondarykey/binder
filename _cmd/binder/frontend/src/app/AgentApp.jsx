@@ -313,26 +313,29 @@ function AgentApp() {
         )}
         <div style={{ flex: 1 }} />
 
-        <Tooltip title={t("agent.newConversation")}>
-          <span>
-            <IconButton size="small" color="inherit" aria-label="new" onClick={handleNew}
-              disabled={running || messages.length === 0}>
-              <AddCommentOutlinedIcon fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <IconButton id="pinBtn" className={pin ? "top" : ""} size="small" color="inherit" aria-label="pin" onClick={handlePin}>
-          {pin
-            ? <PushPinIcon fontSize="small" />
-            : <PushPinOutlinedIcon fontSize="small" sx={{ transform: 'rotate(45deg)' }} />
-          }
-        </IconButton>
-        {/** 閉じても会話は残る（前の作りでは消えていたので、バルーンで言う） */}
-        <Tooltip title={t("agent.close")}>
-          <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
-            <CloseIcon fontSize="small" />
+        {/** 右のボタン群は少し間をあける */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <Tooltip title={t("agent.newConversation")}>
+            <span>
+              <IconButton size="small" color="inherit" aria-label="new" onClick={handleNew}
+                disabled={running || messages.length === 0}>
+                <AddCommentOutlinedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <IconButton id="pinBtn" className={pin ? "top" : ""} size="small" color="inherit" aria-label="pin" onClick={handlePin}>
+            {pin
+              ? <PushPinIcon fontSize="small" />
+              : <PushPinOutlinedIcon fontSize="small" sx={{ transform: 'rotate(45deg)' }} />
+            }
           </IconButton>
-        </Tooltip>
+          {/** 閉じても会話は残る（前の作りでは消えていたので、バルーンで言う） */}
+          <Tooltip title={t("agent.close")}>
+            <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
       </Toolbar>
 
       {/** やり取り */}
