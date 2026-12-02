@@ -137,14 +137,14 @@ func TestAgentArgs(t *testing.T) {
 
 func TestAgentPrompt(t *testing.T) {
 	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2", []string{"D:/src"})
-	for _, s := range []string{"handed the binder over", "read these folders", "- D:/src", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
+	for _, s := range []string{"handed the binder over", "read these folders", "- D:/src", "only for reference", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
 		if !strings.Contains(p, s) {
 			t.Errorf("agentPrompt() に %q がない:\n%s", s, p)
 		}
 	}
 	// 開いているものも選んでいる範囲も無ければ、その行は出さない
 	p = agentPrompt("ツリーを見せて", "D:/b", "", "", "  ", nil)
-	if strings.Contains(p, "Open ") || strings.Contains(p, "Selected") || strings.Contains(p, "folders") {
+	if strings.Contains(p, "Open ") || strings.Contains(p, "Selected") || strings.Contains(p, "folders") || strings.Contains(p, "only for reference") {
 		t.Errorf("agentPrompt() に余計な行がある:\n%s", p)
 	}
 }

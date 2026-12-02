@@ -416,12 +416,14 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string 
 	if strings.TrimSpace(selection) != "" {
 		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
 	}
-	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）
+	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）。
+	// あくまで参考で、話の中心はバインダーの中身だと書く（「これは何？」でフォルダの方を説明しないように）
 	if len(dirs) > 0 {
 		b.WriteString("You may also read these folders outside the binder for reference (read only; do not change files there):\n")
 		for _, d := range dirs {
 			fmt.Fprintf(&b, "- %s\n", d)
 		}
+		b.WriteString("They are only for reference: unless the user says otherwise, questions are about the binder's content (its notes, diagrams and assets).\n")
 	}
 	b.WriteString("\nRequest:\n")
 	b.WriteString(prompt)
