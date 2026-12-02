@@ -4,7 +4,7 @@ import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, T
 import CloseIcon from '@mui/icons-material/Close';
 import SendIcon from '@mui/icons-material/Send';
 import StopIcon from '@mui/icons-material/Stop';
-import LogoutIcon from '@mui/icons-material/Logout';
+import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import PushPinIcon from '@mui/icons-material/PushPin';
@@ -90,9 +90,9 @@ function AgentReply({ text, render }) {
  * 送ると、メインウィンドウにバインダーを読み取り専用で開き直してもらい（1 通目だけ。ロックを外す）、
  * 設定のコマンド（外のエージェントの CLI）を起動して返事を待つ。2 通目からは続けるときの引数で起動する。
  * 返事が来たら、メインウィンドウは読み取り専用のまま読み直す（エージェントの変更が見える）。
- * 「会話を終える」かウィンドウを閉じると、メインウィンドウは書ける形で開き直し、記録を知らせる。
+ * 「新しい会話」かウィンドウを閉じると、メインウィンドウは書ける形で開き直し、記録を知らせる。
  * やり取りは Go がバインダーごとに記録する（RunAgent）。ウィンドウを閉じても消えず、開き直すと前のやり取りを並べ、続きから頼める。
- * 中身（前の話の内容）は CLI が覚えている。「会話を終える」で記録を消し、次は新しい会話。
+ * 中身（前の話の内容）は CLI が覚えている。「新しい会話」で記録を消す。
  */
 function AgentApp() {
   const { t } = useTranslation();
@@ -264,9 +264,10 @@ function AgentApp() {
     StopAgent().catch(() => {});
   };
 
-  // 会話を終える: 書ける形で開き直してもらい、やり取りとその記録を消す（次は新しい会話）。
-  // ウィンドウを閉じるだけなら記録は残る（次に開いたときに続きから）
-  const handleEnd = () => {
+  // 新しい会話: 書ける形で開き直してもらい、やり取りとその記録を消す（次は新しい会話）。
+  // ウィンドウを閉じるだけなら記録は残る（次に開いたときに続きから）。
+  // 「会話を終える」だと、残したいときに押したくなる（× で消えると思っている）ので、次を始める名前にしている
+  const handleNew = () => {
     Events.Emit(AgentEnd);
     startedRef.current = false;
     setMessages([]);
@@ -281,7 +282,7 @@ function AgentApp() {
 
   const defaultAgent = agents[defaultAgentIndex(agents)];
   // 会話が始まったら使うものを替えさせない（替えた先は前のやり取りを知らないのに、画面には残って続きに見える）。
-  // 替えるのは「会話を終える」で区切ってから。押せない間も、何で動いているかは見せたまま
+  // 替えるのは「新しい会話」で区切ってから。押せない間も、何で動いているかは見せたまま
   const agentLocked = running || messages.length > 0;
 
   return (
@@ -312,11 +313,11 @@ function AgentApp() {
         )}
         <div style={{ flex: 1 }} />
 
-        <Tooltip title={t("agent.end")}>
+        <Tooltip title={t("agent.newConversation")}>
           <span>
-            <IconButton size="small" color="inherit" aria-label="end" onClick={handleEnd}
+            <IconButton size="small" color="inherit" aria-label="new" onClick={handleNew}
               disabled={running || messages.length === 0}>
-              <LogoutIcon fontSize="small" />
+              <AddCommentOutlinedIcon fontSize="small" />
             </IconButton>
           </span>
         </Tooltip>
@@ -326,9 +327,12 @@ function AgentApp() {
             : <PushPinOutlinedIcon fontSize="small" sx={{ transform: 'rotate(45deg)' }} />
           }
         </IconButton>
-        <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
+        {/** 閉じても会話は残る（前の作りでは消えていたので、バルーンで言う） */}
+        <Tooltip title={t("agent.close")}>
+          <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Toolbar>
 
       {/** やり取り */}

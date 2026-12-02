@@ -79,17 +79,17 @@ describe('AgentApp', () => {
     send('a');
     await screen.findByText('ok');
     expect(screen.queryByTestId('agent-welcome')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
     expect(screen.getByTestId('agent-welcome')).toBeInTheDocument();
   });
 
-  it('会話を終えると書ける形に戻してもらい、やり取りを消して、次は新しい会話になる', async () => {
+  it('新しい会話にすると書ける形に戻してもらい、やり取りを消して、次は新しい会話になる', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);
     send('a');
     await screen.findByText('ok');
 
-    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
     expect(Events.Emit).toHaveBeenCalledWith('binder:agent:end');
     expect(screen.queryByText('ok')).toBeNull();
 
@@ -98,6 +98,18 @@ describe('AgentApp', () => {
     expect(RunAgent).toHaveBeenLastCalledWith('b', 'note', 'n1', 'sel', false);
     // 記録も消す
     expect(EndAgentConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('閉じるボタンのバルーンで、閉じても会話が残ることを言い、閉じても記録は消さない', async () => {
+    const { Window } = await import('@wailsio/runtime');
+    Window.Close = vi.fn();
+    render(<AgentApp />);
+    const close = screen.getByRole('button', { name: 'close' });
+    fireEvent.mouseOver(close);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('agent.close');
+    fireEvent.click(close);
+    expect(Window.Close).toHaveBeenCalled();
+    expect(EndAgentConversation).not.toHaveBeenCalled();
   });
 
   it('前の会話の記録があれば、開いたときに並べて、続きから頼む', async () => {
@@ -119,7 +131,7 @@ describe('AgentApp', () => {
     expect(screen.getByText('boom')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-welcome')).toBeNull();
     // 会話の途中なので、使うものは替えられない・終えられる
-    expect(screen.getByRole('button', { name: 'end' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'new' })).toBeEnabled();
 
     send('続けて');
     await screen.findByText('続きの返事');
@@ -175,7 +187,7 @@ describe('AgentApp', () => {
     send('a');
 
     const stop = await screen.findByRole('button', { name: 'stop' });
-    expect(screen.getByRole('button', { name: 'end' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'new' })).toBeDisabled();
     fireEvent.click(stop);
     expect(StopAgent).toHaveBeenCalled();
 
@@ -306,7 +318,7 @@ describe('AgentApp', () => {
     expect(Events.Emit).not.toHaveBeenCalledWith('binder:agent:changed');
   });
 
-  it('会話が始まったら替えられず、会話を終えると替えられる', async () => {
+  it('会話が始まったら替えられず、新しい会話にすると替えられる', async () => {
     GetAgents.mockResolvedValue(twoAgents);
     let resolve;
     RunAgent.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
@@ -321,7 +333,7 @@ describe('AgentApp', () => {
     expect(select).toHaveAttribute('aria-disabled', 'true');
     expect(select).toHaveTextContent('agent.selectDefault');
 
-    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'));
   });
 

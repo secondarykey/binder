@@ -427,7 +427,7 @@ func TestRunAgentContinueArgs(t *testing.T) {
 	}
 }
 
-// やり取りはバインダーごとに記録し、アプリを起動し直しても（別の App でも）続けられる。会話を終えると消え、次は新しい会話
+// やり取りはバインダーごとに記録し、アプリを起動し直しても（別の App でも）続けられる。「新しい会話」で消え、次は続けない
 func TestAgentConversation(t *testing.T) {
 	app, dir := openAgentBinder(t, "agent_conversation", true)
 	other, _ := openAgentBinder(t, "agent_conversation_other", true)
@@ -505,7 +505,7 @@ func TestAgentConversation(t *testing.T) {
 		t.Errorf("失敗の記録 = %+v", last)
 	}
 
-	// 会話を終えると消え、次は続けない（続けるつもりで呼んでも）
+	// 「新しい会話」で消え、次は続けない（続けるつもりで呼んでも）
 	if err := again.EndAgentConversation(); err != nil {
 		t.Fatalf("EndAgentConversation() error: %v", err)
 	}

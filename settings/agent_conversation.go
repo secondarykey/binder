@@ -124,7 +124,7 @@ func SaveAgentConversation(binderDir string, c *AgentConversation) error {
 	return xerrors.Errorf("os.Rename() error: %w", renameErr)
 }
 
-// DeleteAgentConversation は binderDir のバインダーの会話の記録を消す（会話を終える）。無ければ何もしない。
+// DeleteAgentConversation は binderDir のバインダーの会話の記録を消す（「新しい会話」のボタン）。無ければ何もしない。
 func DeleteAgentConversation(binderDir string) error {
 	if binderDir == "" {
 		return nil
