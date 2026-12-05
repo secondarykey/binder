@@ -263,9 +263,10 @@ function Menu(props) {
         </Tooltip>
 
         {/** 読み取り専用（_docs/readonly-open.md）。バインダー設定の下に少し空けて黄色で出す。
-             押すと読み直す。相手が閉じていれば、編集できるように開き直すかを聞く（App.jsx の handleReadOnlyClick） */}
+             押すと読み直す。相手が閉じていれば、編集できるように開き直すかを聞く（App.jsx の handleReadOnlyClick）。
+             AI アシスタントに渡している間（props.lentToAgent）は読み直すだけなので、ツールチップでそれを伝える */}
         {readOnly && (
-          <Tooltip title={t("readOnly.tooltip")} placement="right">
+          <Tooltip title={t(props.lentToAgent ? "readOnly.agentTooltip" : "readOnly.tooltip")} placement="right">
             <IconButton className="leftButton" size="small" edge="start" aria-label="read only"
               onClick={() => props.onReadOnlyClick?.()}
               sx={{ mt: '12px' }}>

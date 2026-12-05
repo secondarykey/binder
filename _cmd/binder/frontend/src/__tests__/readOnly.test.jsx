@@ -129,6 +129,12 @@ describe('Menu', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('AI アシスタントに渡している間は、鍵のボタンのツールチップで伝える', async () => {
+    renderMenu(true, { lentToAgent: true });
+    fireEvent.mouseOver(screen.getByLabelText('read only'));
+    expect(await screen.findByText('readOnly.agentTooltip')).toBeInTheDocument();
+  });
+
   it('普段は読み取り専用の表示を出さない', () => {
     renderMenu(false);
     expect(screen.queryByLabelText('read only')).toBeNull();
@@ -139,16 +145,22 @@ describe('Menu', () => {
 describe('readOnlyClickAction（鍵のボタンを押したとき）', () => {
   it('相手がまだ開いていれば読み直す', async () => {
     const check = vi.fn(() => Promise.resolve(true));
-    await expect(readOnlyClickAction('D:\\memo', check)).resolves.toBe('reload');
+    await expect(readOnlyClickAction('D:\\memo', { isOpenedElsewhere: check })).resolves.toBe('reload');
     expect(check).toHaveBeenCalledWith('D:\\memo');
   });
 
   it('相手が閉じていれば（ロックが外れていれば）開き直すかを聞く', async () => {
-    await expect(readOnlyClickAction('D:\\memo', () => Promise.resolve(false))).resolves.toBe('confirm');
+    await expect(readOnlyClickAction('D:\\memo', { isOpenedElsewhere: () => Promise.resolve(false) })).resolves.toBe('confirm');
   });
 
   it('確かめられなければ読み直す', async () => {
-    await expect(readOnlyClickAction('D:\\memo', () => Promise.reject(new Error('x')))).resolves.toBe('reload');
+    await expect(readOnlyClickAction('D:\\memo', { isOpenedElsewhere: () => Promise.reject(new Error('x')) })).resolves.toBe('reload');
+  });
+
+  it('AI アシスタントに渡している間は、ロックが空いていても読み直すだけ', async () => {
+    const check = vi.fn(() => Promise.resolve(false));
+    await expect(readOnlyClickAction('D:\\memo', { lentToAgent: true, isOpenedElsewhere: check })).resolves.toBe('reload');
+    expect(check).not.toHaveBeenCalled();
   });
 });
 

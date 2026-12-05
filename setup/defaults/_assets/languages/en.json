@@ -773,6 +773,7 @@
     "readOnly" : {
         "open" : "Open read-only",
         "tooltip" : "Read-only (click to reload)",
+        "agentTooltip" : "Handed to the AI assistant (click to reload; editable again when the conversation ends)",
         "reloaded" : "Reloaded",
         "unlocked" : "The lock has been released. Reopen for editing?",
         "reopen" : "Reopen"
