@@ -55,9 +55,50 @@ export function agentMessage(r, t) {
   return { role: 'agent', text, status };
 }
 
+/**
+ * 記録の時刻（Go の time.Time の JSON）をミリ秒にする。無い・読めない・ゼロ値（0001 年）なら null
+ */
+export function parseTime(v) {
+  if (!v) return null;
+  const ms = Date.parse(v);
+  if (Number.isNaN(ms) || new Date(ms).getFullYear() < 1970) return null;
+  return ms;
+}
+
+/** やり取りに時刻（ミリ秒）を足す。時刻が無ければそのまま */
+function withTime(m, ms) {
+  return ms != null ? { ...m, time: ms } : m;
+}
+
 /** やり取りの記録（GetAgentConversation）を画面のやり取りにする */
 export function conversationMessages(conv, t) {
-  return (conv?.messages || []).map((m) => (m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" }));
+  return (conv?.messages || []).map((m) => withTime(
+    m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" },
+    parseTime(m.time)));
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * やり取りの時刻を出す形にする。今日なら 14:32、今年なら 12/3 14:32、それより前なら 2025/12/3 14:32
+ */
+export function formatTime(ms, now = Date.now()) {
+  const d = new Date(ms);
+  const n = new Date(now);
+  const hm = `${d.getHours()}:${pad2(d.getMinutes())}`;
+  if (d.toDateString() === n.toDateString()) return hm;
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === n.getFullYear() ? `${md} ${hm}` : `${d.getFullYear()}/${md} ${hm}`;
+}
+
+/**
+ * 返事の頭に名前と並べる文。返ってきた時刻と、すぐ前の頼んだ文からかかった時間（どちらも分かるときだけ）
+ */
+export function replyMeta(reply, prev, now = Date.now()) {
+  if (reply?.time == null) return "";
+  const time = formatTime(reply.time, now);
+  if (prev?.role !== 'user' || prev.time == null || reply.time < prev.time) return time;
+  return `${time} · ${formatElapsed(Math.round((reply.time - prev.time) / 1000))}`;
 }
 
 // スプリットバーで決める入力欄の高さ（下の余白を含む）の下限と、やり取りとタイトルのために残す高さ
@@ -92,11 +133,12 @@ function AgentReply({ text, render }) {
 /**
  * 返事の頭に置く、話している AI アシスタントの名前。返事を待っている間は印をゆっくり明滅させる
  */
-function AgentName({ name, running }) {
+function AgentName({ name, meta, running }) {
   return (
     <div className="agentName">
       <AutoAwesomeIcon className={running ? "agentMark running" : "agentMark"} />
-      <span>{name}</span>
+      <span className="agentNameText">{name}</span>
+      {meta && <span className="agentTime">{meta}</span>}
     </div>
   );
 }
@@ -278,7 +320,8 @@ function AgentApp() {
   const handleSend = async () => {
     const text = prompt.trim();
     if (!text || running) return;
-    push({ role: 'user', text });
+    // 時刻は Go の記録とは別にこの画面で取る（記録と数秒ずれることはあるが、開き直すと記録の時刻になる）
+    push({ role: 'user', text, time: Date.now() });
     setPrompt("");
     setStopping(false);
     changeRunning(true);
@@ -288,18 +331,18 @@ function AgentApp() {
       // 読み取り専用にしてもらい（済んでいれば何もしない）、メインウィンドウで見ているものを受け取る
       const hand = await request(AgentHandover);
       if (!hand.ok) {
-        push({ role: 'agent', text: '', status: t("agent.handoverFailed") });
+        push({ role: 'agent', text: '', status: t("agent.handoverFailed"), time: Date.now() });
         return;
       }
       const target = hand.target || {};
       const res = await RunAgent(text, target.mode ?? "", target.id ?? "", target.selection ?? "", startedRef.current);
       startedRef.current = true;
-      push(agentMessage(res, t));
+      push(withTime(agentMessage(res, t), Date.now()));
 
       // エージェントの変更をメインウィンドウに出す
       Events.Emit(AgentReload);
     } catch (err) {
-      push({ role: 'agent', text: '', status: parseError(err).body || String(err) });
+      push({ role: 'agent', text: '', status: parseError(err).body || String(err), time: Date.now() });
     } finally {
       changeRunning(false);
     }
@@ -400,19 +443,22 @@ function AgentApp() {
           </Typography>
         )}
         {messages.map((m, i) => (m.role === 'user'
-          // 自分の言葉は右寄せの吹き出し
+          // 自分の言葉は右寄せの吹き出し。送った時刻を吹き出しの右下の外に
           ? (
-            <Box key={i} data-role="user" className="agentUser">
-              <Typography component="div" variant="body2"
-                sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
-                {m.text}
-              </Typography>
+            <Box key={i} className="agentUserTurn">
+              <Box data-role="user" className="agentUser">
+                <Typography component="div" variant="body2"
+                  sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
+                  {m.text}
+                </Typography>
+              </Box>
+              {m.time != null && <span className="agentTime">{formatTime(m.time)}</span>}
             </Box>
           )
           // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）
           : (
             <Box key={i} className="agentTurn">
-              <AgentName name={agentName} />
+              <AgentName name={agentName} meta={replyMeta(m, messages[i - 1])} />
               <Box data-role="agent" className="agentBody">
                 {m.status && (
                   <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>

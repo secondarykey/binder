@@ -34,7 +34,7 @@ import {
 } from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
-import AgentApp, { formatElapsed, dirLabel, agentMessage, conversationMessages } from '../app/AgentApp';
+import AgentApp, { formatElapsed, dirLabel, agentMessage, conversationMessages, parseTime, formatTime, replyMeta } from '../app/AgentApp';
 
 const send = (text) => {
   fireEvent.change(screen.getByLabelText('agent.prompt'), { target: { value: text } });
@@ -79,11 +79,54 @@ describe('AgentApp', () => {
     await waitFor(() => expect(GetAgents).toHaveBeenCalled());
     send('a');
     const list = screen.getByTestId('agent-messages');
-    await waitFor(() => expect(list.querySelector('.agentName')).toHaveTextContent('Claude'));
+    await waitFor(() => expect(list.querySelector('.agentNameText')).toHaveTextContent('Claude'));
     await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
     await screen.findByText('ok');
-    const names = [...list.querySelectorAll('.agentName')].map((e) => e.textContent);
+    const names = [...list.querySelectorAll('.agentNameText')].map((e) => e.textContent);
     expect(names).toEqual(['Claude']);
+    // 自分の言葉の下に送った時刻、返事の名前の横に返ってきた時刻とかかった時間
+    const times = [...list.querySelectorAll('.agentTime')].map((e) => e.textContent);
+    expect(times).toHaveLength(2);
+    expect(times[0]).toMatch(/^\d{1,2}:\d{2}$/);
+    expect(times[1]).toMatch(/^\d{1,2}:\d{2} · \d+:\d{2}$/);
+  });
+
+  it('前の会話の記録の時刻を、自分の言葉と返事に出す', async () => {
+    const sent = new Date(2026, 0, 2, 9, 5, 0);
+    const back = new Date(2026, 0, 2, 9, 6, 5);
+    GetAgentConversation.mockResolvedValueOnce({ agentId: 'a', messages: [
+      { role: 'user', text: '前', time: sent.toISOString() },
+      { role: 'agent', text: '前の返事', time: back.toISOString() },
+    ] });
+    render(<AgentApp />);
+    await screen.findByText('前の返事');
+    const times = [...screen.getByTestId('agent-messages').querySelectorAll('.agentTime')].map((e) => e.textContent);
+    expect(times).toEqual([formatTime(sent.getTime()), `${formatTime(back.getTime())} · 1:05`]);
+  });
+
+  it('formatTime は今日なら時刻だけ、今年なら月日も、それより前なら年も付ける', () => {
+    const now = new Date(2026, 11, 5, 18, 0).getTime();
+    expect(formatTime(new Date(2026, 11, 5, 9, 3).getTime(), now)).toBe('9:03');
+    expect(formatTime(new Date(2026, 11, 3, 14, 32).getTime(), now)).toBe('12/3 14:32');
+    expect(formatTime(new Date(2025, 0, 9, 7, 0).getTime(), now)).toBe('2025/1/9 7:00');
+  });
+
+  it('replyMeta は時刻に、すぐ前の頼んだ文からかかった時間を添える', () => {
+    const now = new Date(2026, 11, 5, 18, 0).getTime();
+    const sent = new Date(2026, 11, 5, 14, 32, 0).getTime();
+    const back = sent + 65 * 1000;
+    expect(replyMeta({ role: 'agent', time: back }, { role: 'user', time: sent }, now)).toBe('14:33 · 1:05');
+    // 頼んだ文の時刻が分からなければ時刻だけ。返事の時刻が無ければ何も出さない
+    expect(replyMeta({ role: 'agent', time: back }, { role: 'user' }, now)).toBe('14:33');
+    expect(replyMeta({ role: 'agent', time: back }, undefined, now)).toBe('14:33');
+    expect(replyMeta({ role: 'agent' }, { role: 'user', time: sent }, now)).toBe('');
+  });
+
+  it('parseTime は Go のゼロ値や読めない値を null にする', () => {
+    expect(parseTime('0001-01-01T00:00:00Z')).toBeNull();
+    expect(parseTime('')).toBeNull();
+    expect(parseTime('x')).toBeNull();
+    expect(parseTime('2026-12-05T05:32:00Z')).toBe(Date.UTC(2026, 11, 5, 5, 32));
   });
 
   it('スプリットバーを上へ引くと入力欄が大きくなり、ダブルクリックで中身に合わせる高さへ戻る', async () => {
