@@ -266,8 +266,10 @@ function App() {
       // エディタ route へ遷移してからスプラッシュを解除する。
       // 解除を nav より前にすると、openLastData の非同期遷移までの間に
       // 履歴一覧（"/"）が一瞬見えてしまうため必ず nav の直後に解除する。
+      // 開き直したあとは今見ているページへ戻ることが多い（AI アシスタントの返事のあと・会話を終えたとき・読み取り専用の読み直し）。
+      // 同じ URL ではエディタが本文を読み直さないので、restoredAt を付けて読み直させる（binder:restored と同じ）
       const navEditor = (p) => {
-        nav(p);
+        nav(p, { state: { restoredAt: Date.now() } });
         setBooting(false);
       };
 

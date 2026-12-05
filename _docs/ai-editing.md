@@ -622,6 +622,8 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
     `binder:agent:handover`（読み取り専用にして見ているものを返す。済んでいれば開き直さない）・`reload`・`end`、Go からの `closed`
   - `App.jsx`: 上の頼みに答える（`agentHandlers`。描画ごとに作り直して最新の `location` を使う）。会話のために読み取り専用にしたバインダーを `agentBinderDir` に控え、終えたらそれだけを書ける形で開き直す。
     別のバインダーへ移る・一覧へ戻るときは `CloseAgentWindow`
+  - 開き直したあとは今見ているページへ戻るが、同じ URL ではエディタが本文を読み直さず、エージェントが変えた本文が開き直すまで出なかった（ツリーは出る）。
+    2026-12-05 に、`loadBinder` が移るときに毎回 `restoredAt` を付けるようにした（`binder:restored` と同じ。返事のあと・会話を終えたとき・読み取り専用の読み直しのどれにも効く）。テストは `AppReload.test.jsx`
   - 左メニューの「頼む」はウィンドウを開く。モーダル（`AgentModal.jsx`）と `ModalWrapper` の `closable` は消した
   - アプリ設定に「続けるときの引数」
 - テスト: `api/agent_test.go` の `TestRunAgentContinue`、`AgentApp.test.jsx`（1 通目は続けない・2 通目から続ける・会話を終えると新しい会話・切り替えられない・止める・エラー）、`agentBridge.test.js`
