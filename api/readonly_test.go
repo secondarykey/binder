@@ -42,7 +42,7 @@ var readOnlyReadMethods = []string{
 	"GetPlugins", "ListPlugins", "GetPluginVerifiedMajors",
 	"ListRootFiles", "ReadRootFile", "ListRootFileTemplates", "ReadRootFileTemplate",
 	"CheckCompat",
-	"GetStructure", "HasChildren", "ResolveBinderLink",
+	"GetStructure", "ExistData", "HasChildren", "ResolveBinderLink",
 	"GetTemplate", "OpenTemplate", "GetPublishedNotesByTemplate", "GetHTMLTemplates",
 	"GetBinderTree", "GetTemplateTree", "GetModifiedTree", "GetUnpublishedTree", "GetPublishedTree",
 }

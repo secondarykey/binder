@@ -11,6 +11,28 @@ import (
 	"golang.org/x/xerrors"
 )
 
+// ExistData は、エディタで開く種類（note / diagram / asset / layer / template）の id がまだあるかを返す。
+// 開き直したあとに見ていたものへ戻るかの判断に使う（AI アシスタントが消していれば戻らない）。知らない種類は false。
+func (b *Binder) ExistData(mode, id string) bool {
+	if b == nil || b.db == nil {
+		return false
+	}
+	switch mode {
+	case "note":
+		return b.db.ExistNote(id)
+	case "diagram":
+		return b.db.ExistDiagram(id)
+	case "asset":
+		return b.db.ExistAsset(id)
+	case "layer":
+		return b.db.ExistLayer(id)
+	case "template":
+		t, err := b.db.GetTemplate(id)
+		return t != nil && err == nil
+	}
+	return false
+}
+
 // GetStructure は指定IDのStructureを返す
 func (b *Binder) GetStructure(id string) (*model.Structure, error) {
 	return b.db.GetStructure(id)

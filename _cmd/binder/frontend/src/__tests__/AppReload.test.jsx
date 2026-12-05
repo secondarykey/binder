@@ -1,12 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import Event, { EventContext } from '../Event';
+import { ExistData } from '../../bindings/binder/api/app';
+
+// テストからページを移るための navigate
+let navigate = null;
 
 // 今の URL と、エディタが読み直す印（restoredAt）を出す
 vi.mock('../app/Content', () => ({
   default: () => {
     const loc = useLocation();
+    navigate = useNavigate();
     return <div data-testid="loc" data-path={loc.pathname} data-restored={loc.state?.restoredAt ?? ''} />;
   },
 }));
@@ -42,6 +47,7 @@ vi.mock('../../bindings/binder/api/app', () => ({
   AutoSave: vi.fn(() => Promise.resolve(0)),
   GetModifiedIds: vi.fn(() => Promise.resolve([])),
   TakeDoctorReport: vi.fn(() => Promise.resolve(null)),
+  ExistData: vi.fn(() => Promise.resolve(true)),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SavePosition: vi.fn(() => Promise.resolve()),
@@ -75,5 +81,43 @@ describe('App のバインダーの開き直し', () => {
     await act(async () => { evt.openBinder('/b'); });
     await waitFor(() => expect(screen.getByTestId('loc').dataset.restored).not.toBe(first));
     expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index');
+  });
+
+  // App は見ていたページをバインダーごとにモジュールの中に覚えるので、テストごとに別のバインダーにする
+  const renderApp = () => {
+    const evt = new Event();
+    render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter>
+          <App />
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    return evt;
+  };
+
+  it('見ていたページがまだあれば、そこへ戻る', async () => {
+    const evt = renderApp();
+    await act(async () => { evt.openBinder('/b'); });
+    await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index'));
+    await act(async () => { navigate('/editor/note/kept'); });
+
+    ExistData.mockImplementation(() => Promise.resolve(true));
+    await act(async () => { evt.openBinder('/b'); });
+    await waitFor(() => expect(ExistData).toHaveBeenCalledWith('note', 'kept'));
+    await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/kept'));
+  });
+
+  // AI アシスタントが見ていたノートを消したあと、返事で開き直したとき
+  it('見ていたページが消えていれば、index へ移る', async () => {
+    const evt = renderApp();
+    await act(async () => { evt.openBinder('/c'); });
+    await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index'));
+    await act(async () => { navigate('/editor/note/gone'); });
+
+    ExistData.mockImplementation(() => Promise.resolve(false));
+    await act(async () => { evt.openBinder('/c'); });
+    await waitFor(() => expect(ExistData).toHaveBeenCalledWith('note', 'gone'));
+    await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index'));
   });
 });

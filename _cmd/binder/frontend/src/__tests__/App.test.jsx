@@ -27,6 +27,7 @@ vi.mock('../../bindings/binder/api/app', () => ({
   GetAutoSave: vi.fn(() => Promise.resolve({ enabled: false, intervalMinutes: 30, onClose: true })),
   AutoSave: vi.fn(() => Promise.resolve(0)),
   TakeDoctorReport: vi.fn(() => Promise.resolve(null)),
+  ExistData: vi.fn(() => Promise.resolve(true)),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SavePosition: vi.fn(() => Promise.resolve()),

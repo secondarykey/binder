@@ -15,6 +15,17 @@ func (a *App) GetStructure(id string) (*json.Structure, error) {
 	return s.To(), nil
 }
 
+// ExistData は、エディタで開く種類（note / diagram / asset / layer / template）の id がまだあるかを返す。
+// 開き直したあと、見ていたものが消えていれば（AI アシスタントが消したなど）最初のノートへ移るのに使う。
+// 無いことはエラーにしない（ログにも出さない）。
+func (a *App) ExistData(mode, id string) bool {
+	defer log.PrintTrace(log.Func("ExistData()", mode, id))
+	if a.current == nil {
+		return false
+	}
+	return a.current.ExistData(mode, id)
+}
+
 // HasChildren は id の下に何かがあるかを返す（ノートの削除で「階層データの削除」を出すかに使う）。
 func (a *App) HasChildren(id string) (bool, error) {
 	defer log.PrintTrace(log.Func("HasChildren()"))

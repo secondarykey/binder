@@ -23,7 +23,7 @@ import MinimizeIcon from '@mui/icons-material/Minimize';
 import CloseIcon from '@mui/icons-material/Close';
 
 import { Events, Window } from '@wailsio/runtime';
-import { GetPath, GetConfig, GetVersionInfo, CloseBinder, LoadBinder, LoadBinderReadOnly, CheckCompat, Convert, SaveLastData, GetAutoSave, AutoSave, GetModifiedIds, TakeDoctorReport } from '../../bindings/binder/api/app';
+import { GetPath, GetConfig, GetVersionInfo, CloseBinder, LoadBinder, LoadBinderReadOnly, CheckCompat, Convert, SaveLastData, GetAutoSave, AutoSave, GetModifiedIds, TakeDoctorReport, ExistData } from '../../bindings/binder/api/app';
 import { SavePosition, Terminate, OpenSyslogWindow, CloseAgentWindow } from '../../bindings/main/window';
 import { flushSave } from '../components/editor/editor-save';
 import { answer, AgentHandover, AgentReload, AgentEnd, AgentClosed } from '../agentBridge';
@@ -280,14 +280,27 @@ function App() {
         setBooting(false);
       };
 
+      const navIndex = () => {
+        navEditor("/editor/note/index");
+        SaveLastData("note", "index").catch(() => {});
+      };
+
       // メモリ上の記録を優先し、なければ永続化された記録、それもなければindex
       // ナビゲート先を SaveLastData で同期し、histories[0] と lastNoteId の不整合を防ぐ
       const mem = binderLastData.get(dir);
       if (mem) {
-        const urlType = mem.mode === 'asset' ? 'assets' : mem.mode;
-        navEditor("/editor/" + urlType + "/" + mem.id);
-        evt.selectTreeNode(mem.id);
-        SaveLastData(mem.mode, mem.id).catch(() => {});
+        // 開き直すあいだに消えていたら（AI アシスタントが消したなど）index へ。確かめられなければそのまま戻る
+        ExistData(mem.mode, mem.id).catch(() => true).then((exists) => {
+          if (!exists) {
+            binderLastData.delete(dir);
+            navIndex();
+            return;
+          }
+          const urlType = mem.mode === 'asset' ? 'assets' : mem.mode;
+          navEditor("/editor/" + urlType + "/" + mem.id);
+          evt.selectTreeNode(mem.id);
+          SaveLastData(mem.mode, mem.id).catch(() => {});
+        });
       } else if (openLastData) {
         GetPath().then((path) => {
           const dataType = path?.lastDataType;
