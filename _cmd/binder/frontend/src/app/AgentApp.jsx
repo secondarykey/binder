@@ -60,6 +60,10 @@ export function conversationMessages(conv, t) {
   return (conv?.messages || []).map((m) => (m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" }));
 }
 
+// スプリットバーで決める入力欄の高さ（下の余白を含む）の下限と、やり取りとタイトルのために残す高さ
+const INPUT_MIN_HEIGHT = 72;
+const INPUT_RESERVED = 160;
+
 // Go が会話のウィンドウが前面に戻ったときに送る（IME の状態を戻すため。メインウィンドウの binder:window:focus と同じ）
 const AgentFocus = "binder:agent:focus";
 
@@ -139,7 +143,36 @@ function AgentApp() {
   // IME の状態を戻すときに中継する隠した入力欄
   const relayRef = useRef(null);
 
+  // 入力欄（送るボタンを含む下の段）の高さ。null は中身に合わせる。スプリットバーで決める
+  const [inputHeight, setInputHeight] = useState(null);
+  const inputBoxRef = useRef(null);
+  const splitterRef = useRef(null);
+  // ドラッグを始めたときの位置と高さ
+  const splitStartRef = useRef(null);
+
   useEffect(() => () => clearInterval(timerRef.current), []);
+
+  // スプリットバーのドラッグ。Pointer Capture でバーの外へ出ても追う
+  const handleSplitDown = (e) => {
+    e.preventDefault();
+    splitStartRef.current = { y: e.clientY, height: inputBoxRef.current?.offsetHeight ?? 0 };
+    splitterRef.current?.setPointerCapture?.(e.pointerId);
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+  };
+  const handleSplitMove = (e) => {
+    const start = splitStartRef.current;
+    if (!start) return;
+    const max = Math.max(INPUT_MIN_HEIGHT, window.innerHeight - INPUT_RESERVED);
+    const h = start.height - (e.clientY - start.y);
+    setInputHeight(Math.round(Math.min(max, Math.max(INPUT_MIN_HEIGHT, h))));
+  };
+  const handleSplitUp = () => {
+    if (!splitStartRef.current) return;
+    splitStartRef.current = null;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  };
 
   useEffect(() => {
     loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
@@ -399,9 +432,14 @@ function AgentApp() {
         )}
       </Box>
 
+      {/** やり取りと入力欄の間のスプリットバー。上へ引くと入力欄が大きくなる。ダブルクリックで元の（中身に合わせる）高さへ */}
+      <div ref={splitterRef} id="agentSplitter" data-testid="agent-splitter"
+        onPointerDown={handleSplitDown} onPointerMove={handleSplitMove} onPointerUp={handleSplitUp} onPointerCancel={handleSplitUp}
+        onDoubleClick={() => setInputHeight(null)} />
+
       {/** 読ませるフォルダ（入力欄の上に、名前の札で控えめに並べる。カーソルを当てるとフルパス） */}
       <Box data-testid="agent-dirs"
-        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.75, borderTop: '1px solid var(--border-primary)', flexShrink: 0 }}>
+        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.25, flexShrink: 0 }}>
         {dirs.map((d) => (
           <Tooltip key={d} title={d}>
             <Chip size="small" variant="outlined" label={dirLabel(d)}
@@ -423,7 +461,16 @@ function AgentApp() {
       </Box>
 
       {/** 入力。送る・止めるボタンは入力欄の右下に重ねる（文字がボタンの下に潜らないよう、右に余白を取る） */}
-      <Box sx={{ position: 'relative', px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0 }}>
+      {/** スプリットバーで高さを決めたら、入力欄はその高さいっぱいに広げる（決めるまでは中身に合わせて 2〜8 行） */}
+      <Box ref={inputBoxRef} data-testid="agent-input"
+        className={inputHeight != null ? "agentInput fixed" : "agentInput"}
+        sx={{
+          position: 'relative', px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0, boxSizing: 'border-box',
+          // ウィンドウを縮めても、やり取りが少しは見えるように
+          maxHeight: `calc(100vh - ${INPUT_RESERVED}px)`,
+        }}
+        // ドラッグの間ずっと変わるので sx（クラスを作る）でなく style に置く
+        style={inputHeight != null ? { height: `${inputHeight}px` } : undefined}>
         <TextField
           multiline
           minRows={2}

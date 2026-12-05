@@ -86,6 +86,34 @@ describe('AgentApp', () => {
     expect(names).toEqual(['Claude']);
   });
 
+  it('スプリットバーを上へ引くと入力欄が大きくなり、ダブルクリックで中身に合わせる高さへ戻る', async () => {
+    render(<AgentApp />);
+    const bar = screen.getByTestId('agent-splitter');
+    const box = screen.getByTestId('agent-input');
+    // jsdom は PointerEvent を持たないので、clientY を持てる MouseEvent で pointer の名前のイベントを送る
+    const pointer = (type, clientY) => fireEvent(bar, new MouseEvent(type, { bubbles: true, clientY }));
+    expect(box.style.height).toBe('');
+
+    // jsdom の offsetHeight は 0 なので、引いた分（200px）がそのまま高さになる
+    pointer('pointerdown', 500);
+    pointer('pointermove', 300);
+    pointer('pointerup', 300);
+    expect(box.style.height).toBe('200px');
+    expect(box).toHaveClass('fixed');
+
+    // 下限より小さくはならない。離したあとは動かしても変わらない
+    pointer('pointerdown', 300);
+    pointer('pointermove', 2000);
+    pointer('pointerup', 2000);
+    expect(box.style.height).toBe('72px');
+    pointer('pointermove', 0);
+    expect(box.style.height).toBe('72px');
+
+    fireEvent.doubleClick(bar);
+    expect(box.style.height).toBe('');
+    expect(box).not.toHaveClass('fixed');
+  });
+
   it('まだやり取りが無いときだけ最初の言葉を出す', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);
