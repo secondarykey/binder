@@ -32,7 +32,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
 | 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
 | 操作の途中で失敗したときに戻す案（CSV・実体ファイル・git のずれ・DB のトランザクション・ブランチに載せない仮コミットで戻す「ブランチトランザクション」。考え方だけで未実装） | `_docs/binder-transaction.md` |
-| モバイル版の案（GitHub のバインダーを端末で読み書きする・Go のコアを端末で動かし画面は WebView・Wails v3 mobile と gomobile・スマホは自分のブランチに記録してデスクトップが取り込む同期・認証・モバイルで外すもの。構想だけで未実装） | `_docs/mobile.md` |
+| モバイル版の案（端末で完結するメモ帳で GitHub をつなげば共有できる・入口 2 つ・データは Binder で手触りは Lite・記録を自動にする・取り込めるなら自動で衝突したときだけ自分のブランチへ逃がす同期・Go のコアを端末で動かし画面は WebView・Wails v3 mobile と gomobile・認証・モバイルで外すもの。構想だけで未実装） | `_docs/mobile.md` |
 | フロントエンドの高速化（点滅対策・打鍵時の再描画で済んだもの・決めたこと・残りの候補・測り方） | `_docs/frontend-performance.md` |
 | macOS の署名・notarization（Gatekeeper対策・必要なSecrets・検証手順） | `_docs/macos-signing.md` |
 | 公開HTMLのデザイン構造（layout/content テンプレート・テンプレートに渡るデータ・CSSアセット・プレビューと公開の差） | `_docs/publish-design.md` |
