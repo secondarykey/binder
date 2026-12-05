@@ -112,7 +112,8 @@ func TestRunAgentMCP(t *testing.T) {
 		t.Fatalf("CLI が失敗した: code=%d stderr=%s", res.ExitCode, res.ErrorOutput)
 	}
 	var out struct {
-		Mcp string `json:"mcp"`
+		Mcp  string `json:"mcp"`
+		Work string `json:"work"`
 	}
 	if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil {
 		t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
@@ -144,13 +145,22 @@ func TestRunAgentMCP(t *testing.T) {
 	if !found {
 		t.Errorf("record の記録が知らせに無い: %+v", report.External.Commits)
 	}
+
+	// MCP の記録には、CLI に環境変数で渡したのと同じ作業の ID が付く（CLI が自分で記録しても同じ行にまとまる）
+	history, err := app.GetOverallHistory(1, 0)
+	if err != nil || len(history.Entries) == 0 {
+		t.Fatalf("GetOverallHistory() = %+v, %v", history, err)
+	}
+	if out.Work == "" || history.Entries[0].Work != out.Work {
+		t.Errorf("作業の ID = %q, CLI に渡した ID = %q", history.Entries[0].Work, out.Work)
+	}
 }
 
 // トークンが無い・違う呼び出しと、ブラウザからのクロスオリジンの呼び出しは断る
 func TestAgentMCPAuth(t *testing.T) {
 	app, dir := openAgentBinder(t, "agent_mcp_auth", true)
 	_ = app
-	srv, err := startAgentMCP("", dir)
+	srv, err := startAgentMCP("", dir, "")
 	if err != nil {
 		t.Fatalf("startAgentMCP() error: %v", err)
 	}
@@ -196,7 +206,7 @@ func TestAgentMCPAuth(t *testing.T) {
 // 鍵のボタンが見る IsOpenedElsewhere も「ほかで開いている」と答える。止めたら外れる
 func TestAgentMCPLocksScreen(t *testing.T) {
 	app, dir := openAgentBinder(t, "agent_mcp_lock", true)
-	srv, err := startAgentMCP("", dir)
+	srv, err := startAgentMCP("", dir, "")
 	if err != nil {
 		t.Fatalf("startAgentMCP() error: %v", err)
 	}
@@ -244,7 +254,7 @@ func TestAgentMCPLocksScreen(t *testing.T) {
 // 画面が書ける形で開いている（渡していない）バインダーは、アプリの中の MCP が開けず、書く依頼を断る
 func TestAgentMCPRefusesScreenBinder(t *testing.T) {
 	_, dir := openAgentBinder(t, "agent_mcp_screen", false)
-	srv, err := startAgentMCP("", dir)
+	srv, err := startAgentMCP("", dir, "")
 	if err != nil {
 		t.Fatalf("startAgentMCP() error: %v", err)
 	}

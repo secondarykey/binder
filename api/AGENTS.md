@@ -56,6 +56,7 @@ func (a *App) DoSomething(id string) (*json.Xxx, error) {
 - **config.go** — バインダー設定（binder.json）と git 認証情報（`GetUserInfo` / `EditUserInfo`）
 - **setting.go** — アプリ設定（`settings` パッケージへの委譲）。テーマ・言語・フォント・エディタ設定等
 - **agent.go** — Binder から頼む（`_docs/ai-editing.md` の「Binder から頼む」）。設定の CLI を、読み取り専用で開いたバインダーを作業フォルダにして起動し、終わるまで待つ（`RunAgent` / `StopAgent`）。起動するのはバインダーで選んだもの（無ければ既定。`settings.ResolveAgent`）。止め方は OS ごとに `agent_windows.go` / `agent_other.go`。
+  1 回の頼みごとに作業の ID（`_docs/ai-editing.md` の穴 4）を作り、アプリの中の MCP の記録に付け、CLI には環境変数 `BINDER_WORK`（`AgentWorkEnv`）で渡す。
   やり取りはバインダーごとにアプリの側へ記録し（`settings.AgentConversation`）、続けるかはその記録で決める。会話のウィンドウを閉じても残り、`EndAgentConversation` で消す（`_docs/ai-editing.md` の「会話を閉じても続ける」）
 - **agent_mcp.go** — アプリの中の MCP（`_docs/ai-editing.md` の「アプリの中の MCP」）。`RunAgent` の間だけ、`mcptool` を Streamable HTTP（`127.0.0.1`・その都度のポート・Bearer トークン・クロスオリジンを断る）で立て、`${mcpConfig}` にその URL とトークンを書く。
   バインダーは持ち主 `AgentToolName`（`binder-ai-assistant`）で開くので、会話の間に画面が書ける形で開くと断られる（`fs.AcquireOpenAs`）。AI アシスタントは binder-mcp（exe）を使わない

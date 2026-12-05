@@ -412,7 +412,16 @@ MCP のほかに、人の 1 回の操作で記録がいくつもできるもの�
 - まとめなくてよいもの: バインダーの移行（移行前の記録はわざと戻る点に残している）、開いたときの直しだけの記録（その前へ戻しても次に開いたときにまた直す）
 - テスト: `api/work_test.go`（`TestMergeWork`: 衝突なしの取り込みが 1 行・取り込む前に戻すと取り込んだ中身と記録のノートが消える、`TestMergeWorkResolvedAndFastForward`: 衝突を選んだ取り込み・早送りでは付かない）、
   `drop_assets_test.go`（3 つ落として記録 1 つ・途中で断られたらそれまでを記録）、`fs/work_test.go` の種類、画面のテスト
-- 残っている穴: AI アシスタントを `${mcpConfig}` なしで使うと、CLI が自分で `git commit` するので印が付かない（環境変数で ID を渡し、binder-organize がそれを使う案）
+- AI アシスタントを `${mcpConfig}` なしで使うと、CLI が自分で `git commit` するので印が付かなかった。2026-12-05 に環境変数で渡すようにした（下）
+
+#### CLI に作業の ID を環境変数で渡す（2026-12-05）
+
+- `RunAgent` は 1 回の頼みごとに作業の ID を 1 つ作り、起動する CLI に環境変数 `BINDER_WORK`（`api.AgentWorkEnv`）で渡す。
+  アプリの中の MCP（`startAgentMCP` の `work`）にも同じ ID を使うので、MCP の記録と CLI が自分でした記録が同じ作業になる
+- binder-organize スキルは、`BINDER_WORK` があればその値を trailer に使い、無ければ自分で作る（手順の「6. コミット」）
+- 頼む文（`agentPrompt`）には書いていない。スキルを使わずに CLI が `git commit` すると印は付かない（その記録は今までどおり 1 件ずつ並ぶ）。
+  CLI が環境変数をシェルのツールへ引き継がない場合も同じ
+- テスト: `TestRunAgent`（環境変数が CLI に渡る）、`TestRunAgentMCP`（MCP の記録の作業の ID が CLI に渡した ID と同じ）
 
 ## MCP サーバにする場合（binder-mcp。最初の版を作った）
 

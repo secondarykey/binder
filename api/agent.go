@@ -39,6 +39,11 @@ const (
 	agentArgsMark = "${args}"
 )
 
+// AgentWorkEnv は、起動する CLI に作業の ID（_docs/ai-editing.md の穴 4）を渡す環境変数。
+// CLI（binder-organize スキル）が自分で git commit するとき、trailer の Binder-Work にこの値を使う。
+// アプリの中の MCP の記録にも同じ ID が付くので、1 回の頼みの記録が履歴で 1 行にまとまる
+const AgentWorkEnv = "BINDER_WORK"
+
 // agentMcpServerName は、書き出す MCP の設定でのサーバの名前。
 // Claude Code なら、ツールは mcp__binder__* になり、--allowedTools "mcp__binder" で許可できる
 const agentMcpServerName = "binder"
@@ -187,6 +192,10 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, ErrAgentRunning
 	}
 
+	// 1 回の頼みを 1 つの作業にする（_docs/ai-editing.md の穴 4）。アプリの中の MCP の記録と、
+	// CLI が自分で git commit する記録（binder-organize スキル）に同じ ID を添えて、履歴で 1 行にまとめる
+	work := binder.NewWorkID()
+
 	// MCP は、引数で使うときだけ立てる。設定の JSON にはその URL とトークンを書く
 	mcpConfig := ""
 	if strings.Contains(argsStr, agentMcpConfigMark) {
@@ -194,7 +203,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		if a.version != nil {
 			version = a.version.String()
 		}
-		srv, err := startAgentMCP(version, dir)
+		srv, err := startAgentMCP(version, dir, work)
 		if err != nil {
 			return nil, xerrors.Errorf("startAgentMCP() error: %w", err)
 		}
@@ -220,6 +229,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 
 	cmd := exec.Command(cfg.Program, args...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), AgentWorkEnv+"="+work)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

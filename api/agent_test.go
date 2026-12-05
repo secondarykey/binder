@@ -36,7 +36,7 @@ func TestAgentHelperProcess(t *testing.T) {
 		}
 	}
 	wd, _ := os.Getwd()
-	out := map[string]any{"args": args, "dir": wd}
+	out := map[string]any{"args": args, "dir": wd, "work": os.Getenv(AgentWorkEnv)}
 	for _, a := range args {
 		if strings.HasSuffix(a, ".json") {
 			if data, err := os.ReadFile(a); err == nil {
@@ -182,9 +182,14 @@ func TestRunAgent(t *testing.T) {
 		Args      []string `json:"args"`
 		Dir       string   `json:"dir"`
 		McpConfig string   `json:"mcpConfig"`
+		Work      string   `json:"work"`
 	}
 	if err := ejson.Unmarshal([]byte(res.Output), &out); err != nil {
 		t.Fatalf("出力が読めない: %v\n%s", err, res.Output)
+	}
+	// 作業の ID を環境変数で渡す（CLI が自分で記録するときの trailer に使う）
+	if out.Work == "" {
+		t.Errorf("%s が渡っていない", AgentWorkEnv)
 	}
 	if len(out.Args) != 6 || out.Args[0] != "-p" || out.Args[2] != "--mcp-config" || out.Args[5] != "0193" {
 		t.Fatalf("引数 = %#v", out.Args)
