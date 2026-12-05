@@ -448,12 +448,25 @@ func (a *App) GetOverallHistory(limit int, offset int) (*json.HistoryPage, error
 
 	defer log.PrintTrace(log.Func("GetOverallHistory()"))
 
-	commits, hasMore, err := a.current.GetOverallHistory(limit, offset)
+	rows, hasMore, err := a.current.GetOverallHistoryRows(limit, offset)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
 	}
-	return toHistoryPage(commits, hasMore), nil
+	return toHistoryRowsPage(rows, hasMore), nil
+}
+
+// GetWorkFiles は作業全体（from の記録から to の記録まで）で変わったファイルを返す。from が空なら何も無いところから。
+func (a *App) GetWorkFiles(from string, to string) ([]*json.CommitFileEntry, error) {
+
+	defer log.PrintTrace(log.Func("GetWorkFiles()", from, to))
+
+	entries, err := a.current.GetWorkFileEntries(from, to)
+	if err != nil {
+		log.PrintStackTrace(err)
+		return nil, userError(err)
+	}
+	return entries, nil
 }
 
 func (a *App) GetCommitFiles(hash string) ([]*json.CommitFileEntry, error) {
@@ -498,12 +511,25 @@ func (a *App) GetOverallHistoryByPath(dir string, limit int, offset int) (*json.
 
 	defer log.PrintTrace(log.Func("GetOverallHistoryByPath()", dir))
 
-	commits, hasMore, err := binder.OverallHistoryByPath(dir, limit, offset)
+	rows, hasMore, err := binder.OverallHistoryRowsByPath(dir, limit, offset)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
 	}
-	return toHistoryPage(commits, hasMore), nil
+	return toHistoryRowsPage(rows, hasMore), nil
+}
+
+// GetWorkFilesByPath はバインダーを開かずに、作業全体で変わったファイルを返す（GetWorkFiles）。
+func (a *App) GetWorkFilesByPath(dir string, from string, to string) ([]*json.CommitFileEntry, error) {
+
+	defer log.PrintTrace(log.Func("GetWorkFilesByPath()", dir, from, to))
+
+	entries, err := binder.WorkFileEntriesByPath(dir, from, to)
+	if err != nil {
+		log.PrintStackTrace(err)
+		return nil, userError(err)
+	}
+	return entries, nil
 }
 
 // GetCommitFilesByPath はバインダーを開かずにディレクトリパスからコミットのファイル一覧を取得する。
@@ -625,15 +651,31 @@ func (a *App) SwitchBranchByPath(dir string, name string) (*json.BranchResult, e
 	return &json.BranchResult{Status: statusSuccess}, nil
 }
 
-// toHistoryPage は CommitInfo スライスを HistoryPage JSON に変換する。
-func toHistoryPage(commits []*fs.CommitInfo, hasMore bool) *json.HistoryPage {
-	entries := make([]*json.HistoryEntry, len(commits))
-	for i, c := range commits {
-		entries[i] = &json.HistoryEntry{
-			Hash:    c.Hash,
-			Message: c.Message,
-			When:    c.When.Format("2006-01-02T15:04:05Z07:00"),
+// toHistoryEntry は CommitInfo を HistoryEntry にする。
+func toHistoryEntry(c *fs.CommitInfo) *json.HistoryEntry {
+	return &json.HistoryEntry{
+		Hash:    c.Hash,
+		Message: c.Message,
+		When:    c.When.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+// toHistoryRowsPage は全体の履歴の行を HistoryPage にする。作業の行は、いちばん新しい記録を表に出し、中の記録を Commits に入れる。
+func toHistoryRowsPage(rows []*fs.HistoryRow, hasMore bool) *json.HistoryPage {
+	entries := make([]*json.HistoryEntry, 0, len(rows))
+	for _, r := range rows {
+		if len(r.Commits) == 0 {
+			continue
 		}
+		e := toHistoryEntry(r.Commits[0])
+		if r.Work != "" {
+			e.Work = r.Work
+			e.Base = r.Base
+			for _, c := range r.Commits {
+				e.Commits = append(e.Commits, toHistoryEntry(c))
+			}
+		}
+		entries = append(entries, e)
 	}
 	return &json.HistoryPage{Entries: entries, HasMore: hasMore}
 }
@@ -650,11 +692,7 @@ func (a *App) GetHistory(typ string, id string, limit int, offset int) (*json.Hi
 
 	entries := make([]*json.HistoryEntry, len(commits))
 	for i, c := range commits {
-		entries[i] = &json.HistoryEntry{
-			Hash:    c.Hash,
-			Message: c.Message,
-			When:    c.When.Format("2006-01-02T15:04:05Z07:00"),
-		}
+		entries[i] = toHistoryEntry(c)
 	}
 	return &json.HistoryPage{Entries: entries, HasMore: hasMore}, nil
 }

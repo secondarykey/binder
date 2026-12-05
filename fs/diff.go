@@ -19,8 +19,9 @@ import (
 // CommitInfo はファイル履歴の1エントリを表す
 type CommitInfo struct {
 	Hash    string
-	Message string
+	Message string // 作業の trailer（WorkTrailer）は外してある
 	When    time.Time
+	Work    string // 作業の ID（work.go）。無ければ空
 }
 
 // CommitFile はコミット内の変更ファイル1件を表す
@@ -125,11 +126,7 @@ func (f *FileSystem) getFileHistory(n string, limit, offset int) ([]*CommitInfo,
 		if err != nil {
 			return nil, false, xerrors.Errorf("itr.Next() error: %w", err)
 		}
-		result = append(result, &CommitInfo{
-			Hash:    c.Hash.String(),
-			Message: c.Message,
-			When:    c.Author.When,
-		})
+		result = append(result, commitInfo(c))
 		if len(result) == limit+1 {
 			break
 		}
@@ -177,11 +174,7 @@ func (f *FileSystem) getOverallHistory(limit, offset int) ([]*CommitInfo, bool, 
 		if err != nil {
 			return nil, false, xerrors.Errorf("itr.Next() error: %w", err)
 		}
-		result = append(result, &CommitInfo{
-			Hash:    c.Hash.String(),
-			Message: c.Message,
-			When:    c.Author.When,
-		})
+		result = append(result, commitInfo(c))
 		if len(result) == limit+1 {
 			break
 		}
@@ -221,7 +214,13 @@ func (f *FileSystem) getCommitFiles(hash string) ([]*CommitFile, error) {
 		parentTree = &object.Tree{}
 	}
 
-	changes, err := parentTree.Diff(commitTree)
+	return treeFiles(parentTree, commitTree)
+}
+
+// treeFiles は from から to までに変わったファイルを、種類に分けて返す。
+func treeFiles(from, to *object.Tree) ([]*CommitFile, error) {
+
+	changes, err := from.Diff(to)
 	if err != nil {
 		return nil, xerrors.Errorf("Tree.Diff() error: %w", err)
 	}

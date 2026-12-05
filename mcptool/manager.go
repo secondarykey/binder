@@ -50,6 +50,10 @@ type Options struct {
 	// Tool は「開いている」印の持ち主の名前（binder.LoadAs）。空なら ToolName（binder-mcp）。
 	// アプリの中で動かすときは、画面（持ち主は空）と別の名前にする。同じプロセスの中でも、画面と同時に書ける形で開かないため
 	Tool string
+	// Work は記録に添える作業の ID（_docs/ai-editing.md の穴 4。fs.SetWork）。
+	// 空なら、書けるように開くたびに新しく作る（binder-mcp: 開いてから閉じるまでが 1 回の作業）。
+	// AI アシスタントは RunAgent ごとに 1 つ渡す。途中で使っていないバインダーを閉じて開き直しても、同じ作業にするため
+	Work string
 }
 
 // Manager は、ツールが使うバインダーを開いて閉じる。
@@ -199,6 +203,14 @@ func (m *Manager) use(path string, write bool) (*entry, error) {
 		e.readOnly = true
 	}
 	e.b = b
+	if !e.readOnly {
+		// ここから閉じるまでの記録は、1 回の作業としてまとめて見せる（開いたときの Doctor の修復などは入れない）
+		work := m.opts.Work
+		if work == "" {
+			work = binder.NewWorkID()
+		}
+		b.SetWork(work)
+	}
 	// 開いたときに見つけた外部の変更・修復は、Binder の画面で知らせるもの。ここでは捨てる
 	// （binder-last.json は書かないので、次に Binder で開いたときにも知らされる）
 	b.TakeDoctorReport()
@@ -274,6 +286,7 @@ func (m *Manager) closeEntry(e *entry) {
 			log.Info("binder-mcp: 記録されていない変更を記録しました", "dir", e.dir, "files", n)
 		}
 		fs.SkipLastClose(e.dir)
+		e.b.SetWork("")
 	}
 	if err := e.b.Close(); err != nil {
 		log.Warnf("binder-mcp: 閉じるのに失敗 (%s):\n%+v", e.dir, err)

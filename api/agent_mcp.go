@@ -1,6 +1,7 @@
 package api
 
 import (
+	"binder"
 	"binder/log"
 	"binder/mcptool"
 
@@ -52,7 +53,8 @@ func startAgentMCP(version, dir string) (*agentMCP, error) {
 		return nil, xerrors.Errorf("newAgentToken() error: %w", err)
 	}
 
-	m, err := mcptool.NewManager(mcptool.Options{AppVersion: version, DefaultBinder: dir, Tool: AgentToolName})
+	// 1 回の RunAgent を 1 つの作業にする（_docs/ai-editing.md の穴 4）。途中でバインダーを開き直しても同じ ID
+	m, err := mcptool.NewManager(mcptool.Options{AppVersion: version, DefaultBinder: dir, Tool: AgentToolName, Work: binder.NewWorkID()})
 	if err != nil {
 		return nil, xerrors.Errorf("mcptool.NewManager() error: %w", err)
 	}

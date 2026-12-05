@@ -170,9 +170,10 @@ func (f *FileSystem) CommitsSince(last *LastClose, limit int) (*ExternalCommits,
 		}
 		rtn.Count++
 		if len(rtn.Commits) < limit {
+			body, _ := ParseWork(c.Message)
 			rtn.Commits = append(rtn.Commits, &ExternalCommit{
 				Hash:    c.Hash.String(),
-				Message: c.Message,
+				Message: body,
 				Author:  c.Author.Name,
 				When:    c.Author.When,
 			})

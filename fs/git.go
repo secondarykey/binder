@@ -906,7 +906,7 @@ func (f *FileSystem) CommitSnapshot(m string) error {
 		return xerrors.Errorf("AddWithOptions(All) error: %w", err)
 	}
 
-	_, err = w.Commit(m, &git.CommitOptions{Author: SystemSig()})
+	_, err = w.Commit(withWork(m, f.work), &git.CommitOptions{Author: SystemSig()})
 	if err != nil {
 		if errors.Is(err, git.ErrEmptyCommit) {
 			// ステージした結果ツリーが変わらなかった（Status() の誤検知など）。
@@ -1225,7 +1225,7 @@ func (f *FileSystem) commit(m string, sig *object.Signature, all bool, files ...
 		return UpdatedFilesError
 	}
 
-	_, err = w.Commit(m,
+	_, err = w.Commit(withWork(m, f.work),
 		&git.CommitOptions{
 			All:    all,
 			Author: sig,

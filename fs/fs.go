@@ -54,6 +54,9 @@ type FileSystem struct {
 	// 走った変更操作同士でステージ内容や HEAD 更新が競合するのを防ぐ
 	// （ファイルレベルの排他は lockedStorage が担う。storage.go 参照）
 	gitMu sync.Mutex
+
+	// work は記録に添える作業の ID（work.go の SetWork）。gitMu で守る
+	work string
 }
 
 // TODO 早めに設定しておく必要あり

@@ -14,7 +14,8 @@ import StorageIcon from '@mui/icons-material/Storage';
 import PublicIcon from '@mui/icons-material/Public';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 
-import { GetCommitFiles, GetCommitFilesByPath } from '../../bindings/binder/api/app';
+import { GetCommitFiles, GetCommitFilesByPath, GetWorkFiles, GetWorkFilesByPath } from '../../bindings/binder/api/app';
+import { parseRange, shortSelection } from './historyWork';
 import { OpenHistoryWindow } from '../../bindings/main/window';
 
 import { EventContext } from '../Event';
@@ -45,6 +46,7 @@ const actionColors = {
 /**
  * 全体履歴 コミット詳細（変更ファイル一覧）
  * @param {{ binderPath?: string, hash?: string, onBack?: () => void }} props
+ *   - hash が「base..hash」（作業の件。historyWork.js）なら、作業全体で変わったファイルを出す
  *   - hash が指定された場合はそちらを優先（モーダル統合用）
  *   - 未指定の場合は react-router の useParams から取得（OverallHistoryApp ウィンドウ用）
  *   - onBack が指定された場合は先頭に戻るボタンを表示する
@@ -62,9 +64,11 @@ function OverallHistoryDetail({ binderPath, hash: hashProp, onBack }) {
   useEffect(() => {
     if (!hash) return;
     setLoading(true);
-    const fetchFiles = binderPath
-      ? GetCommitFilesByPath(binderPath, hash)
-      : GetCommitFiles(hash);
+    // 作業の件（base..hash）なら作業全体で変わったファイル、記録 1 つならその記録で変わったファイル
+    const range = parseRange(hash);
+    const fetchFiles = range
+      ? (binderPath ? GetWorkFilesByPath(binderPath, range.from, range.to) : GetWorkFiles(range.from, range.to))
+      : (binderPath ? GetCommitFilesByPath(binderPath, hash) : GetCommitFiles(hash));
     fetchFiles.then((result) => {
       setFiles(result ?? []);
     }).catch((err) => {
@@ -109,7 +113,7 @@ function OverallHistoryDetail({ binderPath, hash: hashProp, onBack }) {
             <ArrowBackIcon fontSize="small" />
           </IconButton>
           <Typography variant="caption" sx={{ opacity: 0.6, fontSize: '0.75rem' }}>
-            {hash}
+            {shortSelection(hash)}
           </Typography>
         </Box>
       )}

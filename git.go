@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/xerrors"
 )
 
@@ -143,6 +144,32 @@ func (b *Binder) GetOverallHistory(limit, offset int) ([]*fs.CommitInfo, bool, e
 		return nil, false, xerrors.Errorf("GetOverallHistory() error: %w", err)
 	}
 	return result, hasMore, nil
+}
+
+// GetOverallHistoryRows は全体の履歴を、作業（_docs/ai-editing.md の穴 4）を 1 行にまとめて返す。
+func (b *Binder) GetOverallHistoryRows(limit, offset int) ([]*fs.HistoryRow, bool, error) {
+
+	result, hasMore, err := b.fileSystem.GetOverallHistoryRows(limit, offset)
+	if err != nil {
+		return nil, false, xerrors.Errorf("GetOverallHistoryRows() error: %w", err)
+	}
+	return result, hasMore, nil
+}
+
+// NewWorkID は作業の ID を作る（UUID v7）。
+func NewWorkID() string {
+	id, err := uuid.NewV7()
+	if err != nil {
+		log.Errorf("UUID v7 generate error:\n%+v", err)
+		return ""
+	}
+	return id.String()
+}
+
+// SetWork は、これからの記録に添える作業の ID を決める（fs.SetWork）。空なら作業の終わり。
+// AI アシスタント・binder-mcp が、書けるように開いてから閉じるまでの間に使う（mcptool.Manager）。
+func (b *Binder) SetWork(id string) {
+	b.fileSystem.SetWork(id)
 }
 
 func (b *Binder) GetCommitFiles(hash string) ([]*fs.CommitFile, error) {

@@ -34,7 +34,7 @@ var readOnlyReadMethods = []string{
 	"GetDiagram", "OpenDiagram",
 	"CollectExportDeps", "GetBinderName",
 	"Remotes", "CurrentBranch", "RemoteList", "GetModifiedIds", "GetNowPatch",
-	"GetOverallHistory", "GetCommitFiles", "GetOverallHistoryByPath", "GetCommitFilesByPath",
+	"GetOverallHistory", "GetCommitFiles", "GetOverallHistoryByPath", "GetCommitFilesByPath", "GetWorkFiles", "GetWorkFilesByPath",
 	"ListBranchesByPath", "CurrentBranchByPath", "GetHistory", "GetHistoryPatch", "ListBranches", "GetCleanupInfo",
 	"CreateNoteHTML", "ParseNote", "ParseAsset", "ParseDiagram", "CreateTemplateHTML",
 	"GetLayer", "GetLayerWithParent", "GetLayerContent", "GetLayerSVG",

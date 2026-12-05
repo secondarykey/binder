@@ -393,6 +393,43 @@ func TestLeftoversAndExternalReport(t *testing.T) {
 	}
 }
 
+// 書けるように開いてから閉じるまでの記録は、1 つの作業（Binder-Work）にまとまる。履歴ではその前へ戻せる
+func TestWork(t *testing.T) {
+	s := newSession(t, "mcp_work", time.Hour)
+	before, err := fs.ReadLastClose(s.dir)
+	if err != nil || before == nil {
+		t.Fatalf("binder-last.json = %v, %v", before, err)
+	}
+
+	id := createdId(t, s.ok("create_note", map[string]any{"name": "メモ", "text": "本文\n"}))
+	s.ok("write_text", map[string]any{"id": id, "text": "書き直した本文\n"})
+	s.ok("record", map[string]any{"message": "メモを書いた"})
+	s.ok("write_text", map[string]any{"id": id, "text": "もう一度\n"})
+	s.m.Close()
+
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	rows, _, err := b.GetOverallHistoryRows(10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := rows[0]
+	// 作成・record・閉じるときの残りの記録
+	if w.Work == "" || len(w.Commits) != 3 || w.Base != before.Head {
+		t.Fatalf("rows[0] = work %q, %d commits, base %s (want %s)", w.Work, len(w.Commits), w.Base, before.Head)
+	}
+	if m := w.Commits[1].Message; !strings.HasPrefix(m, "メモを書いた") || strings.Contains(m, fs.WorkTrailer) {
+		t.Fatalf("record のメッセージ = %q（trailer が外れていない）", w.Commits[1].Message)
+	}
+	// 作業の前の記録は作業に入らない
+	if len(rows) < 2 || rows[1].Work != "" {
+		t.Fatalf("rows[1] = %+v", rows[1])
+	}
+}
+
 // しばらく呼ばれなければ閉じる（閉じると Binder で開ける）
 func TestIdleClose(t *testing.T) {
 	s := newSession(t, "mcp_idle", 1500*time.Millisecond)

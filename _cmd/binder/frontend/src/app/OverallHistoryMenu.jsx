@@ -9,6 +9,8 @@ import {
 } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import RestoreIcon from '@mui/icons-material/Restore';
 import CloseIcon from '@mui/icons-material/Close';
 import CleaningServicesIcon from '@mui/icons-material/CleaningServices';
@@ -22,10 +24,106 @@ import { GetOverallHistory, GetOverallHistoryByPath, GetModifiedIds, RestoreToCo
 
 import { EventContext } from '../Event';
 import { useBinderReadOnly } from '../readOnly';
+import { isWork, selectionOf, restoreTargetOf } from './historyWork';
 import "../language";
 import { useTranslation } from 'react-i18next';
 
 const PAGE_SIZE = 10;
+
+const rowSx = {
+  py: 0.5, borderRadius: '2px',
+  '&.Mui-selected': { backgroundColor: 'var(--selected-bg)', color: 'inherit' },
+  '&.Mui-selected:hover': { backgroundColor: 'var(--selected-bg)', color: 'inherit' },
+};
+const primaryProps = { noWrap: true, fontSize: '0.875rem' };
+const secondaryProps = { component: 'span', fontSize: '0.75rem', color: 'var(--text-disabled)' };
+
+/** 1 行目と、その下に左右へ分けた 2 つの文 */
+function rowText(primary, left, right) {
+  return (
+    <ListItemText
+      sx={{ my: 0 }}
+      primary={primary}
+      secondary={
+        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>{left}</span>
+          <span style={{ fontFamily: 'monospace', flexShrink: 0, marginLeft: '8px' }}>{right}</span>
+        </span>
+      }
+      primaryTypographyProps={primaryProps}
+      secondaryTypographyProps={secondaryProps}
+    />
+  );
+}
+
+/** 記録 1 つの行。indent なら作業の中の記録 */
+function CommitRow({ entry, selected, onClick, onContextMenu, formatDate, indent }) {
+  return (
+    <Tooltip
+      title={<span style={{ whiteSpace: 'pre-wrap' }}>{entry.message.trim()}</span>}
+      placement="right"
+      enterDelay={600}
+      arrow
+    >
+      <ListItemButton
+        selected={entry.hash === selected}
+        sx={{ ...rowSx, pl: indent ? 5 : 2 }}
+        onClick={() => onClick(entry)}
+        onContextMenu={(e) => onContextMenu(e, entry)}>
+        {rowText(entry.message.split('\n')[0], formatDate(entry.when), entry.hash.slice(0, 7))}
+      </ListItemButton>
+    </Tooltip>
+  );
+}
+
+/**
+ * 作業の行（_docs/ai-editing.md の穴 4）。同じ作業の記録をまとめ、最初は畳んでおく。
+ * 選ぶと作業全体で変わったファイル、右クリックで「この作業の前に戻す」。広げた中の記録は今までの記録の行と同じ
+ */
+function WorkRow({ entry, open, selected, onToggle, onClick, onContextMenu, formatDate, t }) {
+  const commits = entry.commits ?? [];
+  const oldest = commits[commits.length - 1] ?? entry;
+  const span = oldest.hash === entry.hash
+    ? formatDate(entry.when)
+    : `${formatDate(oldest.when)} – ${formatDate(entry.when)}`;
+  return (
+    <>
+      <Tooltip
+        title={<span style={{ whiteSpace: 'pre-wrap' }}>{entry.message.trim()}</span>}
+        placement="right"
+        enterDelay={600}
+        arrow
+      >
+        <ListItemButton
+          selected={selectionOf(entry) === selected}
+          sx={{ ...rowSx, pl: 0.5 }}
+          onClick={() => onClick(entry)}
+          onContextMenu={(e) => onContextMenu(e, entry)}>
+          <IconButton
+            size="small"
+            aria-expanded={open}
+            onClick={(e) => { e.stopPropagation(); onToggle(); }}
+            sx={{ p: 0.25, mr: 0.25, color: 'var(--text-disabled)', '&:hover': { color: 'var(--text-primary)' } }}>
+            {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+          </IconButton>
+          <AutoAwesomeIcon sx={{ fontSize: '1rem', mr: 0.75, color: 'var(--text-muted)' }} />
+          {rowText(entry.message.split('\n')[0], span, t('overallHistory.workCount', { count: commits.length }))}
+        </ListItemButton>
+      </Tooltip>
+      {open && commits.map((c) => (
+        <CommitRow
+          key={c.hash}
+          entry={c}
+          selected={selected}
+          onClick={onClick}
+          onContextMenu={onContextMenu}
+          formatDate={formatDate}
+          indent
+        />
+      ))}
+    </>
+  );
+}
 
 /**
  * 全体履歴 コミット一覧
@@ -54,6 +152,18 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
   const [ctxMenu, setCtxMenu] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restoreHash, setRestoreHash] = useState(null);
+  // 確かめるダイアログの文を「この作業の前に戻す」にするか
+  const [restoreWork, setRestoreWork] = useState(false);
+
+  // 広げている作業の件（作業の ID）。最初は畳んでおく
+  const [expanded, setExpanded] = useState(() => new Set());
+  const toggleExpanded = (work) => {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (next.has(work)) next.delete(work); else next.add(work);
+      return next;
+    });
+  };
 
   // クリーンアップダイアログ用
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -101,30 +211,36 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
     });
   }, [offset]);
 
+  // 作業の件は「作業の前..いちばん新しい記録」を選ぶ（右側に作業全体で変わったファイルが出る。historyWork.js）
   const handleClick = (entry) => {
+    const value = selectionOf(entry);
     if (onSelect) {
-      // モーダルモード: コールバックで選択状態を親に通知（同じhashをクリックで解除）
-      onSelect(selectedHashProp === entry.hash ? null : entry.hash);
+      // モーダルモード: コールバックで選択状態を親に通知（同じものをクリックで解除）
+      onSelect(selectedHashProp === value ? null : value);
     } else {
-      nav('/overall/detail/' + entry.hash);
+      nav('/overall/detail/' + value);
     }
   };
 
   const handleContextMenu = (e, entry) => {
     e.preventDefault();
-    // 右クリックのメニューは「この記録に戻す」だけなので、読み取り専用では出さない
-    if (readOnly) return;
+    // 右クリックのメニューは戻すことだけなので、読み取り専用では出さない。
+    // バインダーの最初の記録から始まる作業は、その前が無いので出さない
+    if (readOnly || !restoreTargetOf(entry)) return;
     setCtxMenu({ mouseX: e.clientX, mouseY: e.clientY, entry });
   };
 
   const handleCtxClose = () => setCtxMenu(null);
 
-  // コンテキストメニューから復元を開始
+  // コンテキストメニューから復元を開始（作業の件なら作業の前の記録へ）
   const handleCtxRestore = () => {
     const entry = ctxMenu?.entry;
     handleCtxClose();
     if (!entry) return;
-    setRestoreHash(entry.hash);
+    const target = restoreTargetOf(entry);
+    if (!target) return;
+    setRestoreHash(target);
+    setRestoreWork(isWork(entry));
 
     if (binderPath) {
       // ByPath モード: 未コミットチェック不要（バインダー未オープン）
@@ -134,10 +250,10 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
         if ((ids ?? []).length > 0) {
           setConfirmOpen(true);
         } else {
-          doRestore(entry.hash);
+          doRestore(target);
         }
       }).catch(() => {
-        doRestore(entry.hash);
+        doRestore(target);
       });
     }
   };
@@ -292,39 +408,27 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
         </Typography>
       )}
 
-      {entries.map((entry) => (
-        <Tooltip
+      {entries.map((entry) => isWork(entry) ? (
+        <WorkRow
           key={entry.hash}
-          title={<span style={{ whiteSpace: 'pre-wrap' }}>{entry.message.trim()}</span>}
-          placement="right"
-          enterDelay={600}
-          arrow
-        >
-          <ListItemButton
-            selected={entry.hash === hash}
-            sx={{
-              pl: 2, py: 0.5, borderRadius: '2px',
-              '&.Mui-selected': { backgroundColor: 'var(--selected-bg)', color: 'inherit' },
-              '&.Mui-selected:hover': { backgroundColor: 'var(--selected-bg)', color: 'inherit' },
-            }}
-            onClick={() => handleClick(entry)}
-            onContextMenu={(e) => handleContextMenu(e, entry)}>
-            <ListItemText
-              sx={{ my: 0 }}
-              primary={entry.message.split('\n')[0]}
-              secondary={
-                <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>{formatDate(entry.when)}</span>
-                  <span style={{ fontFamily: 'monospace', flexShrink: 0, marginLeft: '8px' }}>
-                    {entry.hash.slice(0, 7)}
-                  </span>
-                </span>
-              }
-              primaryTypographyProps={{ noWrap: true, fontSize: '0.875rem' }}
-              secondaryTypographyProps={{ component: 'span', fontSize: '0.75rem', color: 'var(--text-disabled)' }}
-            />
-          </ListItemButton>
-        </Tooltip>
+          entry={entry}
+          open={expanded.has(entry.work)}
+          selected={hash}
+          onToggle={() => toggleExpanded(entry.work)}
+          onClick={handleClick}
+          onContextMenu={handleContextMenu}
+          formatDate={formatDate}
+          t={t}
+        />
+      ) : (
+        <CommitRow
+          key={entry.hash}
+          entry={entry}
+          selected={hash}
+          onClick={handleClick}
+          onContextMenu={handleContextMenu}
+          formatDate={formatDate}
+        />
       ))}
 
       {loading && entries.length > 0 && (
@@ -383,16 +487,16 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
         <ListItemIcon sx={{ minWidth: 32 }}>
           <RestoreIcon fontSize="small" sx={{ color: 'var(--text-primary)' }} />
         </ListItemIcon>
-        {t('overallHistory.restore')}
+        {isWork(ctxMenu?.entry) ? t('overallHistory.restoreWork') : t('overallHistory.restore')}
       </MenuItem>
     </Menu>
 
     {/* 未コミット変更がある場合の確認ダイアログ */}
     <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
-      <DialogTitle>{t('overallHistory.restoreTitle')}</DialogTitle>
+      <DialogTitle>{restoreWork ? t('overallHistory.restoreWorkTitle') : t('overallHistory.restoreTitle')}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          {t('overallHistory.restoreWarning')}
+          {restoreWork ? t('overallHistory.restoreWorkWarning') : t('overallHistory.restoreWarning')}
         </DialogContentText>
       </DialogContent>
       <DialogActions>

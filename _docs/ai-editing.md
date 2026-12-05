@@ -256,7 +256,7 @@ Binder は操作ごとに、触ったテーブルの CSV を**ファイルごと
 
 ### 穴 4: 記録が細切れで、どこへ戻すか分からない
 
-2026-12-01 に話した案。2026-12-05 に印の持ち方と履歴の画面での見せ方を決めた（下の「決めたこと」）。**まだ作っていない**。
+2026-12-01 に話した案。2026-12-05 に印の持ち方と履歴の画面での見せ方を決めて作った（下の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認。
 
 エージェントの 1 回の作業が、いくつもの記録に分かれる。binder-mcp は `record` でまとめる方針（下の「MCP サーバにする場合」の「決めたこと」1）だが、
 作成・移動・削除は Binder のメソッドがその場で記録するので、10 件消せば 10 の記録と最後の `record` が残る。
@@ -368,6 +368,29 @@ Binder-Work: <UUID v7>
 - 作業全体で変わったファイルを返すメソッドを足す（範囲を受ける。例: `GetWorkFiles(from, to)` と `ByPath` 版）
 - 「この作業の前に戻す」は今の `RestoreToCommit` に作業の前の記録を渡せばよい。いちばん古い記録に親が無い（バインダーの最初の記録）ときは出さない
 - 読み取り専用では、今と同じく右クリックのメニューを出さない
+
+#### 作ったこと（2026-12-05）
+
+- fs（`fs/work.go`）
+  - `SetWork(id)` / `Work()`。`commit` と `CommitSnapshot` が、作業の ID があればメッセージの末尾に `Binder-Work: <id>` を添える（`withWork`）。取り込みの記録・公開の送信用の一時の記録には付けない
+  - `ParseWork` は最後の段落の `Binder-Work` の行だけを外す（同じ段落のほかの trailer は残す）。外したときは本文の末尾の改行も外す。
+    `CommitInfo` に `Work` を足し、全体の履歴・ノートごとの履歴・開いたときの知らせ（`CommitsSince`）のメッセージから trailer を外した
+  - `GetOverallHistoryRows(limit, offset)` は、同じ ID が続くところを 1 行（`HistoryRow`）にまとめ、行で数えて返す。`Base` はいちばん古い記録の最初の親。
+    `GetOverallHistory`（1 件ずつ）は binder-mcp の `history` ツールなどのために残した
+  - `GetWorkFiles(from, to)` は 2 つの記録のツリーの差（`getCommitFiles` と同じ分け方。`treeFiles` にまとめた）。`from` が空なら空のツリーから
+- 作業の区切り（`mcptool/manager.go`）: 書けるように開いたときに `SetWork`、閉じるとき（残りの記録のあと）に外す。開いたときの Doctor の修復は入らない。
+  `Options.Work` が空なら開くたびに新しい ID（binder-mcp）。AI アシスタントは `startAgentMCP` が `RunAgent` ごとに 1 つ渡す（途中で使っていないバインダーを閉じて開き直しても同じ作業）。
+  ID は `binder.NewWorkID()`（UUID v7）
+- API: `GetOverallHistory` / `GetOverallHistoryByPath` は作業を 1 件にまとめる（`json.HistoryEntry` に `work` / `base` / `commits`）。`GetWorkFiles` / `GetWorkFilesByPath` を足した
+- 画面（`OverallHistoryMenu.jsx` / `OverallHistoryDetail.jsx` / `app/historyWork.js`）
+  - 作業の行は畳んで出し、左の矢印で広げる。アイコンは左メニューの AI アシスタントと同じ `AutoAwesome`。右に件数
+  - 作業の行を選んだ値は `base..hash`（`OverallHistoryApp` の `/overall/detail/:hash` とモーダルの `selectedHash` をそのまま使うため）。右側はそれを見て `GetWorkFiles` を呼ぶ
+  - 右クリックは「この作業の前に戻す」（`RestoreToCommit(base)`）。未記録の変更があるときの確かめるダイアログも作業用の文にした。言語ファイルに `overallHistory.restoreWork*` / `workCount`
+- binder-organize スキル: 手順の `git commit` に `--trailer "Binder-Work: <作業の ID>"` を足した。ID は 1 回の依頼ごとに 1 つ（PowerShell 5.1 で UUID v7 を作りにくいので GUID でよい。まとめるのは同じ文字かどうかだけ）
+- テスト: `fs/work_test.go`（trailer の読み書き・行のまとめ方・ページ・Base・作業全体の差）、`mcptool`（`TestWork`: 作成・`record`・閉じるときの残りの記録が 1 つの作業で、Base が開く前の HEAD）、
+  `api/work_test.go`（まとめた件・作業全体の差・ノートごとの履歴・ByPath・作業の前に戻す）、`OverallHistoryMenu.test.jsx` / `historyWork.test.js`
+- まだ確かめていないこと: 画面のアプリでの見え方（畳んだ行・広げた行の字下げ・右側の作業全体の差）。
+  binder-organize の手元の実体（`Documents\skills\`）は `_docs/skills/` と手で揃える
 
 ## MCP サーバにする場合（binder-mcp。最初の版を作った）
 
@@ -965,7 +988,7 @@ claude -p "<頼むこと>" --mcp-config <設定の JSON> --strict-mcp-config --a
 4. ~~MCP サーバに進むか~~ — 別の exe（binder-mcp）で作った。アプリの中の MCP は 2026-11-29 の時点では作らない（上の「Binder から頼む」の「アプリの中の MCP を後にする理由」）。
    2026-11-30 に、AI アシスタントのつなぎ方だけをアプリの中の MCP にした（形 B ではない。上の「アプリの中の MCP」）。binder-mcp は外のチャットツール向けに残す
 5. ~~Binder から頼む（C）~~ — 2026-11-29 に決めて作り、会話のウィンドウにした（上の「Binder から頼む」の「作ったこと」「会話にする」）。残りは画面のアプリでの確認
-6. 穴 4（記録が細切れで、どこへ戻すか分からない）— 2026-12-01 に案だけ書いた。記録はそのままにして、戻す点に印を付ける形（C）がよさそう。2026-12-05 に印の持ち方（記録のメッセージの trailer `Binder-Work`）と履歴の画面での見せ方（作業を 1 行に畳む）を決めた。まだ作っていない
+6. ~~穴 4（記録が細切れで、どこへ戻すか分からない）~~ — 2026-12-05 に決めて作った（記録のメッセージの trailer `Binder-Work` と、履歴で作業を 1 行に畳む。上の「穴 4」の「決めたこと」「作ったこと」）。残りは画面のアプリでの確認
 7. ほかの CLI（Codex・Copilot・OpenCode など）に対応するか — 2026-12-02・03 にメモだけ書いた（上の「ほかの CLI に対応する」）。MCP の渡し方とひな形が未決
 
 ほかに残っていること: binder-organize の二重管理（開発時の実体と `_docs/skills/` を手で揃えている）。
