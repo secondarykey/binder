@@ -170,6 +170,7 @@ Binder はすでにプレビュー用に HTTP サーバを持っている（`htt
 
 | もの | 場所 | 対応 |
 |---|---|---|
+| 画像の WebP 変換（`github.com/chai2010/webp`） | `asset.go` | cgo が要る。cgo なしでは端末向けにビルドできない（「動作確認」）。モバイルでは build tag で変換を外して元の画像のまま置くか、端末の C のツール（NDK・Xcode）でビルドする。後者は未確認 |
 | AI アシスタントの起動（`os/exec`） | `api/agent*.go` | iOS では外部プロセスを起動できない。build tag で外す |
 | 設定の置き場所（`~/.binder`・`setting.json`） | `settings.Home()`（`settings/settings.go`） | `HOME` / `USERPROFILE` の環境変数に頼っている。Android では `HOME` が当てにならない。外から置き場所を渡せるようにする |
 | ログの置き場所 | `log.DefaultDir()`（`os.TempDir()`） | 端末のアプリ領域に変える（`BINDER_LOG_DIR` か、Options で渡す） |
@@ -201,7 +202,38 @@ API は、モバイルで使う小さい集まり（作る・開く・ツリー�
 - **GitHub API（go-github）で clone せずに直接読み書きする**: 軽いが `fs` / `db` を使い回せない。CSV の書き換えを作り直すことになる。端末で完結もしない
 - **ブラウザ版（WASM の go-git）**: GitHub の git の通信は CORS で通らないので、中継が要る
 
-## 試作で確かめること
+## 動作確認
+
+最後は実機で確かめる。その前に、実機もエミュレータも無しでできるところから順に固める。
+モバイル専用の確認の仕組みは、2026-12-05 時点では何も無い（エミュレータの準備・端末でのテスト・CI のどれも無し）。
+
+### 段階
+
+| 段階 | 確かめること | 必要なもの | 今 |
+|---|---|---|---|
+| 1. デスクトップの Go テスト | 同期の分かれ道（送信だけ・早送り・自動の取り込み・衝突したら自分のブランチへ逃がす・デスクトップで取り込まれたあと追いつく） | 無し。GitHub の代わりにローカルの bare リポジトリを送信先にする。部品は `repository_merge_test.go` の `addRemote` / `fetch` / `pushFeature` と `api/closed_test.go` にある。1 つの bare リポジトリに 2 つの clone（スマホ役・デスクトップ役）をつなぐ | すぐできる |
+| 2. 端末向けのクロスコンパイル | コアに端末で使えないものが入っていないか | 無し。`CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build ./...`（iOS は `GOOS=ios`）。CI に足して、入ったら落ちるようにする | すぐできる（下の「確かめたこと」） |
+| 3. 起動の早さを測る | `binder.Load` から書けるまでの時間 | Benchmark が今は無い。デスクトップで測る部品を作り、端末でも同じものを測る | 部品が要る |
+| 4. エミュレータで Go のテスト | go-git・csvq が端末のファイルシステムで動くか（csvq の `.rlock` も） | Android SDK とエミュレータ。`go test -exec` と adb で、今のテストを端末の上で動かす（画面なし） | 準備が要る |
+| 5. 外枠の試作 | 開く・書く・自動の記録・同期が画面から動くか | Wails v3 mobile。Android は SDK・NDK とエミュレータ、iOS は Mac と Xcode | 準備が要る |
+| 6. GitHub との通信 | トークンでの送受信、Device Flow | 本物の GitHub と試し用のリポジトリ | 準備が要る |
+| 7. 実機 | 裏に回ったとき・終了させられたときの戻り、使い心地、起動の早さ | 実機 | 最後 |
+
+### 確かめたこと（2026-12-05）
+
+`CGO_ENABLED=0` で arm64 向けにビルドした。
+
+| 対象 | Android | iOS |
+|---|---|---|
+| `db`・`fs`・`setup`（`convert` 含む）・`settings`・`log`・`entity`・`internal` | 通る | 通る |
+| 全部（ルートパッケージ・`api`・`mcptool` 含む） | 通らない | 通らない |
+| 全部、WebP 変換だけ外した場合 | 通る。`go vet ./...`（テストの型も見る）も通る | 通る。`go vet` は、iOS のテストのリンクに cgo が要るので試せない |
+
+- 止まる原因は `asset.go` の `github.com/chai2010/webp`（cgo が要る）だけ。go-git・csvq を含め、ほかは純 Go で通る
+- WebP を外した場合は、`asset.go` から WebP の部分を除いた写しをリポジトリの外に置き、`go build -overlay` で差し替えて試した（リポジトリは変えていない）
+- 端末の上で動くかは見ていない（段階 4 から）
+
+### 試作で確かめること
 
 1. Wails v3 mobile で、`setup.Install` → `binder.Load` → 新しいメモを書く → 自動の記録 まで動くか（Android / iOS）
 2. 起動からメモを書けるまでの時間
