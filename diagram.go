@@ -25,6 +25,18 @@ func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
 		d.Id = b.generateId()
 		d.Alias = d.Id
 
+		// StyleTemplateが未指定の場合、先頭の図のスタイルテンプレートをデフォルトとして設定する
+		// （画面以外の作成元＝MCP などでも、画面から作ったときと同じになるように）
+		if d.StyleTemplate == "" {
+			st, err := b.db.FindDefaultDiagramTemplate()
+			if err != nil {
+				return nil, xerrors.Errorf("db.FindDefaultDiagramTemplate() error: %w", err)
+			}
+			if st != nil {
+				d.StyleTemplate = st.Id
+			}
+		}
+
 		f, err := b.fileSystem.CreateDiagramFile(d)
 		if err != nil {
 			return nil, xerrors.Errorf("fs.CreateDiagramFile() error: %w", err)
@@ -40,7 +52,7 @@ func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
 		}
 
 		// Structure作成
-		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias)
+		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias, d.Private)
 		if err != nil {
 			b.undoCreate("diagram", d.Id, f)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)

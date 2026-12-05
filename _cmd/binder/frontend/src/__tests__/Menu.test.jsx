@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import Event, { EventContext } from '../Event';
 
@@ -12,13 +12,15 @@ vi.mock('../../bindings/main/window', () => ({
 }));
 vi.mock('../../bindings/binder/api/app', () => ({
   GetConfig: vi.fn(() => Promise.resolve({})),
-  GetAgent: vi.fn(() => Promise.resolve({ program: '' })),
+  GetBinderAgent: vi.fn(() => Promise.resolve({ program: '' })),
 }));
 
 import Menu from '../app/Menu';
-import { GetAgent } from '../../bindings/binder/api/app';
+import { GetBinderAgent } from '../../bindings/binder/api/app';
 
 describe('Menu', () => {
+  beforeEach(() => { GetBinderAgent.mockClear(); });
+
   it('renders without crashing', () => {
     const evt = new Event();
     evt.register('test', Event.ShowMenu, () => {});
@@ -52,7 +54,7 @@ describe('Menu', () => {
   };
 
   it('AI アシスタントはテンプレートと未記録一覧の間の段に出す', async () => {
-    GetAgent.mockResolvedValueOnce({ program: 'claude' });
+    GetBinderAgent.mockResolvedValueOnce({ program: 'claude' });
     const { container } = renderMenu();
     await waitFor(() => expect(container.querySelector('button[aria-label="agent"]')).not.toBeNull());
     const o = order(container);
@@ -60,11 +62,29 @@ describe('Menu', () => {
   });
 
   it('コマンドが未設定なら AI アシスタントの段を出さない', async () => {
-    GetAgent.mockResolvedValueOnce({ program: '' });
+    GetBinderAgent.mockResolvedValueOnce({ program: '' });
     const { container } = renderMenu();
-    await waitFor(() => expect(GetAgent).toHaveBeenCalled());
+    await waitFor(() => expect(GetBinderAgent).toHaveBeenCalled());
     const o = order(container);
     expect(o).not.toContain('agent');
     expect(o.slice(o.indexOf('content'), o.indexOf('content') + 3)).toEqual(['content', '|', 'setting']);
   });
+
+  // 使うものはバインダーごとに違うので、別のバインダーを開いたら聞き直す
+  it('別のバインダーを開くと AI アシスタントの段を出し直す', async () => {
+    GetBinderAgent.mockResolvedValueOnce({ program: '' }).mockResolvedValueOnce({ program: 'claude' });
+    const evt = new Event();
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/note/index']}>
+          <Menu />
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    await waitFor(() => expect(GetBinderAgent).toHaveBeenCalledTimes(1));
+    expect(container.querySelector('button[aria-label="agent"]')).toBeNull();
+    act(() => evt.changeAddress('http://localhost:1/'));
+    await waitFor(() => expect(container.querySelector('button[aria-label="agent"]')).not.toBeNull());
+  });
 });
+

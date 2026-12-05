@@ -91,6 +91,10 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
   `CommitsSince`（そこから増えた記録。システム署名は数えない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
   `binder-last.json` は `ReleaseOpen` の最後で書くが、`binder.Load` が `TakeOpenStart` で開いたときの様子を取り出したとき（か比べる相手がまだ無いとき）だけ。
   バインダーを開かずに書く操作で書くと、まだ知らせていない外部の変更が消えるため
+- **work.go** — 1 回の作業（`_docs/ai-editing.md` の穴 4）。`SetWork(id)` の間の記録は、メッセージの末尾に trailer `Binder-Work: <id>` が付く（`commit` / `CommitSnapshot`）。
+  `ParseWork` が外し、`CommitInfo.Work` に入れる（履歴のメッセージには trailer を出さない）。`GetOverallHistoryRows` は同じ ID が続くところを 1 行にまとめて行で数える。
+  `GetWorkFiles(from, to)` は作業全体の差。区切るのは `mcptool.Manager`（書けるように開いてから閉じるまで）と api の取り込み。
+  取り込みは種類 `Binder-Work-Kind: merge` を添え（`SetWorkMark`）、取り込みの記録（`merge.go`）にも付ける。開き直したバインダーへは `SetPendingWork` / `TakePendingWork`（`binder.LoadAs` が取り出す）で渡す
 - **readonly.go** — 読み取り専用で開く（`LoadReadOnly`）。書き込みを `ErrReadOnly` で断る `billy.Filesystem`（`readOnlyFS`）で開くので、
   ワークツリーも `.git` も一番下で止まる。billy を通らずに `os` で書く処理を足すときは、先頭で `checkWritable()` を呼ぶ（今は `merge.go` の取り込みの解決だけ）。
   エラーは `%w` で包む（`fmt.Errorf("...%+v")` で包むと `errors.Is(err, ErrReadOnly)` が届かず、画面に「異常が発生しました」が出る）

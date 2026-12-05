@@ -231,6 +231,40 @@ func TestDiagram(t *testing.T) {
 	s.fails("create_note", map[string]any{"parent_id": dia, "name": "x"}, "must be a note")
 }
 
+// 新しく作るノート・図は、画面と同じく親の非公開を引き継ぐ
+func TestCreateInheritsPrivate(t *testing.T) {
+	s := newSession(t, "mcp_private", time.Hour)
+	priv := createdId(t, s.ok("create_note", map[string]any{"name": "非公開の親"}))
+	s.ok("update_info", map[string]any{"id": priv, "private": true})
+	pub := createdId(t, s.ok("create_note", map[string]any{"name": "公開の親"}))
+
+	note := createdId(t, s.ok("create_note", map[string]any{"name": "子", "parent_id": priv}))
+	dia := createdId(t, s.ok("create_diagram", map[string]any{"name": "図", "parent_id": priv, "text": "flowchart LR\n  A --> B\n"}))
+	pubNote := createdId(t, s.ok("create_note", map[string]any{"name": "公開の子", "parent_id": pub}))
+	pubDia := createdId(t, s.ok("create_diagram", map[string]any{"name": "公開の図", "parent_id": pub, "text": "flowchart LR\n  A --> B\n"}))
+
+	tree := s.ok("get_tree", nil)
+	line := func(id string) string {
+		for _, l := range strings.Split(tree, "\n") {
+			if strings.Contains(l, "("+id+")") {
+				return l
+			}
+		}
+		t.Fatalf("%s が木に無い:\n%s", id, tree)
+		return ""
+	}
+	for _, id := range []string{note, dia} {
+		if l := line(id); !strings.Contains(l, "private") {
+			t.Errorf("非公開の親の下に作ったのに非公開でない: %s", l)
+		}
+	}
+	for _, id := range []string{pubNote, pubDia} {
+		if l := line(id); strings.Contains(l, "private") {
+			t.Errorf("公開の親の下に作ったのに非公開: %s", l)
+		}
+	}
+}
+
 // 位置を指定して作る・並べ替える・ほかの親へ動かす。自分の下へは動かせない
 func TestMove(t *testing.T) {
 	s := newSession(t, "mcp_move", time.Hour)
@@ -356,6 +390,43 @@ func TestLeftoversAndExternalReport(t *testing.T) {
 	rep := b.TakeExternalReport()
 	if rep == nil || rep.Commits == nil || rep.Commits.Count < 2 {
 		t.Fatalf("Binder で開いたときの知らせ = %+v, want MCP の記録（作成と残りの記録）", rep)
+	}
+}
+
+// 書けるように開いてから閉じるまでの記録は、1 つの作業（Binder-Work）にまとまる。履歴ではその前へ戻せる
+func TestWork(t *testing.T) {
+	s := newSession(t, "mcp_work", time.Hour)
+	before, err := fs.ReadLastClose(s.dir)
+	if err != nil || before == nil {
+		t.Fatalf("binder-last.json = %v, %v", before, err)
+	}
+
+	id := createdId(t, s.ok("create_note", map[string]any{"name": "メモ", "text": "本文\n"}))
+	s.ok("write_text", map[string]any{"id": id, "text": "書き直した本文\n"})
+	s.ok("record", map[string]any{"message": "メモを書いた"})
+	s.ok("write_text", map[string]any{"id": id, "text": "もう一度\n"})
+	s.m.Close()
+
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	rows, _, err := b.GetOverallHistoryRows(10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := rows[0]
+	// 作成・record・閉じるときの残りの記録
+	if w.Work == "" || len(w.Commits) != 3 || w.Base != before.Head {
+		t.Fatalf("rows[0] = work %q, %d commits, base %s (want %s)", w.Work, len(w.Commits), w.Base, before.Head)
+	}
+	if m := w.Commits[1].Message; !strings.HasPrefix(m, "メモを書いた") || strings.Contains(m, fs.WorkTrailer) {
+		t.Fatalf("record のメッセージ = %q（trailer が外れていない）", w.Commits[1].Message)
+	}
+	// 作業の前の記録は作業に入らない
+	if len(rows) < 2 || rows[1].Work != "" {
+		t.Fatalf("rows[1] = %+v", rows[1])
 	}
 }
 

@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
-  Button, Box, Select, MenuItem, Switch, Typography, Tabs, Tab,
+  Button, Box, Select, MenuItem, Switch, Typography, Tabs, Tab, Tooltip,
 } from '@mui/material';
 
 import { GetFont, SaveFont, SetTheme, SetLanguage, SaveEditorSettings, Version, LogPath, OpenPreviewFiles } from '../bindings/binder/api/lite/app';
+import { CopyToClipboard } from '../bindings/main/window';
 import { GetThemeList, GetLanguageList, GetFontNames } from '../bindings/binder/api/shared/shared';
 import { license, thirdPartyLicenses } from '@shared/licenses';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { setThemeMode } from './theme';
 import { loadLanguage } from './language';
 import FontDialog from '@shared/editor/FontDialog';
@@ -33,16 +35,18 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
   const [tabSize, setTabSize] = useState(4);
   const [font, setFont] = useState(null);
   const [fontOpen, setFontOpen] = useState(false);
+  const [logPath, setLogPath] = useState('');
+  const [logCopied, setLogCopied] = useState(false);
 
   // --- ライセンスタブ ---
   const [version, setVersion] = useState('');
-  const [logPath, setLogPath] = useState('');
 
   // ダイアログを開いた時に設定をロード
   useEffect(() => {
     if (!open) return;
 
     setTabIndex(0);
+    setLogCopied(false);
     setThemeValue(settings.themeMode);
     setLangValue(settings.language || 'en');
     setShowLineNumbers(settings.showLineNumbers);
@@ -87,6 +91,19 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
     }
     onSettingsSaved({ themeMode: themeValue, language: langValue, showLineNumbers, wordWrap, tabSize });
     onClose();
+  };
+
+  // ログファイルのパスをコピーし、少しの間「コピーしました」を出す
+  useEffect(() => {
+    if (!logCopied) return;
+    const timer = setTimeout(() => setLogCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [logCopied]);
+
+  const handleCopyLogPath = () => {
+    CopyToClipboard(logPath)
+      .then(() => setLogCopied(true))
+      .catch((err) => onError?.('lite.error.copy', err));
   };
 
   // プレビューファイルを開く
@@ -151,7 +168,7 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
 
           {/* 外観タブ */}
           {tabIndex === 0 && (
-            <Box>
+            <Box sx={{ flex: 1, overflowY: 'auto' }}>
               <Box sx={rowSx}>
                 <Typography sx={labelSx}>{t('lite.themeLabel')}</Typography>
                 <Select value={themeValue} onChange={handleThemeChange} size="small"
@@ -208,6 +225,26 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
                   {t('lite.openPreviewFiles')}
                 </Button>
               </Box>
+
+              {/* ログファイル（押すとパスをコピー） */}
+              {logPath && (
+                <>
+                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-secondary)', mt: 2, mb: 1 }}>
+                    {t('lite.logFile')}
+                  </Typography>
+                  <Tooltip
+                    title={t('lite.logPathCopied')}
+                    open={logCopied}
+                    disableFocusListener disableHoverListener disableTouchListener
+                    placement="top"
+                  >
+                    <Button size="small" onClick={handleCopyLogPath} startIcon={<ContentCopyIcon sx={{ fontSize: '14px' }} />}
+                      sx={{ textTransform: 'none', fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-primary)', border: '1px solid var(--border-input)', px: 2, mb: 1.5, maxWidth: '100%', justifyContent: 'flex-start', textAlign: 'left', wordBreak: 'break-all', '&:hover': { backgroundColor: 'var(--bg-elevated)' } }}>
+                      {logPath}
+                    </Button>
+                  </Tooltip>
+                </>
+              )}
             </Box>
           )}
 
@@ -217,17 +254,6 @@ function SettingDialog({ open, onClose, settings, onSettingsSaved, onOpenFiles, 
               <Typography sx={{ fontSize: '16px', fontWeight: 'bold', color: 'var(--text-primary)', mb: 2 }}>
                 Binder Lite {version && `v${version}`}
               </Typography>
-
-              {logPath && (
-                <Box sx={{ mb: 2 }}>
-                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', mb: 0.5 }}>
-                    {t('lite.logFile')}
-                  </Typography>
-                  <Typography sx={{ fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-secondary)', userSelect: 'text', wordBreak: 'break-all' }}>
-                    {logPath}
-                  </Typography>
-                </Box>
-              )}
 
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', mb: 0.5 }}>
                 {t('lite.license')}

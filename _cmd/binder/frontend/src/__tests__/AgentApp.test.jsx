@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { Browser, Events } from '@wailsio/runtime';
 
 vi.mock('../../bindings/binder/api/app', () => ({
@@ -7,6 +7,11 @@ vi.mock('../../bindings/binder/api/app', () => ({
   StopAgent: vi.fn(() => Promise.resolve()),
   GetAgentDirs: vi.fn(() => Promise.resolve([])),
   SaveAgentDirs: vi.fn(() => Promise.resolve()),
+  GetAgents: vi.fn(() => Promise.resolve([{ id: 'a', name: 'Claude', program: 'claude' }])),
+  GetBinderAgentID: vi.fn(() => Promise.resolve('')),
+  SaveBinderAgentID: vi.fn(() => Promise.resolve()),
+  GetAgentConversation: vi.fn(() => Promise.resolve(null)),
+  EndAgentConversation: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFolder: vi.fn(() => Promise.resolve('')),
@@ -23,10 +28,13 @@ vi.mock('../agentBridge', () => ({
   AgentEnd: 'binder:agent:end',
 }));
 
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import {
+  RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
+  GetAgentConversation, EndAgentConversation,
+} from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request } from '../agentBridge';
-import AgentApp, { formatElapsed, dirLabel } from '../app/AgentApp';
+import AgentApp, { formatElapsed, dirLabel, agentMessage, conversationMessages, parseTime, formatTime, replyMeta } from '../app/AgentApp';
 
 const send = (text) => {
   fireEvent.change(screen.getByLabelText('agent.prompt'), { target: { value: text } });
@@ -36,6 +44,7 @@ const send = (text) => {
 describe('AgentApp', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    GetAgents.mockResolvedValue([{ id: 'a', name: 'Claude', program: 'claude' }]);
     request.mockResolvedValue({ ok: true, target: { mode: 'note', id: 'n1', selection: 'sel' } });
   });
 
@@ -63,6 +72,91 @@ describe('AgentApp', () => {
     expect(roles).toEqual(['user', 'agent', 'user', 'agent']);
   });
 
+  it('返事と待っている間は、頭に選んでいる AI アシスタントの名前を出す', async () => {
+    let resolve;
+    RunAgent.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    render(<AgentApp />);
+    await waitFor(() => expect(GetAgents).toHaveBeenCalled());
+    send('a');
+    const list = screen.getByTestId('agent-messages');
+    await waitFor(() => expect(list.querySelector('.agentNameText')).toHaveTextContent('Claude'));
+    await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
+    await screen.findByText('ok');
+    const names = [...list.querySelectorAll('.agentNameText')].map((e) => e.textContent);
+    expect(names).toEqual(['Claude']);
+    // 自分の言葉の下に送った時刻、返事の名前の横に返ってきた時刻とかかった時間
+    const times = [...list.querySelectorAll('.agentTime')].map((e) => e.textContent);
+    expect(times).toHaveLength(2);
+    expect(times[0]).toMatch(/^\d{1,2}:\d{2}$/);
+    expect(times[1]).toMatch(/^\d{1,2}:\d{2} · \d+:\d{2}$/);
+  });
+
+  it('前の会話の記録の時刻を、自分の言葉と返事に出す', async () => {
+    const sent = new Date(2026, 0, 2, 9, 5, 0);
+    const back = new Date(2026, 0, 2, 9, 6, 5);
+    GetAgentConversation.mockResolvedValueOnce({ agentId: 'a', messages: [
+      { role: 'user', text: '前', time: sent.toISOString() },
+      { role: 'agent', text: '前の返事', time: back.toISOString() },
+    ] });
+    render(<AgentApp />);
+    await screen.findByText('前の返事');
+    const times = [...screen.getByTestId('agent-messages').querySelectorAll('.agentTime')].map((e) => e.textContent);
+    expect(times).toEqual([formatTime(sent.getTime()), `${formatTime(back.getTime())} · 1:05`]);
+  });
+
+  it('formatTime は今日なら時刻だけ、今年なら月日も、それより前なら年も付ける', () => {
+    const now = new Date(2026, 11, 5, 18, 0).getTime();
+    expect(formatTime(new Date(2026, 11, 5, 9, 3).getTime(), now)).toBe('9:03');
+    expect(formatTime(new Date(2026, 11, 3, 14, 32).getTime(), now)).toBe('12/3 14:32');
+    expect(formatTime(new Date(2025, 0, 9, 7, 0).getTime(), now)).toBe('2025/1/9 7:00');
+  });
+
+  it('replyMeta は時刻に、すぐ前の頼んだ文からかかった時間を添える', () => {
+    const now = new Date(2026, 11, 5, 18, 0).getTime();
+    const sent = new Date(2026, 11, 5, 14, 32, 0).getTime();
+    const back = sent + 65 * 1000;
+    expect(replyMeta({ role: 'agent', time: back }, { role: 'user', time: sent }, now)).toBe('14:33 · 1:05');
+    // 頼んだ文の時刻が分からなければ時刻だけ。返事の時刻が無ければ何も出さない
+    expect(replyMeta({ role: 'agent', time: back }, { role: 'user' }, now)).toBe('14:33');
+    expect(replyMeta({ role: 'agent', time: back }, undefined, now)).toBe('14:33');
+    expect(replyMeta({ role: 'agent' }, { role: 'user', time: sent }, now)).toBe('');
+  });
+
+  it('parseTime は Go のゼロ値や読めない値を null にする', () => {
+    expect(parseTime('0001-01-01T00:00:00Z')).toBeNull();
+    expect(parseTime('')).toBeNull();
+    expect(parseTime('x')).toBeNull();
+    expect(parseTime('2026-12-05T05:32:00Z')).toBe(Date.UTC(2026, 11, 5, 5, 32));
+  });
+
+  it('スプリットバーを上へ引くと入力欄が大きくなり、ダブルクリックで中身に合わせる高さへ戻る', async () => {
+    render(<AgentApp />);
+    const bar = screen.getByTestId('agent-splitter');
+    const box = screen.getByTestId('agent-input');
+    // jsdom は PointerEvent を持たないので、clientY を持てる MouseEvent で pointer の名前のイベントを送る
+    const pointer = (type, clientY) => fireEvent(bar, new MouseEvent(type, { bubbles: true, clientY }));
+    expect(box.style.height).toBe('');
+
+    // jsdom の offsetHeight は 0 なので、引いた分（200px）がそのまま高さになる
+    pointer('pointerdown', 500);
+    pointer('pointermove', 300);
+    pointer('pointerup', 300);
+    expect(box.style.height).toBe('200px');
+    expect(box).toHaveClass('fixed');
+
+    // 下限より小さくはならない。離したあとは動かしても変わらない
+    pointer('pointerdown', 300);
+    pointer('pointermove', 2000);
+    pointer('pointerup', 2000);
+    expect(box.style.height).toBe('72px');
+    pointer('pointermove', 0);
+    expect(box.style.height).toBe('72px');
+
+    fireEvent.doubleClick(bar);
+    expect(box.style.height).toBe('');
+    expect(box).not.toHaveClass('fixed');
+  });
+
   it('まだやり取りが無いときだけ最初の言葉を出す', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);
@@ -70,23 +164,97 @@ describe('AgentApp', () => {
     send('a');
     await screen.findByText('ok');
     expect(screen.queryByTestId('agent-welcome')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
     expect(screen.getByTestId('agent-welcome')).toBeInTheDocument();
   });
 
-  it('会話を終えると書ける形に戻してもらい、やり取りを消して、次は新しい会話になる', async () => {
+  it('新しい会話にすると書ける形に戻してもらい、やり取りを消して、次は新しい会話になる', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);
     send('a');
     await screen.findByText('ok');
 
-    fireEvent.click(screen.getByRole('button', { name: 'end' }));
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
     expect(Events.Emit).toHaveBeenCalledWith('binder:agent:end');
     expect(screen.queryByText('ok')).toBeNull();
 
     send('b');
     await screen.findByText('ok');
     expect(RunAgent).toHaveBeenLastCalledWith('b', 'note', 'n1', 'sel', false);
+    // 記録も消す
+    expect(EndAgentConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('閉じるボタンのバルーンで、閉じても会話が残ることを言い、閉じても記録は消さない', async () => {
+    const { Window } = await import('@wailsio/runtime');
+    Window.Close = vi.fn();
+    render(<AgentApp />);
+    const close = screen.getByRole('button', { name: 'close' });
+    fireEvent.mouseOver(close);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('agent.close');
+    fireEvent.click(close);
+    expect(Window.Close).toHaveBeenCalled();
+    expect(EndAgentConversation).not.toHaveBeenCalled();
+  });
+
+  it('前の会話の記録があれば、開いたときに並べて、続きから頼む', async () => {
+    GetAgentConversation.mockResolvedValueOnce({
+      agentId: 'a',
+      messages: [
+        { role: 'user', text: '前に頼んだこと' },
+        { role: 'agent', text: '前の返事' },
+        { role: 'user', text: '失敗したこと' },
+        { role: 'agent', text: '', errorOutput: 'boom', exitCode: 2 },
+      ],
+    });
+    RunAgent.mockResolvedValue({ output: '続きの返事', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+
+    await screen.findByText('前の返事');
+    expect(screen.getByText('前に頼んだこと')).toBeInTheDocument();
+    expect(screen.getByText('agent.failed')).toBeInTheDocument();
+    expect(screen.getByText('boom')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-welcome')).toBeNull();
+    // 会話の途中なので、使うものは替えられない・終えられる
+    expect(screen.getByRole('button', { name: 'new' })).toBeEnabled();
+
+    send('続けて');
+    await screen.findByText('続きの返事');
+    expect(RunAgent).toHaveBeenLastCalledWith('続けて', 'note', 'n1', 'sel', true);
+    const roles = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.dataset.role);
+    expect(roles).toEqual(['user', 'agent', 'user', 'agent', 'user', 'agent']);
+  });
+
+  it('前の会話の記録を読む前に送っても、読み終えてから続きとして頼む', async () => {
+    let resolve;
+    GetAgentConversation.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    RunAgent.mockResolvedValue({ output: '新しい返事', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+
+    send('すぐ送る');
+    await act(async () => resolve({ agentId: 'a', messages: [{ role: 'user', text: '前' }, { role: 'agent', text: '前の返事' }] }));
+    await screen.findByText('新しい返事');
+    expect(RunAgent).toHaveBeenLastCalledWith('すぐ送る', 'note', 'n1', 'sel', true);
+    const texts = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.textContent);
+    expect(texts).toEqual(['前', '前の返事', 'すぐ送る', '新しい返事']);
+  });
+
+  it('前の会話の記録が読めなければ、新しい会話から', async () => {
+    GetAgentConversation.mockRejectedValueOnce(new Error('x'));
+    RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('a');
+    await screen.findByText('ok');
+    expect(RunAgent).toHaveBeenLastCalledWith('a', 'note', 'n1', 'sel', false);
+  });
+
+  it('agentMessage は止めた・失敗したときだけ標準エラーを足す', () => {
+    const t = (k, o) => (o ? `${k}:${o.code}` : k);
+    expect(agentMessage({ output: 'a', errorOutput: 'e', exitCode: 0 }, t)).toEqual({ role: 'agent', text: 'a', status: undefined });
+    expect(agentMessage({ output: 'a', errorOutput: 'e', exitCode: 3 }, t)).toEqual({ role: 'agent', text: 'a\n\ne', status: 'agent.failed:3' });
+    expect(agentMessage({ text: '', errorOutput: 'k', stopped: true }, t)).toEqual({ role: 'agent', text: 'k', status: 'agent.stopped' });
+    expect(conversationMessages(null, t)).toEqual([]);
+    expect(conversationMessages({ messages: [{ role: 'user', text: 'u' }] }, t)).toEqual([{ role: 'user', text: 'u' }]);
   });
 
   it('読み取り専用に切り替えられなければ起動しない', async () => {
@@ -104,7 +272,7 @@ describe('AgentApp', () => {
     send('a');
 
     const stop = await screen.findByRole('button', { name: 'stop' });
-    expect(screen.getByRole('button', { name: 'end' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'new' })).toBeDisabled();
     fireEvent.click(stop);
     expect(StopAgent).toHaveBeenCalled();
 
@@ -189,4 +357,82 @@ describe('AgentApp', () => {
     send('a');
     await waitFor(() => expect(screen.getAllByText(/not set|unexpected/).length).toBeGreaterThan(0));
   });
+
+  // アプリ設定に 1 つ以上あれば、このバインダーで使うものをタイトルに出して選べる
+  const twoAgents = [{ id: 'a', name: 'Claude', program: 'claude' }, { id: 'b', name: 'Other', program: 'o', default: true }];
+
+  it('AI アシスタントを選べ、選ぶと保存して知らせる', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+    expect(Events.On).toHaveBeenCalledWith('binder:agent:changed', expect.any(Function));
+
+    fireEvent.mouseDown(select);
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['agent.selectDefault', 'Claude', 'Other']);
+    fireEvent.click(options[1]);
+    await waitFor(() => expect(SaveBinderAgentID).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(Events.Emit).toHaveBeenCalledWith('binder:agent:changed'));
+    expect(select).toHaveTextContent('Claude');
+  });
+
+  it('選んでいるものを出し、一覧から消えたものは既定として出す', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    GetBinderAgentID.mockResolvedValueOnce('b');
+    const { unmount } = render(<AgentApp />);
+    expect(await screen.findByRole('combobox', { name: 'agent.select' })).toHaveTextContent('Other');
+    unmount();
+
+    GetBinderAgentID.mockResolvedValueOnce('gone');
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+  });
+
+  it('保存に失敗したら元に戻し、やり取りに出す', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    SaveBinderAgentID.mockRejectedValueOnce(new Error('save failed'));
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+    fireEvent.mouseDown(select);
+    fireEvent.click(within(screen.getByRole('listbox')).getAllByRole('option')[2]);
+    await waitFor(() => expect(screen.getAllByText(/save failed|unexpected/).length).toBeGreaterThan(0));
+    expect(select).toHaveTextContent('agent.selectDefault');
+    expect(Events.Emit).not.toHaveBeenCalledWith('binder:agent:changed');
+  });
+
+  it('会話が始まったら替えられず、新しい会話にすると替えられる', async () => {
+    GetAgents.mockResolvedValue(twoAgents);
+    let resolve;
+    RunAgent.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    expect(select).not.toHaveAttribute('aria-disabled');
+    send('a');
+    await waitFor(() => expect(select).toHaveAttribute('aria-disabled', 'true'));
+    // 返事が来たあとも、会話の途中は替えられない
+    await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
+    await screen.findByText('ok');
+    expect(select).toHaveAttribute('aria-disabled', 'true');
+    expect(select).toHaveTextContent('agent.selectDefault');
+
+    fireEvent.click(screen.getByRole('button', { name: 'new' }));
+    await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'));
+  });
+
+  it('AI アシスタントが 1 つでも使うものを出す', async () => {
+    render(<AgentApp />);
+    const select = await screen.findByRole('combobox', { name: 'agent.select' });
+    await waitFor(() => expect(select).toHaveTextContent('agent.selectDefault'));
+  });
+
+  it('AI アシスタントが無ければ選ぶ欄を出さない', async () => {
+    GetAgents.mockResolvedValue([]);
+    render(<AgentApp />);
+    await waitFor(() => expect(GetBinderAgentID).toHaveBeenCalled());
+    expect(screen.queryByRole('combobox', { name: 'agent.select' })).toBeNull();
+  });
 });
+

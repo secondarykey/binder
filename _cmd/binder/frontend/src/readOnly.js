@@ -42,11 +42,17 @@ export function useBinderReadOnly(binderPath = '') {
  * 相手の Binder がまだ開いていれば 'reload'（読み直す）、閉じていれば（ロックが外れていれば）
  * 'confirm'（編集できるように開き直すかを聞く）。確かめられなければ 'reload'。
  *
+ * AI アシスタントに渡している（会話の間、自分でロックを外して読み取り専用にしている）ときは、
+ * ロックを見ずに 'reload'。返事を待っていない間はロックが空いているが、書ける形に戻すのは会話を終えたとき。
+ *
  * @param {string} dir 開いているバインダー
- * @param {(dir: string) => Promise<boolean>} isOpenedElsewhere テストで差し替える
+ * @param {object} [opts]
+ * @param {boolean} [opts.lentToAgent] AI アシスタントに渡しているか
+ * @param {(dir: string) => Promise<boolean>} [opts.isOpenedElsewhere] テストで差し替える
  * @returns {Promise<'reload'|'confirm'>}
  */
-export function readOnlyClickAction(dir, isOpenedElsewhere = IsOpenedElsewhere) {
+export function readOnlyClickAction(dir, { lentToAgent = false, isOpenedElsewhere = IsOpenedElsewhere } = {}) {
+  if (lentToAgent) return Promise.resolve('reload');
   return isOpenedElsewhere(dir)
     .then((opened) => (opened ? 'reload' : 'confirm'))
     .catch(() => 'reload');

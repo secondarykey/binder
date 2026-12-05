@@ -1,10 +1,20 @@
 package json
 
-// HistoryEntry はファイル履歴の1エントリを表す
+// HistoryEntry はファイル履歴の1エントリを表す。
+// 全体の履歴（GetOverallHistory）では、作業（_docs/ai-editing.md の穴 4）を 1 件にまとめる。
+// 作業の件は Work が空でなく、Hash / Message / When はいちばん新しい記録のもの、Commits に中の記録（新しい順）を持つ。
 type HistoryEntry struct {
 	Hash    string `json:"hash"`
-	Message string `json:"message"`
-	When    string `json:"when"` // RFC3339
+	Message string `json:"message"` // 作業の trailer は外してある
+	When    string `json:"when"`    // RFC3339
+	// Work は作業の ID。記録 1 つなら空
+	Work string `json:"work,omitempty"`
+	// WorkKind は作業の種類。空なら AI の作業、"merge" なら人の取り込み
+	WorkKind string `json:"workKind,omitempty"`
+	// Base は作業の前の記録（「この作業の前に戻す」の戻り先）。作業がバインダーの最初の記録から始まるなら空
+	Base string `json:"base,omitempty"`
+	// Commits は作業の中の記録（新しい順）
+	Commits []*HistoryEntry `json:"commits,omitempty"`
 }
 
 // HistoryPage はページネーション付き履歴レスポンス

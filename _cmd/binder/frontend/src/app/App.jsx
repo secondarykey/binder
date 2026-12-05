@@ -23,7 +23,7 @@ import MinimizeIcon from '@mui/icons-material/Minimize';
 import CloseIcon from '@mui/icons-material/Close';
 
 import { Events, Window } from '@wailsio/runtime';
-import { GetPath, GetConfig, GetVersionInfo, CloseBinder, LoadBinder, LoadBinderReadOnly, CheckCompat, Convert, SaveLastData, GetAutoSave, AutoSave, GetModifiedIds, TakeDoctorReport } from '../../bindings/binder/api/app';
+import { GetPath, GetConfig, GetVersionInfo, CloseBinder, LoadBinder, LoadBinderReadOnly, CheckCompat, Convert, SaveLastData, GetAutoSave, AutoSave, GetModifiedIds, TakeDoctorReport, ExistData } from '../../bindings/binder/api/app';
 import { SavePosition, Terminate, OpenSyslogWindow, CloseAgentWindow } from '../../bindings/main/window';
 import { flushSave } from '../components/editor/editor-save';
 import { answer, AgentHandover, AgentReload, AgentEnd, AgentClosed } from '../agentBridge';
@@ -109,6 +109,13 @@ function App() {
   const [readOnly, setReadOnly] = useState(false);
   // 読み取り専用で、相手が閉じた（ロックが外れた）ときの「開き直しますか？」
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
+  // AI アシスタントに渡しているか（鍵のボタンのツールチップを変える）。agentBinderDir と同じものを画面用に持つ
+  const [agentDir, setAgentDir] = useState(null);
+  const changeAgentDir = (dir) => {
+    agentBinderDir = dir;
+    setAgentDir(dir);
+  };
+  const lentToAgent = readOnly && !!agentDir;
 
   // CompatStatus 定数（Go 側の CompatStatus と一致）
   const CompatOK = 0;
@@ -226,7 +233,7 @@ function App() {
   const loadBinder = (dir, openLastData = false, asReadOnly = false, onLoaded = undefined) => {
     // 別のバインダーへ移るときは、頼む会話のウィンドウを閉じる（会話は開いていたバインダーのもの）
     if (currentBinderDir && dir !== currentBinderDir) {
-      agentBinderDir = null;
+      changeAgentDir(null);
       CloseAgentWindow().catch(() => {});
     }
     // 切り替え前のバインダーの現在ページをメモリに保存
@@ -266,19 +273,34 @@ function App() {
       // エディタ route へ遷移してからスプラッシュを解除する。
       // 解除を nav より前にすると、openLastData の非同期遷移までの間に
       // 履歴一覧（"/"）が一瞬見えてしまうため必ず nav の直後に解除する。
+      // 開き直したあとは今見ているページへ戻ることが多い（AI アシスタントの返事のあと・会話を終えたとき・読み取り専用の読み直し）。
+      // 同じ URL ではエディタが本文を読み直さないので、restoredAt を付けて読み直させる（binder:restored と同じ）
       const navEditor = (p) => {
-        nav(p);
+        nav(p, { state: { restoredAt: Date.now() } });
         setBooting(false);
+      };
+
+      const navIndex = () => {
+        navEditor("/editor/note/index");
+        SaveLastData("note", "index").catch(() => {});
       };
 
       // メモリ上の記録を優先し、なければ永続化された記録、それもなければindex
       // ナビゲート先を SaveLastData で同期し、histories[0] と lastNoteId の不整合を防ぐ
       const mem = binderLastData.get(dir);
       if (mem) {
-        const urlType = mem.mode === 'asset' ? 'assets' : mem.mode;
-        navEditor("/editor/" + urlType + "/" + mem.id);
-        evt.selectTreeNode(mem.id);
-        SaveLastData(mem.mode, mem.id).catch(() => {});
+        // 開き直すあいだに消えていたら（AI アシスタントが消したなど）index へ。確かめられなければそのまま戻る
+        ExistData(mem.mode, mem.id).catch(() => true).then((exists) => {
+          if (!exists) {
+            binderLastData.delete(dir);
+            navIndex();
+            return;
+          }
+          const urlType = mem.mode === 'asset' ? 'assets' : mem.mode;
+          navEditor("/editor/" + urlType + "/" + mem.id);
+          evt.selectTreeNode(mem.id);
+          SaveLastData(mem.mode, mem.id).catch(() => {});
+        });
       } else if (openLastData) {
         GetPath().then((path) => {
           const dataType = path?.lastDataType;
@@ -315,15 +337,23 @@ function App() {
   };
 
   // 編集できるように開き直す。相手がまだ開いていれば「別の Binder で開かれています」になり、読み取り専用のまま残る
+  // 確かめている間に AI アシスタントへ渡していたら、開き直さない
   const reopenWritable = () => {
-    if (currentBinderDir) openBinder(currentBinderDir);
+    if (!currentBinderDir) return;
+    if (agentBinderDir === currentBinderDir) {
+      reloadReadOnly();
+      return;
+    }
+    openBinder(currentBinderDir);
   };
 
   // 左メニューの鍵のボタン: 相手がまだ開いていれば読み直す。
-  // 相手が閉じていれば（ロックが外れていれば）、編集できるように開き直すかを聞く
+  // 相手が閉じていれば（ロックが外れていれば）、編集できるように開き直すかを聞く。
+  // AI アシスタントに渡している間は読み直すだけ（書ける形に戻すのは会話を終えたとき）
   const handleReadOnlyClick = () => {
     if (!currentBinderDir) return;
-    readOnlyClickAction(currentBinderDir).then((action) => {
+    const lent = !!agentBinderDir && agentBinderDir === currentBinderDir;
+    readOnlyClickAction(currentBinderDir, { lentToAgent: lent }).then((action) => {
       if (action === 'confirm') {
         setReopenConfirmOpen(true);
       } else {
@@ -418,7 +448,7 @@ function App() {
       const n = await AutoSave();
       if (n > 0) evt.commitDone();
       const ok = await loadBinder(dir, false, true);
-      if (ok) agentBinderDir = dir;
+      if (ok) changeAgentDir(dir);
       return { ok, target };
     },
     // 返事が来たら、読み取り専用のまま読み直してエージェントの変更を出す
@@ -430,7 +460,7 @@ function App() {
     // 会話を終えた・ウィンドウを閉じた: 書ける形で開き直す（外部の記録の知らせが出る）
     end: () => {
       const dir = agentBinderDir;
-      agentBinderDir = null;
+      changeAgentDir(null);
       if (dir && dir === currentBinderDir && currentReadOnly) {
         loadBinder(dir, false, false);
       }
@@ -591,7 +621,7 @@ function App() {
    */
   // バインダーを閉じてトップへ移動する（保存・確認を伴わない実処理）
   const closeAndGoHome = () => {
-    agentBinderDir = null;
+    changeAgentDir(null);
     CloseAgentWindow().catch(() => {});
     CloseBinder().then(() => {
       currentReadOnly = false;
@@ -791,7 +821,7 @@ function App() {
       {/** タイトルバー下のメインエリア（左メニュー＋コンテンツ） */}
       <div id="mainArea">
         {/** 左メニュー部 */}
-        <Menu onReadOnlyClick={handleReadOnlyClick} />
+        <Menu onReadOnlyClick={handleReadOnlyClick} lentToAgent={lentToAgent} />
         {/** メイン表示。起動時の自動オープン判定中はスプラッシュで覆い、履歴一覧のチラつきを防ぐ */}
         {booting ? (
           <div style={{ flex: 1, minWidth: 0, backgroundColor: 'var(--bg-app)' }} />

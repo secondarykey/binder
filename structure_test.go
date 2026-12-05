@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+// TestExistData は、開き直したあとに見ていたものへ戻るかの判断（ExistData）を検証する
+func TestExistData(t *testing.T) {
+	b := test.CreateBinder(t, "exist_data")
+	defer b.Close()
+
+	id := getFirstNoteId(t, b)
+	if !b.ExistData("note", id) {
+		t.Errorf("ExistData(note, %q) = false, want true", id)
+	}
+	if b.ExistData("diagram", id) {
+		t.Errorf("ExistData(diagram, %q) = true, want false (種類が違う)", id)
+	}
+	if b.ExistData("note", "no-such-id") {
+		t.Error("ExistData(note, no-such-id) = true, want false")
+	}
+	if b.ExistData("unknown", id) {
+		t.Error("ExistData(unknown) = true, want false")
+	}
+}
+
 // TestResolveLinkPath はプレビュー内のバインダー内リンクの解決を検証する
 func TestResolveLinkPath(t *testing.T) {
 	b := test.CreateBinder(t, "resolve_link_path")

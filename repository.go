@@ -81,6 +81,11 @@ func (r *Repository) Close() {
 
 // --- 履歴・ブランチ ---
 
+// SetWorkMark は、これからの記録に添える作業の印を決める（fs.SetWorkMark。取り込みを 1 つの作業にまとめる）。
+func (r *Repository) SetWorkMark(w fs.WorkMark) {
+	r.fs.SetWorkMark(w)
+}
+
 // RestoreToCommit は指定コミットの状態に復元する。
 func (r *Repository) RestoreToCommit(hash string) error {
 	return r.fs.RestoreToCommit(hash)
@@ -141,6 +146,42 @@ func OverallHistoryByPath(dir string, limit, offset int) ([]*fs.CommitInfo, bool
 	return r.fs.GetOverallHistory(limit, offset)
 }
 
+// OverallHistoryRowsByPath は、バインダーを開いていない dir の全体履歴を、作業を 1 行にまとめて返す（OverallHistoryByPath と同じ開き方）。
+func OverallHistoryRowsByPath(dir string, limit, offset int) ([]*fs.HistoryRow, bool, error) {
+	b, err := LoadReadOnly(dir)
+	if err == nil {
+		defer b.Close()
+		return b.GetOverallHistoryRows(limit, offset)
+	}
+
+	log.Warnf("binder.LoadReadOnly() failed, falling back to fs.LoadReadOnly():\n%+v", err)
+	r, err := OpenRepositoryReadOnly(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	return r.fs.GetOverallHistoryRows(limit, offset)
+}
+
+// WorkFileEntriesByPath は、バインダーを開いていない dir で、作業全体で変わったファイルを返す（CommitFileEntriesByPath と同じ開き方）。
+func WorkFileEntriesByPath(dir string, from, to string) ([]*json.CommitFileEntry, error) {
+	b, err := LoadReadOnly(dir)
+	if err == nil {
+		defer b.Close()
+		return b.GetWorkFileEntries(from, to)
+	}
+
+	log.Warnf("binder.LoadReadOnly() failed, falling back to fs.LoadReadOnly():\n%+v", err)
+	r, err := OpenRepositoryReadOnly(dir)
+	if err != nil {
+		return nil, err
+	}
+	files, err := r.fs.GetWorkFiles(from, to)
+	if err != nil {
+		return nil, err
+	}
+	return commitFileEntries(files, nil), nil
+}
+
 // CommitFileEntriesByPath は、バインダーを開いていない dir のコミットのファイル一覧を返す。
 // バインダーとして（読み取り専用で）開ければ名前を解決し、開けなければ ID をそのまま名前にする。
 func CommitFileEntriesByPath(dir string, hash string) ([]*json.CommitFileEntry, error) {
@@ -167,6 +208,15 @@ func (b *Binder) GetCommitFileEntries(hash string) ([]*json.CommitFileEntry, err
 	files, err := b.GetCommitFiles(hash)
 	if err != nil {
 		return nil, err
+	}
+	return commitFileEntries(files, b), nil
+}
+
+// GetWorkFileEntries は作業全体（from の記録から to の記録まで）で変わったファイルを、名前を解決して返す。
+func (b *Binder) GetWorkFileEntries(from, to string) ([]*json.CommitFileEntry, error) {
+	files, err := b.fileSystem.GetWorkFiles(from, to)
+	if err != nil {
+		return nil, xerrors.Errorf("GetWorkFiles() error: %w", err)
 	}
 	return commitFileEntries(files, b), nil
 }

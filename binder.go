@@ -153,6 +153,10 @@ func LoadAs(dir, tool string) (rtn *Binder, rtnErr error) {
 	if err != nil {
 		return nil, xerrors.Errorf("fs.Load() error: %w", err)
 	}
+	// 閉じて開き直す操作（取り込み）が置いた作業の印。開くときの直し（スキーマの修復・Doctor）の記録も
+	// その作業に入れる（作業の記録の間に印の無い記録が挟まると、履歴で 1 行にまとまらない）。
+	// 作業を終えるのは置いた側（api の merge）
+	bfs.SetWorkMark(fs.TakePendingWork(dir))
 
 	err = setup.CheckDirectory(dir, false)
 	if err != nil {

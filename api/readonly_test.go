@@ -34,7 +34,7 @@ var readOnlyReadMethods = []string{
 	"GetDiagram", "OpenDiagram",
 	"CollectExportDeps", "GetBinderName",
 	"Remotes", "CurrentBranch", "RemoteList", "GetModifiedIds", "GetNowPatch",
-	"GetOverallHistory", "GetCommitFiles", "GetOverallHistoryByPath", "GetCommitFilesByPath",
+	"GetOverallHistory", "GetCommitFiles", "GetOverallHistoryByPath", "GetCommitFilesByPath", "GetWorkFiles", "GetWorkFilesByPath",
 	"ListBranchesByPath", "CurrentBranchByPath", "GetHistory", "GetHistoryPatch", "ListBranches", "GetCleanupInfo",
 	"CreateNoteHTML", "ParseNote", "ParseAsset", "ParseDiagram", "CreateTemplateHTML",
 	"GetLayer", "GetLayerWithParent", "GetLayerContent", "GetLayerSVG",
@@ -42,7 +42,7 @@ var readOnlyReadMethods = []string{
 	"GetPlugins", "ListPlugins", "GetPluginVerifiedMajors",
 	"ListRootFiles", "ReadRootFile", "ListRootFileTemplates", "ReadRootFileTemplate",
 	"CheckCompat",
-	"GetStructure", "HasChildren", "ResolveBinderLink",
+	"GetStructure", "ExistData", "HasChildren", "ResolveBinderLink",
 	"GetTemplate", "OpenTemplate", "GetPublishedNotesByTemplate", "GetHTMLTemplates",
 	"GetBinderTree", "GetTemplateTree", "GetModifiedTree", "GetUnpublishedTree", "GetPublishedTree",
 }
@@ -84,7 +84,8 @@ var readOnlyAppMethods = []string{
 	"GetSnippets", "SaveSnippets",
 	// Binder から頼む（agent.go）。RunAgent は読み取り専用で開いているときに呼ぶもので、Binder 自身は書かない
 	// （書くのは起動した CLI の binder-mcp）
-	"GetAgent", "SaveAgent", "RunAgent", "StopAgent", "GetAgentDirs", "SaveAgentDirs",
+	"GetAgents", "SaveAgents", "GetBinderAgentID", "SaveBinderAgentID", "GetBinderAgent",
+	"RunAgent", "StopAgent", "GetAgentDirs", "SaveAgentDirs", "GetAgentConversation", "EndAgentConversation",
 }
 
 // readOnlyLifecycleMethods はバインダーを開く・閉じる・作るもの。このテストでは呼ばない。

@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Box, Chip, CircularProgress, IconButton, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
+import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import SendIcon from '@mui/icons-material/Send';
+import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
 import StopIcon from '@mui/icons-material/Stop';
-import LogoutIcon from '@mui/icons-material/Logout';
+import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
-import { RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs } from '../../bindings/binder/api/app';
+import {
+  RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
+  GetAgentConversation, EndAgentConversation,
+} from '../../bindings/binder/api/app';
 import { SelectFolder } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
 import { loadMarked, createMarkdown } from '../agentMarkdown';
+import { agentLabel, defaultAgentIndex } from '../agentName';
 
 import '../assets/App.css';
 import '../assets/AgentApp.css';
@@ -34,6 +39,71 @@ export function formatElapsed(sec) {
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/**
+ * CLI の結果を画面のやり取りにする。止めた・失敗したときは標準エラーも並べる。
+ * r は RunAgent の結果（output）か、記録のやり取り（text）
+ */
+export function agentMessage(r, t) {
+  let status;
+  if (r.stopped) status = t("agent.stopped");
+  else if (r.exitCode) status = t("agent.failed", { code: r.exitCode });
+  let text = (r.output ?? r.text) || "";
+  if ((r.stopped || r.exitCode) && r.errorOutput) {
+    text = text ? text + "\n\n" + r.errorOutput : r.errorOutput;
+  }
+  return { role: 'agent', text, status };
+}
+
+/**
+ * 記録の時刻（Go の time.Time の JSON）をミリ秒にする。無い・読めない・ゼロ値（0001 年）なら null
+ */
+export function parseTime(v) {
+  if (!v) return null;
+  const ms = Date.parse(v);
+  if (Number.isNaN(ms) || new Date(ms).getFullYear() < 1970) return null;
+  return ms;
+}
+
+/** やり取りに時刻（ミリ秒）を足す。時刻が無ければそのまま */
+function withTime(m, ms) {
+  return ms != null ? { ...m, time: ms } : m;
+}
+
+/** やり取りの記録（GetAgentConversation）を画面のやり取りにする */
+export function conversationMessages(conv, t) {
+  return (conv?.messages || []).map((m) => withTime(
+    m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" },
+    parseTime(m.time)));
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * やり取りの時刻を出す形にする。今日なら 14:32、今年なら 12/3 14:32、それより前なら 2025/12/3 14:32
+ */
+export function formatTime(ms, now = Date.now()) {
+  const d = new Date(ms);
+  const n = new Date(now);
+  const hm = `${d.getHours()}:${pad2(d.getMinutes())}`;
+  if (d.toDateString() === n.toDateString()) return hm;
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === n.getFullYear() ? `${md} ${hm}` : `${d.getFullYear()}/${md} ${hm}`;
+}
+
+/**
+ * 返事の頭に名前と並べる文。返ってきた時刻と、すぐ前の頼んだ文からかかった時間（どちらも分かるときだけ）
+ */
+export function replyMeta(reply, prev, now = Date.now()) {
+  if (reply?.time == null) return "";
+  const time = formatTime(reply.time, now);
+  if (prev?.role !== 'user' || prev.time == null || reply.time < prev.time) return time;
+  return `${time} · ${formatElapsed(Math.round((reply.time - prev.time) / 1000))}`;
+}
+
+// スプリットバーで決める入力欄の高さ（下の余白を含む）の下限と、やり取りとタイトルのために残す高さ
+const INPUT_MIN_HEIGHT = 72;
+const INPUT_RESERVED = 160;
 
 // Go が会話のウィンドウが前面に戻ったときに送る（IME の状態を戻すため。メインウィンドウの binder:window:focus と同じ）
 const AgentFocus = "binder:agent:focus";
@@ -61,13 +131,27 @@ function AgentReply({ text, render }) {
 }
 
 /**
+ * 返事の頭に置く、話している AI アシスタントの名前。返事を待っている間は印をゆっくり明滅させる
+ */
+function AgentName({ name, meta, running }) {
+  return (
+    <div className="agentName">
+      <AutoAwesomeIcon className={running ? "agentMark running" : "agentMark"} />
+      <span className="agentNameText">{name}</span>
+      {meta && <span className="agentTime">{meta}</span>}
+    </div>
+  );
+}
+
+/**
  * Binder から頼む会話のウィンドウ（_docs/ai-editing.md の「Binder から頼む」）。
  *
  * 送ると、メインウィンドウにバインダーを読み取り専用で開き直してもらい（1 通目だけ。ロックを外す）、
  * 設定のコマンド（外のエージェントの CLI）を起動して返事を待つ。2 通目からは続けるときの引数で起動する。
  * 返事が来たら、メインウィンドウは読み取り専用のまま読み直す（エージェントの変更が見える）。
- * 「会話を終える」かウィンドウを閉じると、メインウィンドウは書ける形で開き直し、記録を知らせる。
- * やり取りは画面に並べるだけで、中身は CLI が覚えている（閉じたら消える）。
+ * 「新しい会話」かウィンドウを閉じると、メインウィンドウは書ける形で開き直し、記録を知らせる。
+ * やり取りは Go がバインダーごとに記録する（RunAgent）。ウィンドウを閉じても消えず、開き直すと前のやり取りを並べ、続きから頼める。
+ * 中身（前の話の内容）は CLI が覚えている。「新しい会話」で記録を消す。
  */
 function AgentApp() {
   const { t } = useTranslation();
@@ -85,8 +169,14 @@ function AgentApp() {
   // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）
   const [dirs, setDirs] = useState([]);
   const [dirsError, setDirsError] = useState("");
-  // 会話の 2 通目からか（続けるときの引数で起動する）
+  // アプリ設定の AI アシスタントの一覧と、このバインダーで選んでいるものの ID（空は既定）。
+  // 1 つ以上あればタイトルに出して選べる（1 つでも、何で動くかが見えるように出す）。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
+  const [agents, setAgents] = useState([]);
+  const [agentId, setAgentId] = useState("");
+  // 会話の 2 通目からか（続けるときの引数で起動する）。前の会話の記録があれば、開いたときから続き
   const startedRef = useRef(false);
+  // 前の会話の記録を読む Promise。送るときは読み終えるのを待つ（読む前に送ると、新しい会話で前の記録を置き換えてしまう）
+  const loadRef = useRef(Promise.resolve());
   const timerRef = useRef(null);
   const listRef = useRef(null);
   const inputRef = useRef(null);
@@ -95,12 +185,78 @@ function AgentApp() {
   // IME の状態を戻すときに中継する隠した入力欄
   const relayRef = useRef(null);
 
+  // 入力欄（送るボタンを含む下の段）の高さ。null は中身に合わせる。スプリットバーで決める
+  const [inputHeight, setInputHeight] = useState(null);
+  const inputBoxRef = useRef(null);
+  const splitterRef = useRef(null);
+  // ドラッグを始めたときの位置と高さ
+  const splitStartRef = useRef(null);
+
   useEffect(() => () => clearInterval(timerRef.current), []);
+
+  // スプリットバーのドラッグ。Pointer Capture でバーの外へ出ても追う
+  const handleSplitDown = (e) => {
+    e.preventDefault();
+    splitStartRef.current = { y: e.clientY, height: inputBoxRef.current?.offsetHeight ?? 0 };
+    splitterRef.current?.setPointerCapture?.(e.pointerId);
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+  };
+  const handleSplitMove = (e) => {
+    const start = splitStartRef.current;
+    if (!start) return;
+    const max = Math.max(INPUT_MIN_HEIGHT, window.innerHeight - INPUT_RESERVED);
+    const h = start.height - (e.clientY - start.y);
+    setInputHeight(Math.round(Math.min(max, Math.max(INPUT_MIN_HEIGHT, h))));
+  };
+  const handleSplitUp = () => {
+    if (!splitStartRef.current) return;
+    splitStartRef.current = null;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  };
 
   useEffect(() => {
     loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
     GetAgentDirs().then((d) => setDirs(d || [])).catch(() => {});
+    // 前の会話（ウィンドウを閉じても、起動し直しても残っている）。読めなければ新しい会話から
+    // 読み終える前に送ったものは、前のやり取りの後ろに並べる
+    loadRef.current = GetAgentConversation().then((conv) => {
+      const list = conversationMessages(conv, t);
+      if (list.length > 0) {
+        startedRef.current = true;
+        setMessages((prev) => [...list, ...prev]);
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const loadAgent = () => {
+      Promise.all([GetAgents(), GetBinderAgentID()]).then(([list, id]) => {
+        const l = list || [];
+        setAgents(l);
+        // 一覧から消えたものを選んでいたら既定と同じに見せる（Go も既定で起動する）
+        setAgentId(l.some((a) => a.id === id) ? id : "");
+      }).catch(() => setAgents([]));
+    };
+    loadAgent();
+    // アプリ設定で一覧を保存したとき
+    return Events.On("binder:agent:changed", loadAgent);
+  }, []);
+
+  // 使う AI アシスタントを替える。次に送るときから効く（替えた直後の 1 通は新しい会話。Go の RunAgent が決める）
+  const handleAgent = (id) => {
+    const prev = agentId;
+    setAgentId(id);
+    SaveBinderAgentID(id).then(() => {
+      // 左メニューの頼むボタンを出し直す
+      Events.Emit('binder:agent:changed');
+    }).catch((err) => {
+      setAgentId(prev);
+      push({ role: 'agent', text: '', status: parseError(err).body || String(err) });
+    });
+  };
 
   const saveDirs = (next) => {
     setDirsError("");
@@ -164,34 +320,29 @@ function AgentApp() {
   const handleSend = async () => {
     const text = prompt.trim();
     if (!text || running) return;
-    push({ role: 'user', text });
+    // 時刻は Go の記録とは別にこの画面で取る（記録と数秒ずれることはあるが、開き直すと記録の時刻になる）
+    push({ role: 'user', text, time: Date.now() });
     setPrompt("");
     setStopping(false);
     changeRunning(true);
     try {
+      // 前の会話の記録を読み終えてから（続けるかが決まる）
+      await loadRef.current;
       // 読み取り専用にしてもらい（済んでいれば何もしない）、メインウィンドウで見ているものを受け取る
       const hand = await request(AgentHandover);
       if (!hand.ok) {
-        push({ role: 'agent', text: '', status: t("agent.handoverFailed") });
+        push({ role: 'agent', text: '', status: t("agent.handoverFailed"), time: Date.now() });
         return;
       }
       const target = hand.target || {};
       const res = await RunAgent(text, target.mode ?? "", target.id ?? "", target.selection ?? "", startedRef.current);
       startedRef.current = true;
-
-      let status;
-      if (res.stopped) status = t("agent.stopped");
-      else if (res.exitCode !== 0) status = t("agent.failed", { code: res.exitCode });
-      let body = res.output || "";
-      if ((res.stopped || res.exitCode !== 0) && res.errorOutput) {
-        body = body ? body + "\n\n" + res.errorOutput : res.errorOutput;
-      }
-      push({ role: 'agent', text: body, status });
+      push(withTime(agentMessage(res, t), Date.now()));
 
       // エージェントの変更をメインウィンドウに出す
       Events.Emit(AgentReload);
     } catch (err) {
-      push({ role: 'agent', text: '', status: parseError(err).body || String(err) });
+      push({ role: 'agent', text: '', status: parseError(err).body || String(err), time: Date.now() });
     } finally {
       changeRunning(false);
     }
@@ -202,11 +353,14 @@ function AgentApp() {
     StopAgent().catch(() => {});
   };
 
-  // 会話を終える: 書ける形で開き直してもらい、やり取りを消す（次は新しい会話）
-  const handleEnd = () => {
+  // 新しい会話: 書ける形で開き直してもらい、やり取りとその記録を消す（次は新しい会話）。
+  // ウィンドウを閉じるだけなら記録は残る（次に開いたときに続きから）。
+  // 「会話を終える」だと、残したいときに押したくなる（× で消えると思っている）ので、次を始める名前にしている
+  const handleNew = () => {
     Events.Emit(AgentEnd);
     startedRef.current = false;
     setMessages([]);
+    EndAgentConversation().catch((err) => push({ role: 'agent', text: '', status: parseError(err).body || String(err) }));
   };
 
   const handlePin = () => {
@@ -215,34 +369,72 @@ function AgentApp() {
     Window.SetAlwaysOnTop(p);
   };
 
+  const defaultAgent = agents[defaultAgentIndex(agents)];
+  // 会話が始まったら使うものを替えさせない（替えた先は前のやり取りを知らないのに、画面には残って続きに見える）。
+  // 替えるのは「新しい会話」で区切ってから。押せない間も、何で動いているかは見せたまま
+  const agentLocked = running || messages.length > 0;
+  // 返事の頭に出す名前。会話の間は替えられないので、今選んでいるもの（無ければ「AI アシスタント」）
+  const currentAgent = agents.find((a) => a.id === agentId) ?? defaultAgent;
+  const agentName = currentAgent ? agentLabel(currentAgent, t) : t("agent.title");
+
   return (
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
+        {agents.length > 0 && (
+          <Tooltip title={agentLocked ? t("agent.selectLocked") : ""}>
+            <span className="agentSelect">
+              <Select variant="standard" disableUnderline value={agentId} displayEmpty disabled={agentLocked}
+                onChange={(e) => handleAgent(e.target.value)}
+                inputProps={{ 'aria-label': t("agent.select") }}
+                sx={{
+                  ml: 1, fontSize: '13px', color: 'var(--text-muted)',
+                  '& .MuiSelect-icon': { color: 'var(--text-muted)' },
+                  // 押せない間も同じ色のまま（MUI の既定の disabled の色はテーマに合わない）。矢印だけ消す
+                  '& .MuiSelect-select.Mui-disabled': { color: 'var(--text-muted)', WebkitTextFillColor: 'var(--text-muted)' },
+                  '& .MuiSelect-icon.Mui-disabled': { display: 'none' },
+                }}
+                MenuProps={{ PaperProps: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)' } } }}>
+                <MenuItem value="">{t("agent.selectDefault", { name: defaultAgent ? agentLabel(defaultAgent, t) : "" })}</MenuItem>
+                {agents.map((a) => (
+                  <MenuItem key={a.id} value={a.id}>{agentLabel(a, t)}</MenuItem>
+                ))}
+              </Select>
+            </span>
+          </Tooltip>
+        )}
         <div style={{ flex: 1 }} />
 
-        <Tooltip title={t("agent.end")}>
-          <span>
-            <IconButton size="small" color="inherit" aria-label="end" onClick={handleEnd}
-              disabled={running || messages.length === 0}>
-              <LogoutIcon fontSize="small" />
+        {/** 右のボタン群は少し間をあける */}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <Tooltip title={t("agent.newConversation")}>
+            <span>
+              <IconButton size="small" color="inherit" aria-label="new" onClick={handleNew}
+                disabled={running || messages.length === 0}>
+                <AddCommentOutlinedIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <IconButton id="pinBtn" className={pin ? "top" : ""} size="small" color="inherit" aria-label="pin" onClick={handlePin}>
+            {pin
+              ? <PushPinIcon fontSize="small" />
+              : <PushPinOutlinedIcon fontSize="small" sx={{ transform: 'rotate(45deg)' }} />
+            }
+          </IconButton>
+          {/** 閉じても会話は残る（前の作りでは消えていたので、バルーンで言う） */}
+          <Tooltip title={t("agent.close")}>
+            <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
+              <CloseIcon fontSize="small" />
             </IconButton>
-          </span>
-        </Tooltip>
-        <IconButton id="pinBtn" className={pin ? "top" : ""} size="small" color="inherit" aria-label="pin" onClick={handlePin}>
-          {pin
-            ? <PushPinIcon fontSize="small" />
-            : <PushPinOutlinedIcon fontSize="small" sx={{ transform: 'rotate(45deg)' }} />
-          }
-        </IconButton>
-        <IconButton size="small" color="inherit" aria-label="close" sx={{ mr: 1 }} onClick={() => Window.Close()}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
+          </Tooltip>
+        </Box>
       </Toolbar>
 
       {/** やり取り */}
+      {/** 右端は Wails がウィンドウのサイズ変更に使う（Windows の枠の幅。数 px）。
+           スクロールバーが右端にあると掴めないので、その分だけ内側へ寄せる */}
       <Box ref={listRef} data-testid="agent-messages"
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, mr: '8px', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         {/** まだやり取りが無いときの言葉（送ると消える） */}
         {messages.length === 0 && !running && (
           <Typography variant="body2" data-testid="agent-welcome"
@@ -250,40 +442,50 @@ function AgentApp() {
             {t("agent.welcome")}
           </Typography>
         )}
-        {messages.map((m, i) => (
-          <Box key={i} data-role={m.role}
-            sx={{
-              alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '85%',
-              px: 1.5, py: 1,
-              borderRadius: '8px',
-              backgroundColor: m.role === 'user' ? 'var(--bg-button)' : 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-            }}>
-            {m.status && (
-              <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
-            )}
-            {m.text && (m.role === 'agent'
-              ? <AgentReply text={m.text} render={render} />
-              : (
+        {messages.map((m, i) => (m.role === 'user'
+          // 自分の言葉は右寄せの吹き出し。送った時刻を吹き出しの右下の外に
+          ? (
+            <Box key={i} className="agentUserTurn">
+              <Box data-role="user" className="agentUser">
                 <Typography component="div" variant="body2"
                   sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
                   {m.text}
                 </Typography>
-              ))}
-          </Box>
-        ))}
+              </Box>
+              {m.time != null && <span className="agentTime">{formatTime(m.time)}</span>}
+            </Box>
+          )
+          // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）
+          : (
+            <Box key={i} className="agentTurn">
+              <AgentName name={agentName} meta={replyMeta(m, messages[i - 1])} />
+              <Box data-role="agent" className="agentBody">
+                {m.status && (
+                  <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
+                )}
+                {m.text && <AgentReply text={m.text} render={render} />}
+              </Box>
+            </Box>
+          )))}
         {running && (
-          <Box sx={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 1 }}>
-            <CircularProgress size={16} />
-            <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>{t("agent.running", { time: formatElapsed(elapsed) })}</Typography>
+          <Box className="agentTurn">
+            <AgentName name={agentName} running />
+            <Box className="agentBody" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <CircularProgress size={14} sx={{ color: 'var(--accent-blue)' }} />
+              <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>{t("agent.running", { time: formatElapsed(elapsed) })}</Typography>
+            </Box>
           </Box>
         )}
       </Box>
 
+      {/** やり取りと入力欄の間のスプリットバー。上へ引くと入力欄が大きくなる。ダブルクリックで元の（中身に合わせる）高さへ */}
+      <div ref={splitterRef} id="agentSplitter" data-testid="agent-splitter"
+        onPointerDown={handleSplitDown} onPointerMove={handleSplitMove} onPointerUp={handleSplitUp} onPointerCancel={handleSplitUp}
+        onDoubleClick={() => setInputHeight(null)} />
+
       {/** 読ませるフォルダ（入力欄の上に、名前の札で控えめに並べる。カーソルを当てるとフルパス） */}
       <Box data-testid="agent-dirs"
-        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.75, borderTop: '1px solid var(--border-primary)', flexShrink: 0 }}>
+        sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.25, flexShrink: 0 }}>
         {dirs.map((d) => (
           <Tooltip key={d} title={d}>
             <Chip size="small" variant="outlined" label={dirLabel(d)}
@@ -304,14 +506,24 @@ function AgentApp() {
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
 
-      {/** 入力 */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0 }}>
+      {/** 入力。送る・止めるボタンは入力欄の右下に重ねる（文字がボタンの下に潜らないよう、右に余白を取る） */}
+      {/** スプリットバーで高さを決めたら、入力欄はその高さいっぱいに広げる（決めるまでは中身に合わせて 2〜8 行） */}
+      <Box ref={inputBoxRef} data-testid="agent-input"
+        className={inputHeight != null ? "agentInput fixed" : "agentInput"}
+        sx={{
+          position: 'relative', px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0, boxSizing: 'border-box',
+          // ウィンドウを縮めても、やり取りが少しは見えるように
+          maxHeight: `calc(100vh - ${INPUT_RESERVED}px)`,
+        }}
+        // ドラッグの間ずっと変わるので sx（クラスを作る）でなく style に置く
+        style={inputHeight != null ? { height: `${inputHeight}px` } : undefined}>
         <TextField
           multiline
           minRows={2}
           maxRows={8}
           fullWidth
           size="small"
+          className="agentPrompt"
           value={prompt}
           disabled={running}
           onChange={(e) => setPrompt(e.target.value)}
@@ -338,17 +550,17 @@ function AgentApp() {
         />
         {running ? (
           <Tooltip title={t("agent.stop")}>
-            <span>
-              <IconButton aria-label="stop" onClick={handleStop} disabled={stopping}>
-                <StopIcon sx={{ color: stopping ? undefined : 'var(--accent-red)' }} />
+            <span className="agentPromptAction">
+              <IconButton aria-label="stop" className="agentRoundButton stop" onClick={handleStop} disabled={stopping}>
+                <StopIcon />
               </IconButton>
             </span>
           </Tooltip>
         ) : (
           <Tooltip title={t("agent.run")}>
-            <span>
-              <IconButton aria-label="send" onClick={handleSend} disabled={!prompt.trim()}>
-                <SendIcon sx={{ color: prompt.trim() ? 'var(--accent-blue)' : undefined }} />
+            <span className="agentPromptAction">
+              <IconButton aria-label="send" className="agentRoundButton" onClick={handleSend} disabled={!prompt.trim()}>
+                <KeyboardReturnIcon />
               </IconButton>
             </span>
           </Tooltip>

@@ -295,8 +295,19 @@ ERROR が 1 件でも出たら**コミットしない**。修正するか、`git
 
 ```
 git add -A
-git commit -m "..."
+git commit -m "..." --trailer "Binder-Work: <作業の ID>"
 ```
+
+`--trailer "Binder-Work: ..."` は必ず付ける。Binder の履歴で、同じ ID の記録が 1 つの作業としてまとまり、
+ユーザが「この作業の前に戻す」で作業を始める前の状態へ戻せる。作業の ID は次のように決める:
+
+- 環境変数 `BINDER_WORK` があれば、その値を使う（Binder の AI アシスタントから起動されたとき。
+  Binder が 1 回の依頼ごとに渡し、Binder 側の記録にも同じ ID を付けている）
+- 無ければ、この作業（1 回の依頼）の最初に 1 つ作り、その作業の間のコミットすべてで同じものを使う
+  （例: `powershell -Command "[guid]::NewGuid().ToString()"`）。別の依頼のコミットには別の ID を使う
+
+PowerShell なら `$work = if ($env:BINDER_WORK) { $env:BINDER_WORK } else { [guid]::NewGuid().ToString() }` で決め、
+`git commit -m "..." --trailer "Binder-Work: $work"` とする。
 
 `db/*.csv` の変更は Binder の「未記録一覧」に出ない（アプリ側で管理外扱い）ため、
 未コミットで残すとユーザから見えない。必ずスキル側でコミットする。

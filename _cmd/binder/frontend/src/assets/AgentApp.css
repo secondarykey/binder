@@ -2,7 +2,7 @@
 
 /* タイトルバー。枠なしのウィンドウなので、ここを掴んで動かす（ボタンは除く） */
 #agentTitle {
-    padding-left: 8px !important;
+    padding-left: 12px !important;
     padding-right: 0px;
     padding-top: 2px !important;
     color: var(--text-primary) !important;
@@ -12,12 +12,174 @@
     min-height: 40px !important;
 }
 
-#agentTitle button {
+#agentTitle button,
+#agentTitle .agentSelect {
     --wails-draggable: no-drag;
 }
 
 #agentTitle button:hover {
     background-color: var(--bg-elevated);
+}
+
+/* やり取り。自分の言葉は右寄せの吹き出し、返事は名前を頭に置いた全幅の地の文 */
+
+.agentUserTurn {
+    align-self: flex-end;
+    max-width: 85%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    min-width: 0;
+}
+
+/* 送った時刻・返ってきた時刻とかかった時間。名前より控えめに */
+.agentTime {
+    font-size: 11px;
+    font-weight: normal;
+    color: var(--text-disabled);
+    white-space: nowrap;
+}
+
+.agentUser {
+    max-width: 100%;
+    padding: 8px 12px;
+    border-radius: 12px 12px 4px 12px;
+    background-color: var(--accent-muted, var(--bg-button));
+}
+
+.agentTurn {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.agentName {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.agentMark {
+    font-size: 16px !important;
+    color: var(--accent-blue);
+}
+
+/* 返事を待っている間は印をゆっくり明滅させる */
+.agentMark.running {
+    animation: agentPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes agentPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .agentMark.running { animation: none; }
+}
+
+/* 返事の本文は名前の字の頭（印の右）に揃える */
+.agentBody {
+    padding-left: 22px;
+    min-width: 0;
+}
+
+/* やり取りと入力欄の間のスプリットバー（エディタの #splitter と同じ見せ方を縦向きに）。
+   ふだんは真ん中の 1px の線だけ見せ、カーソルを当てると色と点を出す */
+#agentSplitter {
+    --wails-draggable: no-drag;
+    flex-shrink: 0;
+    height: 8px;
+    position: relative;
+    cursor: row-resize;
+    transition: background-color 0.4s;
+    background: linear-gradient(var(--border-primary), var(--border-primary)) center / 100% 1px no-repeat;
+}
+
+#agentSplitter::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 32px;
+    height: 4px;
+    background-image: radial-gradient(circle, var(--splitter-dot-hover) 1.5px, transparent 1.5px);
+    background-size: 8px 4px;
+    background-repeat: repeat-x;
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+}
+
+#agentSplitter:hover {
+    background: var(--splitter-hover-bg);
+}
+
+#agentSplitter:hover::before {
+    opacity: 1;
+}
+
+/* スプリットバーで高さを決めたら、入力欄をその高さいっぱいに広げる
+   （中身に合わせて伸びる textarea の高さを上書きする。aria-hidden は高さを測るための影） */
+.agentInput.fixed .agentPrompt,
+.agentInput.fixed .agentPrompt .MuiInputBase-root {
+    height: 100%;
+}
+
+.agentInput.fixed .agentPrompt .MuiInputBase-root {
+    align-items: flex-start;
+}
+
+.agentInput.fixed .agentPrompt textarea:not([aria-hidden]) {
+    height: 100% !important;
+    overflow-y: auto !important;
+}
+
+/* 入力欄。送る・止めるボタンを右下に重ねるので、文字はその手前で折り返す */
+
+.agentPrompt .MuiInputBase-root {
+    padding-right: 48px;
+    border-radius: 12px;
+}
+
+/* 入力欄の右下（外側の余白 12px + 内側 6px） */
+.agentPromptAction {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+}
+
+.agentRoundButton.MuiIconButton-root {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    /* 自分で作ったテーマに無ければ白 */
+    color: var(--text-on-accent, #fff);
+    background-color: var(--accent-blue);
+}
+
+.agentRoundButton.MuiIconButton-root:hover {
+    background-color: var(--accent-blue);
+    filter: brightness(1.15);
+}
+
+.agentRoundButton.stop.MuiIconButton-root {
+    background-color: var(--accent-red);
+}
+
+.agentRoundButton.MuiIconButton-root.Mui-disabled {
+    color: var(--text-muted);
+    background-color: var(--bg-button);
+}
+
+.agentRoundButton .MuiSvgIcon-root {
+    font-size: 18px;
 }
 
 /* エージェントの返事の Markdown */

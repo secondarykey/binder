@@ -85,7 +85,7 @@ func (b *Binder) restoreOrphanEntities() ([]fs.RestoredEntity, map[string]bool, 
 			if err := ignoreDup(b.db.InsertNote(m, b.op)); err != nil {
 				return nil, nil, xerrors.Errorf("InsertNote(%s) error: %w", id, err)
 			}
-			if err := b.createStructure(id, "index", "note", id, "", id); err != nil {
+			if err := b.createStructure(id, "index", "note", id, "", id, false); err != nil {
 				return nil, nil, xerrors.Errorf("createStructure(note %s) error: %w", id, err)
 			}
 			restored = append(restored, fs.RestoredEntity{Id: id, Typ: "note", Name: id})
@@ -103,7 +103,7 @@ func (b *Binder) restoreOrphanEntities() ([]fs.RestoredEntity, map[string]bool, 
 		if err := ignoreDup(b.db.InsertDiagram(m, b.op)); err != nil {
 			return nil, nil, xerrors.Errorf("InsertDiagram(%s) error: %w", id, err)
 		}
-		if err := b.createStructure(id, "index", "diagram", id, "", id); err != nil {
+		if err := b.createStructure(id, "index", "diagram", id, "", id, false); err != nil {
 			return nil, nil, xerrors.Errorf("createStructure(diagram %s) error: %w", id, err)
 		}
 		restored = append(restored, fs.RestoredEntity{Id: id, Typ: "diagram", Name: id})
@@ -120,7 +120,7 @@ func (b *Binder) restoreOrphanEntities() ([]fs.RestoredEntity, map[string]bool, 
 		if err := ignoreDup(b.db.InsertLayer(m, b.op)); err != nil {
 			return nil, nil, xerrors.Errorf("InsertLayer(%s) error: %w", id, err)
 		}
-		if err := b.createStructure(id, "index", "layer", id, "", id); err != nil {
+		if err := b.createStructure(id, "index", "layer", id, "", id, false); err != nil {
 			return nil, nil, xerrors.Errorf("createStructure(layer %s) error: %w", id, err)
 		}
 		restored = append(restored, fs.RestoredEntity{Id: id, Typ: "layer", Name: id})
@@ -138,7 +138,7 @@ func (b *Binder) restoreOrphanEntities() ([]fs.RestoredEntity, map[string]bool, 
 		if err := ignoreDup(b.db.InsertAsset(m, b.op)); err != nil {
 			return nil, nil, xerrors.Errorf("InsertAsset(%s) error: %w", id, err)
 		}
-		if err := b.createStructure(id, "index", "asset", id, "", id); err != nil {
+		if err := b.createStructure(id, "index", "asset", id, "", id, false); err != nil {
 			return nil, nil, xerrors.Errorf("createStructure(asset %s) error: %w", id, err)
 		}
 		restored = append(restored, fs.RestoredEntity{Id: id, Typ: "asset", Name: id})

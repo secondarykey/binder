@@ -28,10 +28,11 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
 | mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
 | 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
-| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題の案・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由） | `_docs/ai-editing.md` |
+| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題（作業の印 Binder-Work と履歴で畳む見せ方・人の取り込みもまとめる）・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由・AI アシスタントを幾つも持ってバインダーで選ぶ・会話のウィンドウを閉じても続ける（やり取りの記録）・ほかの CLI（Codex・Copilot・Gemini）に対応する案） | `_docs/ai-editing.md` |
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
 | 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
 | 操作の途中で失敗したときに戻す案（CSV・実体ファイル・git のずれ・DB のトランザクション・ブランチに載せない仮コミットで戻す「ブランチトランザクション」。考え方だけで未実装） | `_docs/binder-transaction.md` |
+| モバイル版の案（端末で完結するメモ帳で GitHub をつなげば共有できる・入口 2 つ・データは Binder で手触りは Lite・記録を自動にする・取り込めるなら自動で衝突したときだけ自分のブランチへ逃がす同期・Go のコアを端末で動かし画面は WebView・Wails v3 mobile と gomobile・認証・モバイルで外すもの（cgo の要る WebP 変換など）・動作確認の段階と端末向けクロスコンパイルの結果。構想だけで未実装） | `_docs/mobile.md` |
 | フロントエンドの高速化（点滅対策・打鍵時の再描画で済んだもの・決めたこと・残りの候補・測り方） | `_docs/frontend-performance.md` |
 | macOS の署名・notarization（Gatekeeper対策・必要なSecrets・検証手順） | `_docs/macos-signing.md` |
 | 公開HTMLのデザイン構造（layout/content テンプレート・テンプレートに渡るデータ・CSSアセット・プレビューと公開の差） | `_docs/publish-design.md` |

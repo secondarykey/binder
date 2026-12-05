@@ -45,14 +45,16 @@ type agentMCP struct {
 
 // startAgentMCP は、dir を既定のバインダーにして MCP のサーバを立てる。close で止める。
 // version はこのアプリの版（移行が要るバインダー・新しすぎるバインダーを断る）。空なら確かめない。
-func startAgentMCP(version, dir string) (*agentMCP, error) {
+// work は記録に添える作業の ID（RunAgent ごとに 1 つ。CLI に渡す AgentWorkEnv と同じ）。空なら開くたびに作る。
+func startAgentMCP(version, dir, work string) (*agentMCP, error) {
 
 	token, err := newAgentToken()
 	if err != nil {
 		return nil, xerrors.Errorf("newAgentToken() error: %w", err)
 	}
 
-	m, err := mcptool.NewManager(mcptool.Options{AppVersion: version, DefaultBinder: dir, Tool: AgentToolName})
+	// 1 回の RunAgent を 1 つの作業にする（_docs/ai-editing.md の穴 4）。途中でバインダーを開き直しても同じ ID
+	m, err := mcptool.NewManager(mcptool.Options{AppVersion: version, DefaultBinder: dir, Tool: AgentToolName, Work: work})
 	if err != nil {
 		return nil, xerrors.Errorf("mcptool.NewManager() error: %w", err)
 	}

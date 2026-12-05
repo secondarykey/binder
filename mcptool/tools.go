@@ -65,14 +65,14 @@ func Register(s *mcp.Server, m *Manager) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_note",
 		Description: "Create a note under a parent (a note; default `index`) with a name and Markdown text. " +
-			"position is the place among the parent's children, from 0; default is the last. The text is left unrecorded until `record`. Returns the new ID.",
+			"position is the place among the parent's children, from 0; default is the last. It is private when the parent is. The text is left unrecorded until `record`. Returns the new ID.",
 		Annotations: additive,
 	}, m.createNote)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "create_diagram",
 		Description: "Create a Mermaid diagram under a note with a name and Mermaid source (without ``` fences). " +
-			"To show it in a note, write `{{drawDiagram \"ID\"}}` in the note text. Returns the new ID.",
+			"It is private when the parent is. To show it in a note, write `{{drawDiagram \"ID\"}}` in the note text. Returns the new ID.",
 		Annotations: additive,
 	}, m.createDiagram)
 
@@ -414,7 +414,11 @@ func (m *Manager) createNote(_ context.Context, _ *mcp.CallToolRequest, in creat
 		if err != nil {
 			return err
 		}
-		n, err := e.b.EditNote(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail}, "")
+		private, err := parentPrivate(e.b, parent)
+		if err != nil {
+			return err
+		}
+		n, err := e.b.EditNote(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private}, "")
 		if err != nil {
 			return xerrors.Errorf("EditNote() error: %w", err)
 		}
@@ -445,7 +449,11 @@ func (m *Manager) createDiagram(_ context.Context, _ *mcp.CallToolRequest, in cr
 		if err != nil {
 			return err
 		}
-		d, err := e.b.EditDiagram(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail})
+		private, err := parentPrivate(e.b, parent)
+		if err != nil {
+			return err
+		}
+		d, err := e.b.EditDiagram(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private})
 		if err != nil {
 			return xerrors.Errorf("EditDiagram() error: %w", err)
 		}
@@ -725,6 +733,15 @@ func parentNote(b *binder.Binder, id string) (string, error) {
 		return "", fmt.Errorf("the parent %s is a %s; the parent must be a note", id, typ)
 	}
 	return id, nil
+}
+
+// parentPrivate は親のノートが非公開かを返す。画面（BinderTree）と同じく、新しく作るものは親の非公開を引き継ぐ。
+func parentPrivate(b *binder.Binder, parent string) (bool, error) {
+	n, err := b.GetNote(parent)
+	if err != nil {
+		return false, xerrors.Errorf("GetNote(%s) error: %w", parent, err)
+	}
+	return n.Private, nil
 }
 
 // place は id を parent の子の pos 番目（0 から。負なら最後）に置く。MoveNode は親の子をすべて並べて渡す。

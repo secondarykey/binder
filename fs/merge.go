@@ -505,9 +505,9 @@ func (f *FileSystem) ApplyResolutions(analysis *MergeAnalysis, userResolutions [
 		return nil, xerrors.Errorf("normalizeMergedTree() error: %w", err)
 	}
 
-	// マージコミット（2親）
+	// マージコミット（2親）。取り込みを 1 つの作業にまとめる印があれば添える（work.go）
 	sig := f.userSigOrDefault()
-	_, err = wt.Commit("Merge remote branch", &git.CommitOptions{
+	_, err = wt.Commit(withWork("Merge remote branch", f.Work()), &git.CommitOptions{
 		Author: sig,
 		Parents: []plumbing.Hash{
 			analysis.OursHash,

@@ -11,6 +11,28 @@ import (
 	"golang.org/x/xerrors"
 )
 
+// ExistData は、エディタで開く種類（note / diagram / asset / layer / template）の id がまだあるかを返す。
+// 開き直したあとに見ていたものへ戻るかの判断に使う（AI アシスタントが消していれば戻らない）。知らない種類は false。
+func (b *Binder) ExistData(mode, id string) bool {
+	if b == nil || b.db == nil {
+		return false
+	}
+	switch mode {
+	case "note":
+		return b.db.ExistNote(id)
+	case "diagram":
+		return b.db.ExistDiagram(id)
+	case "asset":
+		return b.db.ExistAsset(id)
+	case "layer":
+		return b.db.ExistLayer(id)
+	case "template":
+		t, err := b.db.GetTemplate(id)
+		return t != nil && err == nil
+	}
+	return false
+}
+
 // GetStructure は指定IDのStructureを返す
 func (b *Binder) GetStructure(id string) (*model.Structure, error) {
 	return b.db.GetStructure(id)
@@ -50,8 +72,9 @@ func (b *Binder) ResolveLinkPath(path string) (*model.Structure, error) {
 	return b.db.FindStructureByAlias(info.alias, info.typ)
 }
 
-// createStructure は新しいエンティティのStructure行を作成する
-func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) error {
+// createStructure は新しいエンティティのStructure行を作成する。
+// private は Structure にしか持たないので、作る側が渡す（画面は親の非公開を渡して引き継ぐ）
+func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string, private bool) error {
 
 	maxSeq, err := b.db.GetMaxSeq(parentId)
 	if err != nil {
@@ -66,6 +89,7 @@ func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string) 
 	s.Name = name
 	s.Detail = detail
 	s.Alias = alias
+	s.Private = private
 
 	if err := b.checkNewAlias(typ, alias); err != nil {
 		return err

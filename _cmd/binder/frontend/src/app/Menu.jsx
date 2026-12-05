@@ -15,7 +15,7 @@ import { SettingsApplications, LibraryBooks as LibraryBooksIcon, Search as Searc
 import LockIcon from '@mui/icons-material/Lock';
 import { useReadOnly } from '../readOnly';
 import { OpenSearchWindow, OpenAgentWindow } from '../../bindings/main/window';
-import { GetAgent } from '../../bindings/binder/api/app';
+import { GetBinderAgent } from '../../bindings/binder/api/app';
 import { Events } from '@wailsio/runtime';
 import TemplateTree from './TemplateTree';
 
@@ -76,7 +76,7 @@ function Menu(props) {
   //メニュー非表示用のクラス
   const [menuClasses, setMenuClasses] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  // Binder から頼む（_docs/ai-editing.md）。コマンドが設定されているときだけボタンを出す
+  // Binder から頼む（_docs/ai-editing.md）。開いているバインダーで使うもののコマンドが設定されているときだけボタンを出す
   const [agentReady, setAgentReady] = useState(false);
   // イベントハンドラ内で最新の開閉状態を参照するための ref
   const menuOpenRef = useRef(true);
@@ -120,15 +120,17 @@ function Menu(props) {
     }
   });
 
+  const loadAgent = () => {
+    GetBinderAgent().then((a) => setAgentReady(!!a?.program?.trim())).catch(() => setAgentReady(false));
+  };
   useEffect(() => {
-    const loadAgent = () => {
-      GetAgent().then((a) => setAgentReady(!!a?.program?.trim())).catch(() => setAgentReady(false));
-    };
     loadAgent();
-    // 設定画面で保存したとき
+    // アプリ設定で保存したときと、会話のウィンドウで使うものを替えたとき
     const off = Events.On("binder:agent:changed", loadAgent);
     return () => off();
   }, []);
+  // 別のバインダーを開いたとき（使うものはバインダーごとに違う）
+  useEventListener(Event.ChangeAddress, loadAgent);
 
   useEffect(() => {
     const offOpen = Events.On("binder:search:open", () => setSearchOpen(true));
@@ -261,9 +263,10 @@ function Menu(props) {
         </Tooltip>
 
         {/** 読み取り専用（_docs/readonly-open.md）。バインダー設定の下に少し空けて黄色で出す。
-             押すと読み直す。相手が閉じていれば、編集できるように開き直すかを聞く（App.jsx の handleReadOnlyClick） */}
+             押すと読み直す。相手が閉じていれば、編集できるように開き直すかを聞く（App.jsx の handleReadOnlyClick）。
+             AI アシスタントに渡している間（props.lentToAgent）は読み直すだけなので、ツールチップでそれを伝える */}
         {readOnly && (
-          <Tooltip title={t("readOnly.tooltip")} placement="right">
+          <Tooltip title={t(props.lentToAgent ? "readOnly.agentTooltip" : "readOnly.tooltip")} placement="right">
             <IconButton className="leftButton" size="small" edge="start" aria-label="read only"
               onClick={() => props.onReadOnlyClick?.()}
               sx={{ mt: '12px' }}>

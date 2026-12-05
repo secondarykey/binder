@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"binder"
 	"binder/api/json"
 	"binder/log"
 
@@ -54,37 +55,37 @@ func (a *App) DropAsset(as *json.Asset, filename string, base64data string) (*js
 
 // ImportLocalFiles は OS のファイルパス一覧を受け取り、各ファイルを指定ノートのアセットとして登録する。
 // Wails ネイティブファイルドロップ (EnableFileDrop) から Go ハンドラ経由で呼び出される。
-// 登録できたアセットを返す。途中でエラーになった場合も、それまでに登録したアセットは返す。
+// 幾つ落としても記録は 1 つにする（binder.DropAssets）。
+// 登録できたアセットを返す。途中でエラーになった場合も、それまでのファイルは登録して返す。
 func (a *App) ImportLocalFiles(parentId string, filePaths []string) ([]*json.Asset, error) {
 
 	defer log.PrintTrace(log.Func("ImportLocalFiles()", parentId))
 
-	assets := make([]*json.Asset, 0, len(filePaths))
+	drops := make([]binder.DropFile, 0, len(filePaths))
+	var readErr error
 	for _, p := range filePaths {
 		data, err := os.ReadFile(p)
 		if err != nil {
-			return assets, userError(err)
+			readErr = userError(err)
+			break
 		}
 		if len(data) == 0 {
-			return assets, fmt.Errorf("ImportLocalFiles() error: empty file %s", filepath.Base(p))
+			readErr = fmt.Errorf("ImportLocalFiles() error: empty file %s", filepath.Base(p))
+			break
 		}
-		filename := filepath.Base(p)
-		b64 := base64.StdEncoding.EncodeToString(data)
-		as := &json.Asset{
-			ParentId: parentId,
-			Name:     filename,
-			Alias:    filename,
-			Detail:   "",
-			Binary:   false,
-		}
-		rtn, err := a.current.DropAsset(as, filename, b64)
+		drops = append(drops, binder.DropFile{Name: filepath.Base(p), Data: data})
+	}
+
+	assets := []*json.Asset{}
+	if len(drops) > 0 {
+		dropped, err := a.current.DropAssets(parentId, drops)
+		assets = append(assets, dropped...)
 		if err != nil {
 			log.PrintStackTrace(err)
 			return assets, userError(err)
 		}
-		assets = append(assets, rtn)
 	}
-	return assets, nil
+	return assets, readErr
 }
 
 // GetAssetContent はアセットファイルの内容を base64 エンコードして返す。

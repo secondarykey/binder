@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/xerrors"
 )
@@ -38,6 +39,11 @@ const (
 	agentArgsMark = "${args}"
 )
 
+// AgentWorkEnv は、起動する CLI に作業の ID（_docs/ai-editing.md の穴 4）を渡す環境変数。
+// CLI（binder-organize スキル）が自分で git commit するとき、trailer の Binder-Work にこの値を使う。
+// アプリの中の MCP の記録にも同じ ID が付くので、1 回の頼みの記録が履歴で 1 行にまとまる
+const AgentWorkEnv = "BINDER_WORK"
+
 // agentMcpServerName は、書き出す MCP の設定でのサーバの名前。
 // Claude Code なら、ツールは mcp__binder__* になり、--allowedTools "mcp__binder" で許可できる
 const agentMcpServerName = "binder"
@@ -58,31 +64,71 @@ type agentRun struct {
 	stopped bool
 }
 
-// agentState は App が持つ、動いているエージェントの状態
+// agentState は App が持つ、動いているエージェントの状態。
+// 会話を続けているエージェントは、やり取りの記録（settings.AgentConversation）に持つ（ウィンドウを閉じても、起動し直しても続けられるように）
 type agentState struct {
 	mu  sync.Mutex
 	run *agentRun
 }
 
-// GetAgent はエージェントの設定を返す。
-func (a *App) GetAgent() *settings.Agent {
-	defer log.PrintTrace(log.Func("GetAgent()"))
-	return settings.GetAgent()
+// GetAgents はエージェントの一覧を返す（アプリの設定）。
+func (a *App) GetAgents() []*settings.Agent {
+	defer log.PrintTrace(log.Func("GetAgents()"))
+	return settings.GetAgents()
 }
 
-// SaveAgent はエージェントの設定を保存する。
-func (a *App) SaveAgent(ag *settings.Agent) error {
-	defer log.PrintTrace(log.Func("SaveAgent()"))
-	if err := settings.SaveAgent(ag); err != nil {
+// SaveAgents はエージェントの一覧を保存する。ID が空のもの（足したもの）には付ける。
+func (a *App) SaveAgents(list []*settings.Agent) error {
+	defer log.PrintTrace(log.Func("SaveAgents()"))
+	if err := settings.SaveAgents(list); err != nil {
 		log.PrintStackTrace(err)
 		return userError(err)
 	}
 	return nil
 }
 
+// GetBinderAgentID は、開いているバインダーで使うと選んだエージェントの ID を返す。選んでいなければ空（既定を使う）。
+func (a *App) GetBinderAgentID() (string, error) {
+	defer log.PrintTrace(log.Func("GetBinderAgentID()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return "", userError(err)
+	}
+	return settings.GetBinderAgentID(key), nil
+}
+
+// SaveBinderAgentID は、開いているバインダーで使うエージェントを保存する。空なら既定を使う。
+// 読み取り専用で開いていても保存できる（アプリの設定に書く）。
+func (a *App) SaveBinderAgentID(id string) error {
+	defer log.PrintTrace(log.Func("SaveBinderAgentID()", id))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return userError(err)
+	}
+	if err := settings.SaveBinderAgentID(key, id); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
+}
+
+// GetBinderAgent は、開いているバインダーで使うエージェントを返す（選んだもの → 既定 → 先頭）。
+// 1 つも無ければ nil。バインダーを開いていなければ既定を返す。
+func (a *App) GetBinderAgent() *settings.Agent {
+	defer log.PrintTrace(log.Func("GetBinderAgent()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		key = ""
+	}
+	return settings.ResolveAgent(key)
+}
+
 // RunAgent は設定のコマンドを起動し、終わるまで待って出力を返す。
 // prompt は頼んだこと、mode と id は開いているノート・図（無ければ空）、selection は選んでいる範囲の文。
 // continued は同じ会話の 2 通目からか（続けるときの引数が設定されていれば、それで起動する）。
+// 起動するのは、開いているバインダーで使うエージェント（settings.ResolveAgent）。
+// やり取りの記録が無いか、記録のエージェントと違うものなら続けずに起動する（替えた先の CLI の「続ける」は、その CLI の別の会話に続いてしまう）。
+// 頼んだ文と結果は、バインダーごとのやり取りの記録に足す（続けないときは新しい記録にする）。GetAgentConversation で読める。
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
 // 引数に ${mcpConfig} があれば、起動の前にアプリの中の MCP を立て、そこへつなぐ設定を渡す。CLI が終わったら止める。
@@ -111,9 +157,24 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("filepath.Abs() error: %w", err)
 	}
 
-	cfg := settings.GetAgent()
-	if strings.TrimSpace(cfg.Program) == "" {
+	key := filepath.Clean(dir)
+	cfg := settings.ResolveAgent(key)
+	if cfg == nil || strings.TrimSpace(cfg.Program) == "" {
 		return nil, ErrAgentNotSet
+	}
+
+	conv, err := settings.GetAgentConversation(key)
+	if err != nil {
+		// 読めない記録は捨てて、新しい会話にする（頼むことは止めない）
+		log.PrintStackTrace(err)
+		conv = nil
+	}
+	if continued && (conv == nil || conv.AgentID != cfg.ID) {
+		log.Info("RunAgent: 続けている会話の記録が無いか、使うエージェントが替わったので、新しい会話で起動します", "agent", cfg.ID)
+		continued = false
+	}
+	if !continued {
+		conv = &settings.AgentConversation{AgentID: cfg.ID}
 	}
 
 	argsStr := cfg.Args
@@ -131,6 +192,10 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, ErrAgentRunning
 	}
 
+	// 1 回の頼みを 1 つの作業にする（_docs/ai-editing.md の穴 4）。アプリの中の MCP の記録と、
+	// CLI が自分で git commit する記録（binder-organize スキル）に同じ ID を添えて、履歴で 1 行にまとめる
+	work := binder.NewWorkID()
+
 	// MCP は、引数で使うときだけ立てる。設定の JSON にはその URL とトークンを書く
 	mcpConfig := ""
 	if strings.Contains(argsStr, agentMcpConfigMark) {
@@ -138,7 +203,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		if a.version != nil {
 			version = a.version.String()
 		}
-		srv, err := startAgentMCP(version, dir)
+		srv, err := startAgentMCP(version, dir, work)
 		if err != nil {
 			return nil, xerrors.Errorf("startAgentMCP() error: %w", err)
 		}
@@ -164,6 +229,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 
 	cmd := exec.Command(cfg.Program, args...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), AgentWorkEnv+"="+work)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -182,7 +248,8 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 	a.agent.run = run
 	a.agent.mu.Unlock()
 
-	log.Info("RunAgent: 起動しました", "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
+	log.Info("RunAgent: 起動しました", "agent", cfg.Name, "program", cfg.Program, "pid", cmd.Process.Pid, "binder", dir)
+	sent := time.Now()
 	waitErr := cmd.Wait()
 
 	a.agent.mu.Lock()
@@ -202,12 +269,56 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		return nil, xerrors.Errorf("command wait error: %w", waitErr)
 	}
 
-	return &json.AgentResult{
+	res := &json.AgentResult{
 		Output:      stdout.String(),
 		ErrorOutput: stderr.String(),
 		ExitCode:    code,
 		Stopped:     stopped,
-	}, nil
+	}
+
+	// CLI は頼んだ文を受け取ったので、止めた・失敗したときも記録に足す（CLI の会話にも残っている）。
+	// 記録できなくても、CLI がしたことは返す
+	conv.Messages = append(conv.Messages,
+		&settings.AgentMessage{Role: settings.AgentRoleUser, Text: prompt, Time: sent},
+		&settings.AgentMessage{Role: settings.AgentRoleAgent, Text: res.Output, ErrorOutput: res.ErrorOutput,
+			ExitCode: res.ExitCode, Stopped: res.Stopped, Time: time.Now()},
+	)
+	if err := settings.SaveAgentConversation(key, conv); err != nil {
+		log.PrintStackTrace(err)
+	}
+	return res, nil
+}
+
+// GetAgentConversation は、開いているバインダーで続けている会話の記録を返す。無ければ nil（次は新しい会話）。
+// 会話のウィンドウを開いたときに、前のやり取りを並べるのに使う。
+func (a *App) GetAgentConversation() (*settings.AgentConversation, error) {
+	defer log.PrintTrace(log.Func("GetAgentConversation()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return nil, userError(err)
+	}
+	conv, err := settings.GetAgentConversation(key)
+	if err != nil {
+		// 読めない記録は無いものとして扱う（次に頼んだときに新しい記録で置き換わる）
+		log.PrintStackTrace(err)
+		return nil, nil
+	}
+	return conv, nil
+}
+
+// EndAgentConversation は、開いているバインダーの会話の記録を消す（「新しい会話」のボタン）。
+// 読み取り専用で開いていても消せる（アプリの側の記録）。
+func (a *App) EndAgentConversation() error {
+	defer log.PrintTrace(log.Func("EndAgentConversation()"))
+	key, err := a.agentBinderKey()
+	if err != nil {
+		return userError(err)
+	}
+	if err := settings.DeleteAgentConversation(key); err != nil {
+		log.PrintStackTrace(err)
+		return userError(err)
+	}
+	return nil
 }
 
 // StopAgent は動いているエージェントを止める（子のプロセスも一緒に止める）。動いていなければ何もしない。
@@ -368,12 +479,14 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string 
 	if strings.TrimSpace(selection) != "" {
 		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
 	}
-	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）
+	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）。
+	// あくまで参考で、話の中心はバインダーの中身だと書く（「これは何？」でフォルダの方を説明しないように）
 	if len(dirs) > 0 {
 		b.WriteString("You may also read these folders outside the binder for reference (read only; do not change files there):\n")
 		for _, d := range dirs {
 			fmt.Fprintf(&b, "- %s\n", d)
 		}
+		b.WriteString("They are only for reference: unless the user says otherwise, questions are about the binder's content (its notes, diagrams and assets).\n")
 	}
 	b.WriteString("\nRequest:\n")
 	b.WriteString(prompt)
