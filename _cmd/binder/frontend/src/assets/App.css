@@ -58,11 +58,15 @@ body {
 }
 
 
+/* ウィンドウのタイトルバー（メインと別ウィンドウで共通）。
+   字の上でカーソルが入力の印（I）にならないように。ボタン・選ぶ欄・入力欄は MUI がそれぞれの形にする */
 .binderTitle {
     min-height: 40px !important;
     max-height: 40px !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
+    cursor: default;
+    user-select: none;
 }
 
 

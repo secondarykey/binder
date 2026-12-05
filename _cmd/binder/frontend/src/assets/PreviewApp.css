@@ -17,6 +17,9 @@
     background-color: var(--bg-titlebar) !important;
     --wails-draggable: drag;
     min-height: 36px !important;
+    /* 字の上でカーソルが入力の印（I）にならないように（.binderTitle と同じ） */
+    cursor: default;
+    user-select: none;
 }
 
 #previewTitle button {
