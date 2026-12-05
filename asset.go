@@ -159,23 +159,7 @@ func (b *Binder) DropAsset(a *json.Asset, filename string, base64data string) (*
 		if err != nil {
 			return nil, xerrors.Errorf("base64.DecodeString() error: %w", err)
 		}
-
-		// WebP変換（バインダー設定が有効な場合。nil=未設定はデフォルトtrue）
-		if meta, err := b.fileSystem.LoadMetaData(); err == nil {
-			if meta == nil || meta.OptimizeImage == nil || *meta.OptimizeImage {
-				data, filename = convertToWebP(data, filename)
-			}
-		}
-
-		buf := bytes.NewBuffer(data)
-		a.Binary = (fs.IsText(buf) == 0)
-
-		// 新規アセットの場合はファイル名で名前・エイリアスを設定
-		if a.Id == "" {
-			a.Name = filename
-			a.Alias = filename
-		}
-		a.Mime = detectMime(filename, a.Binary)
+		data = b.prepareDrop(a, filename, data)
 	}
 
 	_, err := b.editAsset(a, data)
@@ -186,7 +170,84 @@ func (b *Binder) DropAsset(a *json.Asset, filename string, base64data string) (*
 	return a, nil
 }
 
+// prepareDrop は落としたファイルの中身を、アセットとして書く形にする（WebP への変換・テキストかどうか・MIME）。
+// 新規なら名前と alias をファイル名にする。書く中身を返す。
+func (b *Binder) prepareDrop(a *json.Asset, filename string, data []byte) []byte {
+
+	// WebP変換（バインダー設定が有効な場合。nil=未設定はデフォルトtrue）
+	if meta, err := b.fileSystem.LoadMetaData(); err == nil {
+		if meta == nil || meta.OptimizeImage == nil || *meta.OptimizeImage {
+			data, filename = convertToWebP(data, filename)
+		}
+	}
+
+	buf := bytes.NewBuffer(data)
+	a.Binary = (fs.IsText(buf) == 0)
+
+	// 新規アセットの場合はファイル名で名前・エイリアスを設定
+	if a.Id == "" {
+		a.Name = filename
+		a.Alias = filename
+	}
+	a.Mime = detectMime(filename, a.Binary)
+	return data
+}
+
+// DropFile は DropAssets に渡すファイル 1 つ。
+type DropFile struct {
+	Name string // ファイル名（拡張子を含む）
+	Data []byte
+}
+
+// DropAssets は幾つものファイルを parentId のノートのアセットとして登録し、まとめて 1 つの記録にする（OS からのドロップ）。
+// 1 回の操作でファイルの数だけ記録ができると、履歴でどこへ戻せばよいか分かりにくいため（_docs/ai-editing.md の穴 4）。
+// 途中で失敗したら、それまでに登録したものは記録して、登録したアセットと一緒にエラーを返す。
+func (b *Binder) DropAssets(parentId string, drops []DropFile) ([]*json.Asset, error) {
+
+	if b == nil {
+		return nil, EmptyError
+	}
+
+	var assets []*json.Asset
+	var files []string
+	var names []string
+	var dropErr error
+	for _, d := range drops {
+		a := &json.Asset{ParentId: parentId, Name: d.Name, Alias: d.Name}
+		data := b.prepareDrop(a, d.Name, d.Data)
+		staged, _, err := b.stageAsset(a, data)
+		if err != nil {
+			dropErr = xerrors.Errorf("stageAsset(%s) error: %w", d.Name, err)
+			break
+		}
+		assets = append(assets, a)
+		files = append(files, staged...)
+		names = append(names, a.Name)
+	}
+
+	if len(assets) > 0 {
+		if err := b.fileSystem.Commit(fs.M("Created Asset", strings.Join(names, ", ")), uniqueFiles(files)...); err != nil {
+			return assets, xerrors.Errorf("fs.Commit() error: %w", err)
+		}
+	}
+	return assets, dropErr
+}
+
 func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
+
+	files, prefix, err := b.stageAsset(a, data)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.fileSystem.Commit(fs.M(prefix, a.Name), files...); err != nil {
+		return nil, xerrors.Errorf("fs.Commit() error: %w", err)
+	}
+	return a, nil
+}
+
+// stageAsset はアセットを書く（DB・structure・実体ファイル）。記録はしない。
+// 記録するファイルと、記録のメッセージの頭（Created Asset / Updated Asset）を返す。
+func (b *Binder) stageAsset(a *json.Asset, data []byte) ([]string, string, error) {
 
 	var prefix string
 	var files []string
@@ -198,7 +259,7 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 
 	// alias は公開先のパスを兼ねるため、docs の外を指すもの・予約名と重なるものは保存しない
 	if err := fs.ValidateAssetAlias(a.Alias); err != nil {
-		return nil, xerrors.Errorf("fs.ValidateAssetAlias() error: %w", err)
+		return nil, "", xerrors.Errorf("fs.ValidateAssetAlias() error: %w", err)
 	}
 
 	//新規指定だった場合
@@ -207,7 +268,7 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 
 		// alias はファイル名から付くので、同じ名前のファイルを落とすと重なる。何かを書く前に断る
 		if err := b.checkNewAlias("asset", a.Alias); err != nil {
-			return nil, xerrors.Errorf("checkNewAlias() error: %w", err)
+			return nil, "", xerrors.Errorf("checkNewAlias() error: %w", err)
 		}
 
 		// MimeがなければAliasの拡張子から自動導出（ユーザーがMIMEを意識しなくて済むように）
@@ -221,14 +282,14 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 
 		err := b.db.InsertAsset(m, b.op)
 		if err != nil {
-			return nil, xerrors.Errorf("db.InsertAsset() error: %w", err)
+			return nil, "", xerrors.Errorf("db.InsertAsset() error: %w", err)
 		}
 
 		// Structure作成（ParentIdはフロントから渡される）
 		err = b.createStructure(a.Id, a.ParentId, "asset", a.Name, a.Detail, a.Alias, a.Private)
 		if err != nil {
 			b.undoCreate("asset", a.Id)
-			return nil, xerrors.Errorf("createStructure() error: %w", err)
+			return nil, "", xerrors.Errorf("createStructure() error: %w", err)
 		}
 
 		prefix = "Created Asset"
@@ -250,7 +311,7 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 		// alias変更時に公開済みファイルをリネーム
 		oldS, err := b.db.GetStructure(a.Id)
 		if err != nil {
-			return nil, xerrors.Errorf("db.GetStructure() error: %w", err)
+			return nil, "", xerrors.Errorf("db.GetStructure() error: %w", err)
 		}
 		willPrivatize := a.Private && !oldS.Publish.IsZero()
 		if willPrivatize {
@@ -258,13 +319,13 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 			oldAsset := &json.Asset{Alias: oldS.Alias}
 			fn, err := b.fileSystem.UnpublishAsset(oldAsset)
 			if err != nil {
-				return nil, xerrors.Errorf("fs.UnpublishAsset() error: %w", err)
+				return nil, "", xerrors.Errorf("fs.UnpublishAsset() error: %w", err)
 			}
 			files = append(files, fn)
 		} else if oldS.Alias != a.Alias {
 			renamedFiles, err := b.fileSystem.RenamePublishedAsset(oldS.Alias, a.Alias)
 			if err != nil {
-				return nil, xerrors.Errorf("fs.RenamePublishedAsset() error: %w", err)
+				return nil, "", xerrors.Errorf("fs.RenamePublishedAsset() error: %w", err)
 			}
 			files = append(files, renamedFiles...)
 		}
@@ -273,13 +334,13 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 
 		err = b.db.UpdateAsset(m, b.op)
 		if err != nil {
-			return nil, xerrors.Errorf("db.UpdateAsset() error: %w", err)
+			return nil, "", xerrors.Errorf("db.UpdateAsset() error: %w", err)
 		}
 
 		// Structure更新（willPrivatize の場合は publish/republish もゼロにリセット）
 		err = b.updateStructure(a.Id, a.ParentId, a.Name, a.Detail, a.Alias, a.Private, a.Publish, a.Republish)
 		if err != nil {
-			return nil, xerrors.Errorf("updateStructure() error: %w", err)
+			return nil, "", xerrors.Errorf("updateStructure() error: %w", err)
 		}
 
 		prefix = "Updated Asset"
@@ -292,19 +353,13 @@ func (b *Binder) editAsset(a *json.Asset, data []byte) (*json.Asset, error) {
 			if created {
 				b.undoCreate("asset", a.Id, fs.AssetFile(a))
 			}
-			return nil, xerrors.Errorf("fs.CreateAsset() error: %w", err)
+			return nil, "", xerrors.Errorf("fs.CreateAsset() error: %w", err)
 		}
 		files = append(files, fn)
 	}
 
-	//データベースコミット
 	files = append(files, fs.AssetTableFile(), fs.StructureTableFile())
-	err := b.fileSystem.Commit(fs.M(prefix, a.Name), files...)
-	if err != nil {
-		return nil, xerrors.Errorf("fs.Commit() error: %w", err)
-	}
-
-	return a, nil
+	return files, prefix, nil
 }
 
 // AddTextAsset はテキストファイルアセットを空コンテンツで作成する。
