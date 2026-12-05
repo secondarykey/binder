@@ -72,6 +72,46 @@
     min-width: 0;
 }
 
+/* 入力欄。送る・止めるボタンを右下に重ねるので、文字はその手前で折り返す */
+
+.agentPrompt .MuiInputBase-root {
+    padding-right: 48px;
+    border-radius: 12px;
+}
+
+/* 入力欄の右下（外側の余白 12px + 内側 6px） */
+.agentPromptAction {
+    position: absolute;
+    right: 18px;
+    bottom: 18px;
+}
+
+.agentRoundButton.MuiIconButton-root {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: #fff;
+    background-color: var(--accent-blue);
+}
+
+.agentRoundButton.MuiIconButton-root:hover {
+    background-color: var(--accent-blue);
+    filter: brightness(1.15);
+}
+
+.agentRoundButton.stop.MuiIconButton-root {
+    background-color: var(--accent-red);
+}
+
+.agentRoundButton.MuiIconButton-root.Mui-disabled {
+    color: var(--text-muted);
+    background-color: var(--bg-button);
+}
+
+.agentRoundButton .MuiSvgIcon-root {
+    font-size: 18px;
+}
+
 /* エージェントの返事の Markdown */
 
 .agentMarkdown {

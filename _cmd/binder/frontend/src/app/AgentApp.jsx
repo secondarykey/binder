@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import SendIcon from '@mui/icons-material/Send';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import StopIcon from '@mui/icons-material/Stop';
 import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
@@ -422,14 +422,15 @@ function AgentApp() {
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
 
-      {/** 入力 */}
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0 }}>
+      {/** 入力。送る・止めるボタンは入力欄の右下に重ねる（文字がボタンの下に潜らないよう、右に余白を取る） */}
+      <Box sx={{ position: 'relative', px: 1.5, pb: 1.5, pt: 0.75, flexShrink: 0 }}>
         <TextField
           multiline
           minRows={2}
           maxRows={8}
           fullWidth
           size="small"
+          className="agentPrompt"
           value={prompt}
           disabled={running}
           onChange={(e) => setPrompt(e.target.value)}
@@ -456,17 +457,17 @@ function AgentApp() {
         />
         {running ? (
           <Tooltip title={t("agent.stop")}>
-            <span>
-              <IconButton aria-label="stop" onClick={handleStop} disabled={stopping}>
-                <StopIcon sx={{ color: stopping ? undefined : 'var(--accent-red)' }} />
+            <span className="agentPromptAction">
+              <IconButton aria-label="stop" className="agentRoundButton stop" onClick={handleStop} disabled={stopping}>
+                <StopIcon />
               </IconButton>
             </span>
           </Tooltip>
         ) : (
           <Tooltip title={t("agent.run")}>
-            <span>
-              <IconButton aria-label="send" onClick={handleSend} disabled={!prompt.trim()}>
-                <SendIcon sx={{ color: prompt.trim() ? 'var(--accent-blue)' : undefined }} />
+            <span className="agentPromptAction">
+              <IconButton aria-label="send" className="agentRoundButton" onClick={handleSend} disabled={!prompt.trim()}>
+                <ArrowUpwardIcon />
               </IconButton>
             </span>
           </Tooltip>
