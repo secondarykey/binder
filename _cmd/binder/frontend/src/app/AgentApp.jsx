@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
 import StopIcon from '@mui/icons-material/Stop';
 import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
@@ -467,7 +467,7 @@ function AgentApp() {
           <Tooltip title={t("agent.run")}>
             <span className="agentPromptAction">
               <IconButton aria-label="send" className="agentRoundButton" onClick={handleSend} disabled={!prompt.trim()}>
-                <ArrowUpwardIcon />
+                <KeyboardReturnIcon />
               </IconButton>
             </span>
           </Tooltip>

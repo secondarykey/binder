@@ -764,7 +764,7 @@
         "selectDefault" : "既定（{{name}}）",
         "selectLocked" : "新しい会話にすると替えられます",
         "prompt" : "メッセージ",
-        "run" : "送る",
+        "run" : "送信（改行を入れる場合は Shift+Enter）",
         "stop" : "止める",
         "running" : "実行中 {{time}}",
         "stopped" : "止めました",

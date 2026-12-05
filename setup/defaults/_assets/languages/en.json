@@ -764,7 +764,7 @@
         "selectDefault" : "Default ({{name}})",
         "selectLocked" : "Start a new conversation to change it",
         "prompt" : "Message",
-        "run" : "Send",
+        "run" : "Send (Shift+Enter for a new line)",
         "stop" : "Stop",
         "running" : "Running {{time}}",
         "stopped" : "Stopped",

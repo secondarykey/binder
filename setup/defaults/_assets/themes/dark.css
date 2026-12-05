@@ -20,6 +20,7 @@
   --text-muted:       #aaaaaa;
   --text-disabled:    #888888;
   --text-faint:       #555555;
+  --text-on-accent:   #ffffff;  /* 青・赤などの塗りの上に載せる字や印 */
 
   /* --- ボーダー --- */
   --border-primary:   #343434;

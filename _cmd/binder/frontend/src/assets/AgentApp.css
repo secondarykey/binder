@@ -90,7 +90,8 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    color: #fff;
+    /* 自分で作ったテーマに無ければ白 */
+    color: var(--text-on-accent, #fff);
     background-color: var(--accent-blue);
 }
 
