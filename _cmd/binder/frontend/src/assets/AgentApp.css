@@ -10,6 +10,9 @@
     background-color: var(--bg-titlebar) !important;
     --wails-draggable: drag;
     min-height: 40px !important;
+    /* 字の上で入力の印（I）にならないように（メインウィンドウのタイトルと同じ）。ボタンと選ぶ欄は MUI が指の形にする */
+    cursor: default;
+    user-select: none;
 }
 
 #agentTitle button,
