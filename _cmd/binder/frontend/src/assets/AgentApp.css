@@ -21,6 +21,57 @@
     background-color: var(--bg-elevated);
 }
 
+/* やり取り。自分の言葉は右寄せの吹き出し、返事は名前を頭に置いた全幅の地の文 */
+
+.agentUser {
+    align-self: flex-end;
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: 12px 12px 4px 12px;
+    background-color: var(--accent-muted, var(--bg-button));
+}
+
+.agentTurn {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.agentName {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.agentMark {
+    font-size: 16px !important;
+    color: var(--accent-blue);
+}
+
+/* 返事を待っている間は印をゆっくり明滅させる */
+.agentMark.running {
+    animation: agentPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes agentPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .agentMark.running { animation: none; }
+}
+
+/* 返事の本文は名前の字の頭（印の右）に揃える */
+.agentBody {
+    padding-left: 22px;
+    min-width: 0;
+}
+
 /* エージェントの返事の Markdown */
 
 .agentMarkdown {

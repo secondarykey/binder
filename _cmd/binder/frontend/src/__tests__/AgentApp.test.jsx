@@ -72,6 +72,20 @@ describe('AgentApp', () => {
     expect(roles).toEqual(['user', 'agent', 'user', 'agent']);
   });
 
+  it('返事と待っている間は、頭に選んでいる AI アシスタントの名前を出す', async () => {
+    let resolve;
+    RunAgent.mockImplementationOnce(() => new Promise((r) => { resolve = r; }));
+    render(<AgentApp />);
+    await waitFor(() => expect(GetAgents).toHaveBeenCalled());
+    send('a');
+    const list = screen.getByTestId('agent-messages');
+    await waitFor(() => expect(list.querySelector('.agentName')).toHaveTextContent('Claude'));
+    await act(async () => resolve({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false }));
+    await screen.findByText('ok');
+    const names = [...list.querySelectorAll('.agentName')].map((e) => e.textContent);
+    expect(names).toEqual(['Claude']);
+  });
+
   it('まだやり取りが無いときだけ最初の言葉を出す', async () => {
     RunAgent.mockResolvedValue({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
     render(<AgentApp />);

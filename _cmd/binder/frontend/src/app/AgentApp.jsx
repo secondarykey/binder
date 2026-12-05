@@ -9,6 +9,7 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
 import {
@@ -82,6 +83,18 @@ function AgentReply({ text, render }) {
     );
   }
   return <div className="agentMarkdown" onClick={handleClick} dangerouslySetInnerHTML={{ __html: render(text) }} />;
+}
+
+/**
+ * 返事の頭に置く、話している AI アシスタントの名前。返事を待っている間は印をゆっくり明滅させる
+ */
+function AgentName({ name, running }) {
+  return (
+    <div className="agentName">
+      <AutoAwesomeIcon className={running ? "agentMark running" : "agentMark"} />
+      <span>{name}</span>
+    </div>
+  );
 }
 
 /**
@@ -284,6 +297,9 @@ function AgentApp() {
   // 会話が始まったら使うものを替えさせない（替えた先は前のやり取りを知らないのに、画面には残って続きに見える）。
   // 替えるのは「新しい会話」で区切ってから。押せない間も、何で動いているかは見せたまま
   const agentLocked = running || messages.length > 0;
+  // 返事の頭に出す名前。会話の間は替えられないので、今選んでいるもの（無ければ「AI アシスタント」）
+  const currentAgent = agents.find((a) => a.id === agentId) ?? defaultAgent;
+  const agentName = currentAgent ? agentLabel(currentAgent, t) : t("agent.title");
 
   return (
     <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
@@ -342,7 +358,7 @@ function AgentApp() {
       {/** 右端は Wails がウィンドウのサイズ変更に使う（Windows の枠の幅。数 px）。
            スクロールバーが右端にあると掴めないので、その分だけ内側へ寄せる */}
       <Box ref={listRef} data-testid="agent-messages"
-        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, mr: '8px', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 2, mr: '8px', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         {/** まだやり取りが無いときの言葉（送ると消える） */}
         {messages.length === 0 && !running && (
           <Typography variant="body2" data-testid="agent-welcome"
@@ -350,33 +366,35 @@ function AgentApp() {
             {t("agent.welcome")}
           </Typography>
         )}
-        {messages.map((m, i) => (
-          <Box key={i} data-role={m.role}
-            sx={{
-              alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '85%',
-              px: 1.5, py: 1,
-              borderRadius: '8px',
-              backgroundColor: m.role === 'user' ? 'var(--bg-button)' : 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-            }}>
-            {m.status && (
-              <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
-            )}
-            {m.text && (m.role === 'agent'
-              ? <AgentReply text={m.text} render={render} />
-              : (
-                <Typography component="div" variant="body2"
-                  sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
-                  {m.text}
-                </Typography>
-              ))}
-          </Box>
-        ))}
+        {messages.map((m, i) => (m.role === 'user'
+          // 自分の言葉は右寄せの吹き出し
+          ? (
+            <Box key={i} data-role="user" className="agentUser">
+              <Typography component="div" variant="body2"
+                sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', userSelect: 'text' }}>
+                {m.text}
+              </Typography>
+            </Box>
+          )
+          // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）
+          : (
+            <Box key={i} className="agentTurn">
+              <AgentName name={agentName} />
+              <Box data-role="agent" className="agentBody">
+                {m.status && (
+                  <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
+                )}
+                {m.text && <AgentReply text={m.text} render={render} />}
+              </Box>
+            </Box>
+          )))}
         {running && (
-          <Box sx={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 1 }}>
-            <CircularProgress size={16} />
-            <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>{t("agent.running", { time: formatElapsed(elapsed) })}</Typography>
+          <Box className="agentTurn">
+            <AgentName name={agentName} running />
+            <Box className="agentBody" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <CircularProgress size={14} sx={{ color: 'var(--accent-blue)' }} />
+              <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>{t("agent.running", { time: formatElapsed(elapsed) })}</Typography>
+            </Box>
           </Box>
         )}
       </Box>
