@@ -95,6 +95,28 @@ describe('OverallHistoryMenu', () => {
     await waitFor(() => expect(RestoreToCommit).toHaveBeenCalledWith('c'.repeat(40)));
   });
 
+  it('取り込みの作業は取り込みのアイコンで出し、右クリックは「取り込む前に戻す」', async () => {
+    GetOverallHistory.mockResolvedValueOnce({
+      entries: [{
+        hash: 'f'.repeat(40), message: 'DB Merge Log : x', when, work: 'm1', workKind: 'merge', base: 'e'.repeat(40),
+        commits: [
+          { hash: 'f'.repeat(40), message: 'DB Merge Log : x', when },
+          { hash: '9'.repeat(40), message: 'Merge remote branch', when },
+        ],
+      }, ...page.entries],
+      hasMore: false,
+    });
+    renderMenu({ selectedHash: null, onSelect: () => {}, onClose: () => {} });
+
+    await screen.findByText('DB Merge Log : x');
+    expect(screen.getAllByTestId('work-merge')).toHaveLength(1);
+    expect(screen.getAllByTestId('work-agent')).toHaveLength(2);
+
+    fireEvent.contextMenu(screen.getByText('DB Merge Log : x'));
+    fireEvent.click(await screen.findByText('overallHistory.restoreMerge'));
+    await waitFor(() => expect(RestoreToCommit).toHaveBeenCalledWith('e'.repeat(40)));
+  });
+
   it('最初の記録から始まる作業は戻す先が無いので、右クリックのメニューを出さない', async () => {
     GetOverallHistory.mockResolvedValueOnce(page);
     renderMenu({ selectedHash: null, onSelect: () => {}, onClose: () => {} });

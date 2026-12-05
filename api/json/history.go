@@ -9,6 +9,8 @@ type HistoryEntry struct {
 	When    string `json:"when"`    // RFC3339
 	// Work は作業の ID。記録 1 つなら空
 	Work string `json:"work,omitempty"`
+	// WorkKind は作業の種類。空なら AI の作業、"merge" なら人の取り込み
+	WorkKind string `json:"workKind,omitempty"`
 	// Base は作業の前の記録（「この作業の前に戻す」の戻り先）。作業がバインダーの最初の記録から始まるなら空
 	Base string `json:"base,omitempty"`
 	// Commits は作業の中の記録（新しい順）

@@ -22,6 +22,8 @@ type CommitInfo struct {
 	Message string // 作業の trailer（WorkTrailer）は外してある
 	When    time.Time
 	Work    string // 作業の ID（work.go）。無ければ空
+	// WorkKind は作業の種類（WorkKindAgent / WorkKindMerge）
+	WorkKind string
 }
 
 // CommitFile はコミット内の変更ファイル1件を表す

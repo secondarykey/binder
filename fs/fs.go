@@ -55,8 +55,8 @@ type FileSystem struct {
 	// （ファイルレベルの排他は lockedStorage が担う。storage.go 参照）
 	gitMu sync.Mutex
 
-	// work は記録に添える作業の ID（work.go の SetWork）。gitMu で守る
-	work string
+	// work は記録に添える作業の印（work.go の SetWorkMark）。gitMu で守る
+	work WorkMark
 }
 
 // TODO 早めに設定しておく必要あり

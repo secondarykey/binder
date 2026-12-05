@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isWork, selectionOf, parseRange, shortSelection, restoreTargetOf } from '../app/historyWork';
+import { isWork, isMergeWork, selectionOf, parseRange, shortSelection, restoreTargetOf, restoreTextKeys } from '../app/historyWork';
 
 const commit = { hash: 'c'.repeat(40) };
 const work = { hash: 'b'.repeat(40), work: 'w1', base: 'a'.repeat(40) };
@@ -30,5 +30,16 @@ describe('historyWork', () => {
     expect(restoreTargetOf(commit)).toBe(commit.hash);
     expect(restoreTargetOf(work)).toBe(work.base);
     expect(restoreTargetOf(firstWork)).toBeNull();
+  });
+
+  it('取り込みの作業を見分け、戻すときの文を変える', () => {
+    const merge = { ...work, workKind: 'merge' };
+    expect(isMergeWork(merge)).toBe(true);
+    expect(isMergeWork(work)).toBe(false);
+    expect(isMergeWork({ ...commit, workKind: 'merge' })).toBe(false);
+    expect(restoreTextKeys(merge).menu).toBe('overallHistory.restoreMerge');
+    expect(restoreTextKeys(work).menu).toBe('overallHistory.restoreWork');
+    expect(restoreTextKeys(commit).menu).toBe('overallHistory.restore');
+    expect(restoreTextKeys(null).title).toBe('overallHistory.restoreTitle');
   });
 });

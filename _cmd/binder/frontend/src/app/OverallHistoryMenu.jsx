@@ -11,6 +11,7 @@ import HistoryIcon from '@mui/icons-material/History';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import MergeTypeIcon from '@mui/icons-material/MergeType';
 import RestoreIcon from '@mui/icons-material/Restore';
 import CloseIcon from '@mui/icons-material/Close';
 import CleaningServicesIcon from '@mui/icons-material/CleaningServices';
@@ -24,7 +25,7 @@ import { GetOverallHistory, GetOverallHistoryByPath, GetModifiedIds, RestoreToCo
 
 import { EventContext } from '../Event';
 import { useBinderReadOnly } from '../readOnly';
-import { isWork, selectionOf, restoreTargetOf } from './historyWork';
+import { isWork, isMergeWork, selectionOf, restoreTargetOf, restoreTextKeys } from './historyWork';
 import "../language";
 import { useTranslation } from 'react-i18next';
 
@@ -106,7 +107,10 @@ function WorkRow({ entry, open, selected, onToggle, onClick, onContextMenu, form
             sx={{ p: 0.25, mr: 0.25, color: 'var(--text-disabled)', '&:hover': { color: 'var(--text-primary)' } }}>
             {open ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
           </IconButton>
-          <AutoAwesomeIcon sx={{ fontSize: '1rem', mr: 0.75, color: 'var(--text-muted)' }} />
+          {/* AI の作業は左メニューの AI アシスタントと同じアイコン、人の取り込みは取り込みのアイコン */}
+          {isMergeWork(entry)
+            ? <MergeTypeIcon data-testid="work-merge" sx={{ fontSize: '1rem', mr: 0.75, color: 'var(--text-muted)' }} />
+            : <AutoAwesomeIcon data-testid="work-agent" sx={{ fontSize: '1rem', mr: 0.75, color: 'var(--text-muted)' }} />}
           {rowText(entry.message.split('\n')[0], span, t('overallHistory.workCount', { count: commits.length }))}
         </ListItemButton>
       </Tooltip>
@@ -152,8 +156,8 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
   const [ctxMenu, setCtxMenu] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restoreHash, setRestoreHash] = useState(null);
-  // 確かめるダイアログの文を「この作業の前に戻す」にするか
-  const [restoreWork, setRestoreWork] = useState(false);
+  // 確かめるダイアログの文（記録 1 つ・AI の作業・取り込みで変える。historyWork.js の restoreTextKeys）
+  const [restoreKeys, setRestoreKeys] = useState(() => restoreTextKeys(null));
 
   // 広げている作業の件（作業の ID）。最初は畳んでおく
   const [expanded, setExpanded] = useState(() => new Set());
@@ -240,7 +244,7 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
     const target = restoreTargetOf(entry);
     if (!target) return;
     setRestoreHash(target);
-    setRestoreWork(isWork(entry));
+    setRestoreKeys(restoreTextKeys(entry));
 
     if (binderPath) {
       // ByPath モード: 未コミットチェック不要（バインダー未オープン）
@@ -487,16 +491,16 @@ function OverallHistoryMenu({ binderPath, selectedHash: selectedHashProp, onSele
         <ListItemIcon sx={{ minWidth: 32 }}>
           <RestoreIcon fontSize="small" sx={{ color: 'var(--text-primary)' }} />
         </ListItemIcon>
-        {isWork(ctxMenu?.entry) ? t('overallHistory.restoreWork') : t('overallHistory.restore')}
+        {t(restoreTextKeys(ctxMenu?.entry).menu)}
       </MenuItem>
     </Menu>
 
     {/* 未コミット変更がある場合の確認ダイアログ */}
     <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)}>
-      <DialogTitle>{restoreWork ? t('overallHistory.restoreWorkTitle') : t('overallHistory.restoreTitle')}</DialogTitle>
+      <DialogTitle>{t(restoreKeys.title)}</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          {restoreWork ? t('overallHistory.restoreWorkWarning') : t('overallHistory.restoreWarning')}
+          {t(restoreKeys.warning)}
         </DialogContentText>
       </DialogContent>
       <DialogActions>

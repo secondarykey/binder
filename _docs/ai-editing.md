@@ -392,6 +392,28 @@ Binder-Work: <UUID v7>
 - まだ確かめていないこと: 画面のアプリでの見え方（畳んだ行・広げた行の字下げ・右側の作業全体の差）。
   binder-organize の手元の実体（`Documents\skills\`）は `_docs/skills/` と手で揃える
 
+#### 人の操作でまとめるもの（2026-12-05）
+
+MCP のほかに、人の 1 回の操作で記録がいくつもできるものを調べた。
+ほとんどの画面の操作は 1 回で記録 1 つ（作成・変更・削除〔子を持つノートも 1 つ〕・移動・子の非公開化・全部の公開取り消し・未記録一覧からの記録・復元・一括公開〔`GenerateAll`。テンプレートの一括公開・下層公開も〕）。
+いくつもできるのは次の 2 つで、どちらも直した。
+
+- **取り込み** — 取り込みの記録（2 親）・開き直したときの直し（スキーマの修復・Doctor）・行の救済（Reconcile Merge）・取り込みの記録のノート（Merge Log）。
+  いちばん戻したくなる操作なのに、取り込む前の点が分かりにくい。種類付きの作業にした
+  - trailer に `Binder-Work-Kind: merge` を足す（無ければ AI の作業）。「だれの作業かは分けない」の例外は、AI か人の取り込みかの 2 つだけ（AI の中は分けない）
+  - api の `merge` / `ApplyMergeResolution` が印を作り、`runClosed` の中の `Repository`（取り込みの記録。`fs/merge.go` も `withWork` を通す）と、開き直したバインダーへ渡す。
+    開き直すと FileSystem が新しくなるので、`fs.SetPendingWork(dir, 印)` で置き、`binder.LoadAs` が `fs.Load` の直後に `TakePendingWork` で取り出す
+    （`OpenRepository` も `fs.Load` を通るので、`fs.Load` の中では取り出さない）。開くときの直しの記録も作業に入れないと、間に挟まって 1 行にまとまらない。`FinishMerge` のあとで外す
+  - 作業の前（Base）は取り込みの記録の最初の親（こちらの HEAD）なので、新しい trailer は要らない
+  - 早送りで取り込んだときは自分の記録ができないので印は付かない（相手の記録がそのまま並ぶ）。衝突を返したときも記録しないので付かない（選んで取り込む `ApplyMergeResolution` が改めて付ける）
+  - 画面: アイコンを取り込み（`MergeType`）にし、右クリックと確かめるダイアログを「取り込む前に戻す」（`overallHistory.restoreMerge*`）にした
+- **OS から幾つものファイルを落とす**（`ImportLocalFiles`） — 1 ファイルごとに記録していた。作業にはせず、記録を 1 つにした（`binder.DropAssets`。`editAsset` を書く `stageAsset` と記録に分けた）。
+  途中で断られたら、それまでのものを記録して返す（未記録を残さない）
+- まとめなくてよいもの: バインダーの移行（移行前の記録はわざと戻る点に残している）、開いたときの直しだけの記録（その前へ戻しても次に開いたときにまた直す）
+- テスト: `api/work_test.go`（`TestMergeWork`: 衝突なしの取り込みが 1 行・取り込む前に戻すと取り込んだ中身と記録のノートが消える、`TestMergeWorkResolvedAndFastForward`: 衝突を選んだ取り込み・早送りでは付かない）、
+  `drop_assets_test.go`（3 つ落として記録 1 つ・途中で断られたらそれまでを記録）、`fs/work_test.go` の種類、画面のテスト
+- 残っている穴: AI アシスタントを `${mcpConfig}` なしで使うと、CLI が自分で `git commit` するので印が付かない（環境変数で ID を渡し、binder-organize がそれを使う案）
+
 ## MCP サーバにする場合（binder-mcp。最初の版を作った）
 
 MCP で得られるのは 2 つで、どちらも今は別の手段で代わりにしている。

@@ -81,6 +81,11 @@ func (r *Repository) Close() {
 
 // --- 履歴・ブランチ ---
 
+// SetWorkMark は、これからの記録に添える作業の印を決める（fs.SetWorkMark。取り込みを 1 つの作業にまとめる）。
+func (r *Repository) SetWorkMark(w fs.WorkMark) {
+	r.fs.SetWorkMark(w)
+}
+
 // RestoreToCommit は指定コミットの状態に復元する。
 func (r *Repository) RestoreToCommit(hash string) error {
 	return r.fs.RestoreToCommit(hash)

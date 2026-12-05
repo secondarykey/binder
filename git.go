@@ -172,6 +172,11 @@ func (b *Binder) SetWork(id string) {
 	b.fileSystem.SetWork(id)
 }
 
+// Work は今の作業の印（作業でなければ ID が空）。
+func (b *Binder) Work() fs.WorkMark {
+	return b.fileSystem.Work()
+}
+
 func (b *Binder) GetCommitFiles(hash string) ([]*fs.CommitFile, error) {
 
 	files, err := b.fileSystem.GetCommitFiles(hash)

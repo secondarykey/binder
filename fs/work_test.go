@@ -11,20 +11,22 @@ import (
 
 func TestParseWork(t *testing.T) {
 	tests := []struct {
-		name, in, body, id string
+		name, in, body, id, kind string
 	}{
-		{"無い", "DB Update : notes\n", "DB Update : notes\n", ""},
-		{"1 行だけ", "DB Update : notes\n\nBinder-Work: w1\n", "DB Update : notes", "w1"},
-		{"改行なしで終わる", "msg\n\nBinder-Work: w1", "msg", "w1"},
-		{"ほかの trailer は残す", "msg\n\nCo-Authored-By: x\nBinder-Work: w1\n", "msg\n\nCo-Authored-By: x", "w1"},
-		{"本文の途中は trailer ではない", "msg\n\nBinder-Work: w1\n\nmore\n", "msg\n\nBinder-Work: w1\n\nmore\n", ""},
-		{"段落が 1 つだけ", "Binder-Work: w1\n", "Binder-Work: w1\n", ""},
+		{"無い", "DB Update : notes\n", "DB Update : notes\n", "", ""},
+		{"1 行だけ", "DB Update : notes\n\nBinder-Work: w1\n", "DB Update : notes", "w1", ""},
+		{"改行なしで終わる", "msg\n\nBinder-Work: w1", "msg", "w1", ""},
+		{"ほかの trailer は残す", "msg\n\nCo-Authored-By: x\nBinder-Work: w1\n", "msg\n\nCo-Authored-By: x", "w1", ""},
+		{"本文の途中は trailer ではない", "msg\n\nBinder-Work: w1\n\nmore\n", "msg\n\nBinder-Work: w1\n\nmore\n", "", ""},
+		{"段落が 1 つだけ", "Binder-Work: w1\n", "Binder-Work: w1\n", "", ""},
+		{"種類", "msg\n\nBinder-Work: w1\nBinder-Work-Kind: merge\n", "msg", "w1", "merge"},
+		{"ID の無い種類は作業ではない", "msg\n\nBinder-Work-Kind: merge\n", "msg\n\nBinder-Work-Kind: merge\n", "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			body, id := fs.ParseWork(tt.in)
-			if body != tt.body || id != tt.id {
-				t.Errorf("ParseWork(%q) = %q, %q, want %q, %q", tt.in, body, id, tt.body, tt.id)
+			body, w := fs.ParseWork(tt.in)
+			if body != tt.body || w.ID != tt.id || w.Kind != tt.kind {
+				t.Errorf("ParseWork(%q) = %q, %+v, want %q, %q, %q", tt.in, body, w, tt.body, tt.id, tt.kind)
 			}
 		})
 	}
