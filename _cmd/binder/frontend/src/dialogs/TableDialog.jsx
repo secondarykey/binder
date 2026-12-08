@@ -23,74 +23,7 @@ import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import { ActionButton } from "./components/ActionButton.jsx";
 import "../language";
 import { useTranslation } from "react-i18next";
-
-// ────────────────────────────────────────────────────────────────
-// ヘルパー関数
-// ────────────────────────────────────────────────────────────────
-
-/**
- * マークダウンテーブルをパースする
- * @param {string[]} lines
- * @returns {{ rows: string[][], aligns: string[] }}
- */
-function parseMarkdownTable(lines) {
-  const parseCells = (line) =>
-    line
-      .replace(/^\||\|$/g, "")
-      .split("|")
-      .map((c) => c.trim().replace(/<br>/gi, "\n"));
-
-  const parseAlign = (sep) => {
-    const t = sep.trim();
-    if (t.startsWith(":") && t.endsWith(":")) return "center";
-    if (t.endsWith(":")) return "right";
-    return "left";
-  };
-
-  const separatorCells = lines[1].replace(/^\||\|$/g, "").split("|");
-  const aligns = separatorCells.map(parseAlign);
-
-  // セパレータ行（lines[1]）を除いた全行をパース
-  const rows = lines
-    .filter((_, i) => i !== 1)
-    .map(parseCells);
-
-  // 列数を aligns に揃える（短い行は空文字で補完）
-  const colCount = aligns.length;
-  const normalizedRows = rows.map((row) => {
-    const r = [...row];
-    while (r.length < colCount) r.push("");
-    return r.slice(0, colCount);
-  });
-
-  return { rows: normalizedRows, aligns };
-}
-
-/**
- * rows と aligns からマークダウンテーブル文字列を生成する
- * @param {string[][]} rows
- * @param {string[]} aligns
- * @returns {string}
- */
-function generateMarkdownTable(rows, aligns) {
-  const escape = (s) => s.replace(/\n/g, "<br>");
-
-  const serializeRow = (cells) =>
-    "| " + cells.map(escape).join(" | ") + " |";
-
-  const makeAlign = (a) => {
-    if (a === "center") return ":---:";
-    if (a === "right") return "---:";
-    return "---";
-  };
-  const sepRow = "| " + aligns.map(makeAlign).join(" | ") + " |";
-
-  return [
-    serializeRow(rows[0]),
-    sepRow,
-    ...rows.slice(1).map(serializeRow),
-  ].join("\n");
-}
+import { parseMarkdownTable, generateMarkdownTable } from "../components/editor/table-markdown";
 
 // ────────────────────────────────────────────────────────────────
 // サブコンポーネント: 列ドラッグハンドル
@@ -212,10 +145,12 @@ function SortableRow({ id, row, r, aligns, selectedCell, onCellClick, colWidth }
 
 /**
  * テーブル編集ダイアログ
- * @param {{ open: boolean, tableLines: string[], onClose: (null|string) => void, onExited?: () => void }} props
+ * @param {{ open: boolean, tableLines: string[], isNew?: boolean, onClose: (null|string) => void, onExited?: () => void }} props
+ *   isNew は表の外から新しく作るとき。見出しのセルを選んだ状態で開き、✕ で閉じたら何も入れない（onClose(null)）。
+ *   既にある表を直すときは、✕ で閉じても直した表を返す。
  *   onExited は閉じるアニメーションが終わったとき（textarea へフォーカスを戻せるようになったとき）に呼ぶ
  */
-function TableDialog({ open, tableLines, onClose, onExited }) {
+function TableDialog({ open, tableLines, isNew = false, onClose, onExited }) {
   const { t } = useTranslation();
 
   const [rows, setRows] = useState([]);
@@ -231,9 +166,16 @@ function TableDialog({ open, tableLines, onClose, onExited }) {
     const { rows: r, aligns: a } = parseMarkdownTable(tableLines);
     setRows(r);
     setAligns(a);
-    setSelectedCell({ r: -1, c: -1 });
-    setCellText("");
-  }, [open, tableLines]);
+    if (isNew) {
+      // 新しい表は見出しから書き始める
+      setSelectedCell({ r: 0, c: 0 });
+      setCellText(r[0][0]);
+      setTimeout(() => cellInputRef.current?.focus(), 0);
+    } else {
+      setSelectedCell({ r: -1, c: -1 });
+      setCellText("");
+    }
+  }, [open, tableLines, isNew]);
 
   const colCount = aligns.length;
   // 列幅: 固定
@@ -371,8 +313,14 @@ function TableDialog({ open, tableLines, onClose, onExited }) {
   // OK / キャンセル
   // ────────────────────────
 
-  const handleClose = () => {
+  const handleApply = () => {
     onClose(generateMarkdownTable(rows, aligns));
+  };
+
+  // ✕ で閉じたとき。新しく作っている途中なら表にしない（間違えて押したときに本文を変えない）
+  const handleClose = () => {
+    if (isNew) onClose(null);
+    else handleApply();
   };
 
   return (
@@ -380,7 +328,7 @@ function TableDialog({ open, tableLines, onClose, onExited }) {
       open={open}
       onClose={handleClose}
       onExited={onExited}
-      title={t("tableDialog.title")}
+      title={isNew ? t("tableDialog.newTitle") : t("tableDialog.title")}
       width={`${dialogWidth}px`}
       height={`${dialogHeight}px`}
       maxWidth="95vw"
@@ -645,7 +593,7 @@ function TableDialog({ open, tableLines, onClose, onExited }) {
           backgroundColor: "var(--bg-surface)",
         }}
       >
-        <ActionButton variant="save" label={t("tableDialog.updateCell")} icon={<CheckIcon style={{ filter: 'drop-shadow(2px 2px 2px currentColor)' }} />} onClick={handleClose} />
+        <ActionButton variant="save" label={isNew ? t("tableDialog.insert") : t("tableDialog.updateCell")} icon={<CheckIcon style={{ filter: 'drop-shadow(2px 2px 2px currentColor)' }} />} onClick={handleApply} />
       </DialogActions>
 
       <ConfirmDialog
