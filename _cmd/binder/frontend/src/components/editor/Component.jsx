@@ -20,6 +20,7 @@ import { countChars } from "@shared/editor/char-count";
 import { idInsertText, isInsideTemplate } from "./id-insert";
 import { extractHeadings, findHeadingLine } from "@shared/editor/outline";
 import { alertInsertText } from "@shared/editor/alerts";
+import { toggleBulletList } from "./bullet-list";
 import { useAutocomplete } from "@shared/editor/useAutocomplete";
 import { goTemplateCandidates } from "@shared/editor/go-template-candidates";
 import { extractUuidsOnLine } from "@shared/editor/id-detect";
@@ -925,6 +926,19 @@ function Editor(props) {
   }
 
   /**
+   * 選んでいる行（選んでいなければカーソルの行）の頭に「- 」を付ける。すべて箇条書きなら外す
+   */
+  const handleBulletList = () => {
+    if (composingRef.current) return;
+    const textarea = document.querySelector("#editor");
+    if (!textarea) return;
+    const r = toggleBulletList(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+    if (!r) return;
+    insertIntoEditor(r.text, { start: r.start, end: r.end })
+      ?.setSelectionRange(r.selectionStart, r.selectionEnd);
+  };
+
+  /**
    * Enter時にインデントを挿入
    */
   const handleCompositionStart = () => {
@@ -1220,6 +1234,7 @@ function Editor(props) {
     insertId: handleInsertId,
     error: (err) => evt.showErrorMessage(err),
     insert: handleInsert,
+    bulletList: handleBulletList,
     insertAlert: handleInsertAlert,
     tableEdit: handleTableEdit,
     fontDialog: handleFontDialog,
@@ -1326,7 +1341,7 @@ function Editor(props) {
                 cursorLineRef={cursorLineRef} onJumpToLine={h.jumpToLine}
                 snippets={snippetList} onInsertSnippet={h.insertSnippet}
                 currentId={id} onInsertId={h.insertId} onError={h.error}
-                onInsert={h.insert}
+                onInsert={h.insert} onBulletList={h.bulletList}
                 alertsAvailable={alertsAvailable} onInsertAlert={h.insertAlert}
                 onTableEdit={h.tableEdit}
                 onFontDialog={h.fontDialog} onRunEditor={h.runEditor}

@@ -23,7 +23,7 @@ function setup(overrides = {}) {
     text: '# First\n\nbody\n\n## Second\n', cursorLineRef: { current: 5 }, onJumpToLine: vi.fn(),
     snippets: [{ id: 's1', name: 'Snippet 1', body: 'BODY' }], onInsertSnippet: vi.fn(),
     currentId: 'self', onInsertId: vi.fn(), onError: vi.fn(),
-    onInsert: vi.fn(),
+    onInsert: vi.fn(), onBulletList: vi.fn(),
     alertsAvailable: true, onInsertAlert: vi.fn(),
     onTableEdit: vi.fn(),
     onFontDialog: vi.fn(), onRunEditor: vi.fn(), onDownloadRaw: vi.fn(), onDownloadExpanded: vi.fn(),
@@ -48,11 +48,14 @@ describe('EditorToolbar', () => {
     expect(props.onInsert).toHaveBeenLastCalledWith('~~', '~~');
     fireEvent.click(button(container, 'table-edit'));
     expect(props.onTableEdit).toHaveBeenCalled();
+    fireEvent.click(button(container, 'bullet-list'));
+    expect(props.onBulletList).toHaveBeenCalled();
   });
 
   it('ノート以外では書式・アウトライン・囲みを出さない', () => {
     const { container } = setup({ isNote: false });
     expect(button(container, 'bold')).toBeNull();
+    expect(button(container, 'bullet-list')).toBeNull();
     expect(button(container, 'outline')).toBeNull();
     expect(button(container, 'alerts')).toBeNull();
     expect(button(container, 'table-edit')).toBeNull();

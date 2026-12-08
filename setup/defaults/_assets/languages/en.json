@@ -652,6 +652,7 @@
         "strikethrough" : "Strikethrough",
         "codeBlock" : "Code Block",
         "quote" : "Quote",
+        "bulletList" : "Bulleted List",
         "insertSnippet" : "Insert Snippet",
         "insertId" : "Insert ID",
         "wordWrapOn" : "Word Wrap: ON",
