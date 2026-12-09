@@ -20,6 +20,7 @@ import { countChars } from "@shared/editor/char-count";
 import { idInsertText, isInsideTemplate } from "./id-insert";
 import { extractHeadings, findHeadingLine } from "@shared/editor/outline";
 import { alertInsertText } from "@shared/editor/alerts";
+import { toggleBulletList } from "./bullet-list";
 import { useAutocomplete } from "@shared/editor/useAutocomplete";
 import { goTemplateCandidates } from "@shared/editor/go-template-candidates";
 import { extractUuidsOnLine } from "@shared/editor/id-detect";
@@ -38,7 +39,7 @@ import { zoomFontSize } from "@shared/editor/view-zoom";
 import { resolveBinderLink } from "./binder-link";
 import { watchExternalEditor } from "./external-editor";
 import { editorHistory, editorHistoryURL, emitHistoryState } from "./editor-history";
-import { tsvToMarkdownTable, detectTableAt } from "./table-markdown";
+import { tsvToMarkdownTable, detectTableAt, newTableAt } from "./table-markdown";
 import { writeFn } from "./editor-save";
 import { useReadOnly } from "../../readOnly";
 import { useEditorCandidates } from "./useEditorCandidates";
@@ -139,7 +140,9 @@ function Editor(props) {
   // テーブル編集ダイアログ
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [tableDialogLines, setTableDialogLines] = useState([]);
-  const [tableRange, setTableRange] = useState({ start: 0, end: 0 });
+  // 置き換える範囲。新しく作るときは前後に入れる空の行（prefix / suffix）も持つ
+  const [tableRange, setTableRange] = useState({ start: 0, end: 0, prefix: "", suffix: "" });
+  const [tableDialogNew, setTableDialogNew] = useState(false);
   // 閉じたときの表（閉じ切ってから入れる。handleTableExited）
   const tableResultRef = useRef(null);
 
@@ -925,6 +928,19 @@ function Editor(props) {
   }
 
   /**
+   * 選んでいる行（選んでいなければカーソルの行）の頭に「- 」を付ける。すべて箇条書きなら外す
+   */
+  const handleBulletList = () => {
+    if (composingRef.current) return;
+    const textarea = document.querySelector("#editor");
+    if (!textarea) return;
+    const r = toggleBulletList(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+    if (!r) return;
+    insertIntoEditor(r.text, { start: r.start, end: r.end })
+      ?.setSelectionRange(r.selectionStart, r.selectionEnd);
+  };
+
+  /**
    * Enter時にインデントを挿入
    */
   const handleCompositionStart = () => {
@@ -1021,18 +1037,29 @@ function Editor(props) {
   }
 
   /**
-   * テーブル編集ダイアログを起動
+   * テーブル編集ダイアログを起動。
+   * カーソルが表の中なら、その表を直す。表の外なら、選んでいる行（選んでいなければカーソルの行）を 1 列の表にして新しく作る
    */
   const handleTableEdit = () => {
     const textarea = document.querySelector("#editor");
     if (!textarea) return;
-    const result = detectTableAt(textarea.value, textarea.selectionStart);
-    if (!result) {
-      evt.showWarningMessage(t("editor.notInTable"));
+    const { value, selectionStart, selectionEnd } = textarea;
+    const found = detectTableAt(value, selectionStart);
+    if (found) {
+      setTableDialogLines(found.lines);
+      setTableRange({ start: found.startOffset, end: found.endOffset, prefix: "", suffix: "" });
+      setTableDialogNew(false);
+      setTableDialogOpen(true);
       return;
     }
-    setTableDialogLines(result.lines);
-    setTableRange({ start: result.startOffset, end: result.endOffset });
+    const created = newTableAt(value, selectionStart, selectionEnd);
+    if (!created) {
+      evt.showWarningMessage(t("editor.tableBroken"));
+      return;
+    }
+    setTableDialogLines(created.lines);
+    setTableRange({ start: created.start, end: created.end, prefix: created.prefix, suffix: created.suffix });
+    setTableDialogNew(true);
     setTableDialogOpen(true);
   };
 
@@ -1041,7 +1068,8 @@ function Editor(props) {
    */
   const handleTableClose = (newMarkdown) => {
     setTableDialogOpen(false);
-    tableResultRef.current = newMarkdown === null ? null : { markdown: newMarkdown, range: tableRange };
+    tableResultRef.current = newMarkdown === null ? null
+      : { markdown: tableRange.prefix + newMarkdown + tableRange.suffix, range: tableRange };
   };
 
   /**
@@ -1220,6 +1248,7 @@ function Editor(props) {
     insertId: handleInsertId,
     error: (err) => evt.showErrorMessage(err),
     insert: handleInsert,
+    bulletList: handleBulletList,
     insertAlert: handleInsertAlert,
     tableEdit: handleTableEdit,
     fontDialog: handleFontDialog,
@@ -1326,7 +1355,7 @@ function Editor(props) {
                 cursorLineRef={cursorLineRef} onJumpToLine={h.jumpToLine}
                 snippets={snippetList} onInsertSnippet={h.insertSnippet}
                 currentId={id} onInsertId={h.insertId} onError={h.error}
-                onInsert={h.insert}
+                onInsert={h.insert} onBulletList={h.bulletList}
                 alertsAvailable={alertsAvailable} onInsertAlert={h.insertAlert}
                 onTableEdit={h.tableEdit}
                 onFontDialog={h.fontDialog} onRunEditor={h.runEditor}
@@ -1485,6 +1514,7 @@ function Editor(props) {
       <MemoTableDialog
         open={tableDialogOpen}
         tableLines={tableDialogLines}
+        isNew={tableDialogNew}
         onClose={h.tableClose}
         onExited={h.tableExited}
       />

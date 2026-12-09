@@ -8,6 +8,7 @@ import FormatItalicIcon from '@mui/icons-material/FormatItalic';
 import CodeIcon from '@mui/icons-material/Code';
 import FormatStrikethroughIcon from '@mui/icons-material/FormatStrikethrough';
 import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
+import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import WrapTextIcon from '@mui/icons-material/WrapText';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -70,6 +71,7 @@ function FormatButton({ title, label, onClick, children }) {
  * @param {boolean} isNote ノートを編集しているか（書式・アウトラインはノートだけ）
  * @param {boolean} canDownload テキストをダウンロードできるか（ノート・ダイアグラム）
  * @param {(s: string, e?: string) => void} onInsert 選択を s と e で挟む（e が無ければ各行の頭に s）
+ * @param {() => void} onBulletList 選んでいる行を箇条書きにする（すべて箇条書きなら外す）
  * @param {boolean} readOnly 読み取り専用で開いているか。本文に入れるもの（スニペット・ID・書式・囲み・表）と
  *   外部エディタは出さない（行番号・アウトライン・折り返し・プレビュー・フォント・ダウンロードは使える）
  */
@@ -81,7 +83,7 @@ function EditorToolbar({
   text, cursorLineRef, onJumpToLine,
   snippets, onInsertSnippet,
   currentId, onInsertId, onError,
-  onInsert,
+  onInsert, onBulletList,
   alertsAvailable, onInsertAlert,
   onTableEdit,
   onFontDialog, onRunEditor, onDownloadRaw, onDownloadExpanded,
@@ -131,6 +133,10 @@ function EditorToolbar({
 
           <FormatButton title={t("editor.quote")} label="code" onClick={() => onInsert("> ")}>
             <FormatQuoteIcon fontSize="small" />
+          </FormatButton>
+
+          <FormatButton title={t("editor.bulletList")} label="bullet-list" onClick={onBulletList}>
+            <FormatListBulletedIcon fontSize="small" />
           </FormatButton>
 
           {/** 囲み（GitHub Alerts プラグインが効いているときだけ） */}

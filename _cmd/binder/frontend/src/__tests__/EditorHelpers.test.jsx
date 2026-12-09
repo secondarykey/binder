@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import { flattenNotes, flattenDiagrams, flattenStructures, sortIdCandidates } from '../components/editor/tree-flatten';
-import { tsvToMarkdownTable, detectTableAt } from '../components/editor/table-markdown';
+import { tsvToMarkdownTable, detectTableAt, newTableAt, parseMarkdownTable, generateMarkdownTable } from '../components/editor/table-markdown';
 import { hasConflictMarkers, buildConflictHTML } from '../components/editor/conflict-view';
 import { editorHistory, editorHistoryURL } from '../components/editor/editor-history';
 
@@ -54,6 +54,38 @@ describe('table-markdown', () => {
   it('表の外や、区切り行の無いものは null', () => {
     expect(detectTableAt('before\n| a |\n| - |', 0)).toBeNull();
     expect(detectTableAt('| a | b |\n| 1 | 2 |', 0)).toBeNull();
+  });
+
+  it('表を読み書きし、セルの | と改行は往復しても変わらない', () => {
+    const md = '| a \\| b | c |\n| :---: | ---: |\n| x<br>y |  |';
+    const { rows, aligns } = parseMarkdownTable(md.split('\n'));
+    expect(rows).toEqual([['a | b', 'c'], ['x\ny', '']]);
+    expect(aligns).toEqual(['center', 'right']);
+    expect(generateMarkdownTable(rows, aligns)).toBe('| a \\| b | c |\n| :---: | ---: |\n| x<br>y |  |');
+  });
+
+  // 新しい表を本文へ入れた結果
+  const created = (value, start, end = start) => {
+    const r = newTableAt(value, start, end);
+    return value.substring(0, r.start) + r.prefix + r.lines.join('\n') + r.suffix + value.substring(r.end);
+  };
+
+  it('新しい表: 選んだ行を 1 列の行にし、空の見出しを足す', () => {
+    expect(created('one\n\ntwo', 0, 8)).toBe('|  |\n| --- |\n| one |\n| two |');
+  });
+
+  it('新しい表: 選んでいなければカーソルの行、空の行なら空の行を 1 つ', () => {
+    expect(created('a\n\nb', 2)).toBe('a\n\n|  |\n| --- |\n|  |\n\nb');
+    expect(created('', 0)).toBe('|  |\n| --- |\n|  |');
+  });
+
+  it('新しい表: 前後の行とは空の行で分け、セルの | は逃がす', () => {
+    expect(created('before\nx | y\nafter', 8)).toBe('before\n\n|  |\n| --- |\n| x \\| y |\n\nafter');
+    expect(created('before\n\nx\n\nafter', 8)).toBe('before\n\n|  |\n| --- |\n| x |\n\nafter');
+  });
+
+  it('新しい表: | で始まる行（書きかけの表）は表にしない', () => {
+    expect(newTableAt('| a |\n| 1 |', 0)).toBeNull();
   });
 });
 
