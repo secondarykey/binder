@@ -11,7 +11,7 @@ require (
 	github.com/mithrandie/csvq-driver v1.7.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/sergi/go-diff v1.4.0
-	github.com/wenteasy/log v0.4.0
+	github.com/wenteasy/log v0.4.1
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/image v0.43.0
 	golang.org/x/sys v0.46.0
