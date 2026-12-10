@@ -122,7 +122,7 @@
   margin-right: 4px !important;
 }
 
-/* 左は残りの幅に収め、収まらないボタンは切る（隠れたボタンは「その他」メニューへ。toolbar-overflow.js）。
+/* 左は残りの幅に収め、収まらないボタンは隠す（隠れた場所に「»」のメニューを出す。toolbar-overflow.js）。
  * 右（折り返し・プレビュー・その他）は縮めず、常に見えるようにする */
 #editorMenu>div.buttonBarLeft {
   margin-left: 0px !important;
@@ -131,6 +131,7 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
+  position: relative;
   white-space: nowrap;
 }
 

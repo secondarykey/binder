@@ -685,6 +685,7 @@
         "outline" : "Outline",
         "outlineEmpty" : "No headings",
         "alerts" : "Alerts",
+        "moreTools" : "More",
         "idStatus" : {
             "note" : "Note",
             "diagram" : "Diagram",

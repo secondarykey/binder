@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { Container, IconButton, ToggleButton, Tooltip } from "@mui/material";
 import { useTranslation } from 'react-i18next';
 
-import { ToolbarDivider, OutlineButton, SnippetButton, IdInsertButton, AlertsButton, EditorMoreButton } from "./ToolbarMenus.jsx";
+import { ToolbarDivider, OutlineButton, SnippetButton, IdInsertButton, AlertsButton, EditorMoreButton, ToolbarOverflowButton } from "./ToolbarMenus.jsx";
 import { useToolbarOverflow } from "./toolbar-overflow.js";
 import { ALERT_TYPES } from "@shared/editor/alerts";
 
@@ -21,7 +21,7 @@ import PlaylistAddIcon from '@mui/icons-material/PlaylistAdd';
 import NewLabelIcon from '@mui/icons-material/NewLabel';
 import AnnouncementOutlinedIcon from '@mui/icons-material/AnnouncementOutlined';
 
-// 「その他」メニューに並べるときのアイコンの見た目（メニューの既存の項目に揃える）
+// 隠れたボタンのメニューに並べるときのアイコンの見た目
 const menuIconSx = { fontSize: '14px', mr: 1, verticalAlign: 'middle' };
 
 /**
@@ -83,7 +83,7 @@ function FormatButton({ item }) {
  * 状態は持たない（メニューの開閉は ToolbarMenus の各部品が持つ）。
  * 何をするかはすべてエディタ本体（Component.jsx）から受け取る。
  *
- * 左のボタンが幅に収まらないときは、収まらないものを隠して右の「その他」メニューの上に並べる
+ * 左のボタンが幅に収まらないときは、収まらないものを隠し、隠れた場所に出す「»」のメニューに並べる
  * （右の並びは常に見える）。どれが隠れたかは toolbar-overflow.js が測る。
  *
  * @param {boolean} isNote ノートを編集しているか（書式・アウトラインはノートだけ）
@@ -108,14 +108,14 @@ function EditorToolbar({
 }) {
   const { t } = useTranslation();
   const overflow = useToolbarOverflow();
-  // 隠れたメニュー付きのボタン（アウトライン・スニペット・ID 挿入）を「その他」から開くため
+  // 隠れたメニュー付きのボタン（アウトライン・スニペット・ID 挿入）を「»」のメニューから開くため
   const outlineRef = useRef(null);
   const snippetRef = useRef(null);
   const idRef = useRef(null);
 
   const lineNumberTitle = showLineNumbers ? t("editor.lineNumberOn") : t("editor.lineNumberOff");
 
-  // 書式ボタン（ツールバーと「その他」メニューで同じものを使う）
+  // 書式ボタン（ツールバーと「»」のメニューで同じものを使う）
   const formats = {
     bold: { label: "bold", title: `${t("editor.bold")} (Ctrl+B)`, Icon: FormatBoldIcon, onClick: () => onInsert("**", "**") },
     italic: { label: "italic", title: `${t("editor.italic")} (Ctrl+I)`, Icon: FormatItalicIcon, onClick: () => onInsert("*", "*") },
@@ -128,7 +128,7 @@ function EditorToolbar({
   const formatItem = (f) => ({ key: f.label, label: f.title, icon: <f.Icon sx={menuIconSx} />, onClick: f.onClick });
   const showFormats = isNote && !readOnly;
 
-  // 左のボタンを並びの順に。隠れたもの（overflow.hidden）だけを「その他」メニューに出す
+  // 左のボタンを並びの順に。隠れたもの（overflow.hidden）だけを「»」のメニューに出す
   const leftItems = [
     { key: "lineNumbers", label: lineNumberTitle, icon: <FormatListNumberedIcon sx={menuIconSx} />, onClick: () => onToggleLineNumbers() },
     isNote && { key: "outline", label: t("editor.outline"), icon: <TocIcon sx={menuIconSx} />, onClick: (el) => outlineRef.current?.open(el) },
@@ -184,6 +184,9 @@ function EditorToolbar({
           <FormatButton item={formats.table} />
         </>}
 
+        {/** 隠れたボタンのメニュー（隠れた場所に出す） */}
+        <ToolbarOverflowButton items={overflowItems} left={overflow.left} />
+
       </Container>
 
       <Container className="buttonBarRight">
@@ -203,7 +206,7 @@ function EditorToolbar({
         <ToolbarDivider />
 
         {/** その他メニュー */}
-        <EditorMoreButton canDownload={canDownload} overflowItems={overflowItems}
+        <EditorMoreButton canDownload={canDownload}
           onFontDialog={onFontDialog} onRunEditor={readOnly ? undefined : onRunEditor}
           onDownloadRaw={onDownloadRaw} onDownloadExpanded={onDownloadExpanded} />
 
