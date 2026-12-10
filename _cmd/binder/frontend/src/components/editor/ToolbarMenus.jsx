@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useImperativeHandle } from "react";
 import { IconButton, Menu, MenuItem, Tooltip, Divider } from "@mui/material";
 import { useTranslation } from 'react-i18next';
 
@@ -23,6 +23,9 @@ import DownloadIcon from '@mui/icons-material/Download';
  *
  * ボタン・項目の onMouseDown で preventDefault するのは、フォーカスを textarea に残して
  * 選択範囲（挿入位置）を保つため。
+ *
+ * ボタンの data-overflow-key は、ツールバーの幅に収まらず隠れたときに「その他」メニューへ並べるための印
+ * （toolbar-overflow.js）。隠れたボタンのメニューは openerRef の open(要素) で、その要素の下に開く。
  */
 
 // メニューの見た目（挿入系で共通）
@@ -40,8 +43,9 @@ export function ToolbarDivider() {
  * @param {string} text textarea が無いときに使う本文
  * @param {{current: number}} cursorLineRef カーソル行（1始まり）
  * @param {(line: number) => void} onJump 選んだ見出しの行
+ * @param {{current: {open: (el: HTMLElement) => void}}} [openerRef] 外から開くとき
  */
-export function OutlineButton({ text, cursorLineRef, onJump }) {
+export function OutlineButton({ text, cursorLineRef, onJump, openerRef }) {
   const { t } = useTranslation();
   const [anchor, setAnchor] = useState(null);
   const [outline, setOutline] = useState([]);
@@ -56,10 +60,11 @@ export function OutlineButton({ text, cursorLineRef, onJump }) {
     setCurrent(cur ? cur.line : 0);
     setAnchor(el);
   };
+  useImperativeHandle(openerRef, () => ({ open }));
 
   return (<>
     <Tooltip title={t("editor.outline")} placement="bottom">
-      <IconButton size="small" edge="start" color="inherit" aria-label="outline" sx={{ mr: 2 }}
+      <IconButton size="small" edge="start" color="inherit" aria-label="outline" data-overflow-key="outline" sx={{ mr: 2 }}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => open(e.currentTarget)}
         className="editorBtn">
@@ -101,8 +106,9 @@ export function OutlineButton({ text, cursorLineRef, onJump }) {
  *
  * @param {Array<{id, name, body}>} snippets
  * @param {(body: string) => void} onInsert
+ * @param {{current: {open: (el: HTMLElement) => void}}} [openerRef] 外から開くとき
  */
-export function SnippetButton({ snippets, onInsert }) {
+export function SnippetButton({ snippets, onInsert, openerRef }) {
   const { t } = useTranslation();
   const [anchor, setAnchor] = useState(null);
   const [pos, setPos] = useState(null);
@@ -126,6 +132,8 @@ export function SnippetButton({ snippets, onInsert }) {
     return () => document.removeEventListener('keydown', handler);
   }, []);
 
+  useImperativeHandle(openerRef, () => ({ open: (el) => { setAnchor(el); setPos(null); } }));
+
   if (snippets.length === 0) return null;
 
   const close = () => { setAnchor(null); setPos(null); };
@@ -133,7 +141,7 @@ export function SnippetButton({ snippets, onInsert }) {
   return (<>
     <ToolbarDivider />
     <Tooltip title={t("editor.insertSnippet") + " (Ctrl+Shift+O)"} placement="bottom">
-      <IconButton ref={btnRef} size="small" edge="start" color="inherit" aria-label="snippet" sx={{ mr: 2 }}
+      <IconButton ref={btnRef} size="small" edge="start" color="inherit" aria-label="snippet" data-overflow-key="snippet" sx={{ mr: 2 }}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => { setAnchor(e.currentTarget); setPos(null); }}
         className="editorBtn">
@@ -170,8 +178,9 @@ export function SnippetButton({ snippets, onInsert }) {
  * @param {string} currentId 開いているものの ID
  * @param {(item: object) => void} onInsert 選んだ Structure
  * @param {(err: any) => void} onError
+ * @param {{current: {open: (el: HTMLElement) => void}}} [openerRef] 外から開くとき
  */
-export function IdInsertButton({ currentId, onInsert, onError }) {
+export function IdInsertButton({ currentId, onInsert, onError, openerRef }) {
   const { t } = useTranslation();
   const [anchor, setAnchor] = useState(null);
   const [pos, setPos] = useState(null);
@@ -205,17 +214,18 @@ export function IdInsertButton({ currentId, onInsert, onError }) {
 
   const close = () => { setAnchor(null); setPos(null); };
 
+  // 一覧を読み直してから el の下に開く
+  const open = (el) => load().then(() => {
+    setAnchor(el);
+    setPos(null);
+  }).catch((err) => onError(err));
+  useImperativeHandle(openerRef, () => ({ open }));
+
   return (<>
     <Tooltip title={t("editor.insertId") + " (Ctrl+T)"} placement="bottom">
-      <IconButton ref={btnRef} size="small" edge="start" color="inherit" aria-label="insert-id" sx={{ mr: 2 }}
+      <IconButton ref={btnRef} size="small" edge="start" color="inherit" aria-label="insert-id" data-overflow-key="insert-id" sx={{ mr: 2 }}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          const el = e.currentTarget;
-          load().then(() => {
-            setAnchor(el);
-            setPos(null);
-          }).catch((err) => onError(err));
-        }}
+        onClick={(e) => open(e.currentTarget)}
         className="editorBtn">
         <NewLabelIcon fontSize="small" />
       </IconButton>
@@ -254,7 +264,7 @@ export function AlertsButton({ onInsert }) {
 
   return (<>
     <Tooltip title={t("editor.alerts")} placement="bottom">
-      <IconButton size="small" edge="start" color="inherit" aria-label="alerts" sx={{ mr: 2 }}
+      <IconButton size="small" edge="start" color="inherit" aria-label="alerts" data-overflow-key="alerts" sx={{ mr: 2 }}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => setAnchor(e.currentTarget)}
         className="editorBtn">
@@ -284,16 +294,32 @@ export function AlertsButton({ onInsert }) {
 
 /**
  * エディタの「その他」メニュー（フォント・外部エディタ・テキストのダウンロード）。
+ * ツールバーの幅に収まらず隠れたボタンがあれば、その上に並べる。
+ *
+ * 隠れたボタンの項目は、選ぶとメニューを閉じてから onClick(「その他」のボタン) を呼ぶ
+ * （メニューを持つボタンは「その他」のボタンの下に開く）。items を持つ項目はサブメニューにする。
+ * メニューを閉じてもフォーカスを「その他」のボタンへ戻さない（書式を入れたあとは textarea に残す）。
  *
  * @param {boolean} canDownload テキストをダウンロードできるか（ノート・ダイアグラム）
+ * @param {Array<{key: string, label: string, icon?: any, onClick?: (anchor: HTMLElement) => void,
+ *   items?: Array<{key: string, label: string, onClick: () => void}>}>} [overflowItems] 隠れたボタン
  */
-export function EditorMoreButton({ canDownload, onFontDialog, onRunEditor, onDownloadRaw, onDownloadExpanded }) {
+export function EditorMoreButton({ canDownload, onFontDialog, onRunEditor, onDownloadRaw, onDownloadExpanded, overflowItems = [] }) {
   const { t } = useTranslation();
   const [anchor, setAnchor] = useState(null);
   // テキストダウンロードのサブメニューのアンカー
   const [downloadAnchor, setDownloadAnchor] = useState(null);
+  // 隠れたボタンのサブメニュー（囲みの種類）
+  const [sub, setSub] = useState(null);
 
-  const close = () => { setAnchor(null); setDownloadAnchor(null); };
+  const close = () => { setAnchor(null); setDownloadAnchor(null); setSub(null); };
+
+  // 隠れたボタンを押したことにする。閉じる前に「その他」のボタンを取っておく
+  const runOverflow = (onClick) => {
+    const el = anchor;
+    close();
+    onClick(el);
+  };
 
   return (<>
     <Tooltip title={t("editor.menu")} placement="bottom">
@@ -313,8 +339,22 @@ export function EditorMoreButton({ canDownload, onFontDialog, onRunEditor, onDow
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       onClose={close}
+      disableRestoreFocus
       slotProps={{ paper: { sx: { minWidth: 160 } } }}
     >
+      {overflowItems.map((item) => item.items
+        ? (
+          <MenuItem key={item.key} onClick={(e) => { e.stopPropagation(); setSub({ anchor: e.currentTarget, items: item.items }); }}
+            sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>{item.icon}{item.label}</span><span>▶</span>
+          </MenuItem>
+        )
+        : (
+          <MenuItem key={item.key} onClick={() => runOverflow(item.onClick)}>
+            {item.icon}{item.label}
+          </MenuItem>
+        ))}
+      {overflowItems.length > 0 && <Divider />}
       <MenuItem onClick={() => { close(); onFontDialog(); }}>
         <FontDownloadIcon sx={{ fontSize: '14px', mr: 1, verticalAlign: 'middle' }} />{t("editor.fontSetting")}
       </MenuItem>
@@ -343,6 +383,21 @@ export function EditorMoreButton({ canDownload, onFontDialog, onRunEditor, onDow
     >
       <MenuItem onClick={() => { close(); onDownloadRaw(); }}>{t("tree.downloadText")}</MenuItem>
       <MenuItem onClick={() => { close(); onDownloadExpanded(); }}>{t("tree.downloadExpanded")}</MenuItem>
+    </Menu>
+
+    {/** 隠れたボタンのサブメニュー */}
+    <Menu
+      open={Boolean(sub)}
+      onClose={close}
+      disableRestoreFocus
+      anchorEl={sub?.anchor}
+      anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+      transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      slotProps={{ paper: { sx: { minWidth: 140 } } }}
+    >
+      {(sub?.items ?? []).map((i) => (
+        <MenuItem key={i.key} onClick={() => { close(); i.onClick(); }}>{i.label}</MenuItem>
+      ))}
     </Menu>
   </>);
 }

@@ -55,7 +55,7 @@
     本体では `modeRef` / `idRef` を合わせる `useEffect` より後ろで呼ぶ
   - 画面の部品（状態はメニューの開閉だけ。何をするかは本体から受け取る）:
     `EditorToolbar.jsx`（編集側のツールバー）/ `ToolbarMenus.jsx`（アウトライン・スニペット・ID 挿入・囲み・その他メニュー。
-    Ctrl+Shift+O と Ctrl+T もここ）/ `PreviewToolbar.jsx`（プレビュー側）/ `ParseStatusBar.jsx`（ステータスバーとエラー・警告のダイアログ）/ `IdStatusBar.jsx`
+    Ctrl+Shift+O と Ctrl+T もここ。幅に収まらず隠れた左のボタンは「その他」メニューの上に並べる。どれが隠れたかは `toolbar-overflow.js` が測る）/ `PreviewToolbar.jsx`（プレビュー側）/ `ParseStatusBar.jsx`（ステータスバーとエラー・警告のダイアログ）/ `IdStatusBar.jsx`
   - フック: `useEditorPreview.js`（プレビューの生成。`html` と `parseStatus` を持つ。呼ばれたら 1 回作るだけで、いつ作るかは `useEditorDocument` が決める）/
     `useEditorPublish.jsx`（公開・非公開・ブラウザで開くと、そのダイアログ）/ `useEditorDownloads.js`（ダウンロード）/
     `useTemplatePreviewTargets.js`（テンプレートのプレビューに使う相手の一覧と選択。前回の選択を覚える。上の 2 つは `useEditorDocument` の中で使う）/
