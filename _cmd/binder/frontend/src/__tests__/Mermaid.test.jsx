@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import MermaidScript from '@shared/editor/engines/Mermaid';
+import Scripter from '@shared/editor/engines/Scripter';
 
 describe('MermaidScript', () => {
   it('setVendorUrl stores the URL', () => {
@@ -67,5 +68,78 @@ describe('MermaidScript SVG cache', () => {
     await MermaidScript.parse('graph TD; cacheC', 'cache-style');
     expect(mock.render).toHaveBeenCalledTimes(2);
     delete globalThis.mermaid;
+  });
+});
+
+// 先読み・エディタの候補・初回 parse() が重なっても、本体（約 5MB）を 1 回だけ読む。
+// バインダーを切り替えて reset() したら、読み込み中だった前のバインダーの結果は使わない
+describe('MermaidScript ensureInit', () => {
+  const fakeMermaid = () => ({ initialize: vi.fn() });
+  let origInit;
+
+  beforeEach(() => {
+    origInit = MermaidScript.init;
+    MermaidScript.reset();
+  });
+  afterEach(() => {
+    MermaidScript.init = origInit;
+    vi.restoreAllMocks();
+    MermaidScript.reset();
+  });
+
+  it('重なった呼び出しは 1 回の読み込みを共有する', async () => {
+    let finish;
+    const m = fakeMermaid();
+    const load = vi.spyOn(Scripter, 'loadScript').mockImplementation(
+      () => new Promise((res) => { finish = () => res(m); })
+    );
+    const a = MermaidScript.ensureInit();
+    const b = MermaidScript.ensureInit();
+    expect(MermaidScript.isLoading()).toBe(true);
+    // loadScript まで進むのを待ってから終わらせる
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
+    finish();
+    await Promise.all([a, b]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(m.initialize).toHaveBeenCalledTimes(1);
+    expect(globalThis.mermaid).toBe(m);
+    expect(MermaidScript.isLoading()).toBe(false);
+    expect(MermaidScript.getRequestedUrl()).toBe(null);
+  });
+
+  it('読み込み中に reset() したら、その結果は使わない', async () => {
+    let finish;
+    const m = fakeMermaid();
+    const load = vi.spyOn(Scripter, 'loadScript').mockImplementation(
+      () => new Promise((res) => { finish = () => {
+        // UMD は読み込んだ時点で globalThis.mermaid に入る
+        globalThis.mermaid = m;
+        res(m);
+      }; })
+    );
+    const p = MermaidScript.ensureInit();
+    await vi.waitFor(() => expect(load).toHaveBeenCalled());
+    MermaidScript.reset();
+    expect(MermaidScript.isLoading()).toBe(false);
+    finish();
+    await p;
+    expect(globalThis.mermaid).toBeUndefined();
+    expect(m.initialize).not.toHaveBeenCalled();
+  });
+
+  it('アプリの init が見送ったら（バインダー未オープン）、次の呼び出しで改めて読む', async () => {
+    const m = fakeMermaid();
+    let open = false;
+    MermaidScript.init = vi.fn(async () => {
+      if (!open) return false;
+      globalThis.mermaid = m;
+      return true;
+    });
+    await MermaidScript.ensureInit();
+    expect(globalThis.mermaid).toBeUndefined();
+    open = true;
+    await MermaidScript.ensureInit();
+    expect(MermaidScript.init).toHaveBeenCalledTimes(2);
+    expect(globalThis.mermaid).toBe(m);
   });
 });

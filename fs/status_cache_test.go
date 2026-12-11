@@ -1,9 +1,13 @@
 package fs
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"binder/entity"
 )
@@ -153,5 +157,129 @@ func TestNoteStatusCacheAndInvalidate(t *testing.T) {
 	}
 	if got := updated(); got != entity.NothingStatus {
 		t.Errorf("コミット後は変更なしのはず: got %d", got)
+	}
+}
+
+// blockScans は走査を数え、release を閉じるまで走査の中で止める。戻り値は走査の回数と release を閉じる関数
+func blockScans(t *testing.T) (*atomic.Int32, func()) {
+	t.Helper()
+	var count atomic.Int32
+	release := make(chan struct{})
+	scanWorktreeHook = func() {
+		count.Add(1)
+		<-release
+	}
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(func() {
+		open()
+		scanWorktreeHook = nil
+	})
+	return &count, open
+}
+
+// waitScans は走査の回数が n になるまで待つ
+func waitScans(t *testing.T, count *atomic.Int32, n int32) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for count.Load() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("走査が %d 回始まらない（%d 回）", n, count.Load())
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestWorktreeStatusSharesInflightScan は、走査中に重なった Status() と 1 件ずつの状態確認が
+// 新たに走査せず、走査中のものの結果を使うことを確かめる（開いた直後のツリーとエディタ）。
+func TestWorktreeStatusSharesInflightScan(t *testing.T) {
+	f, _, n := newStatusTestFS(t)
+	if err := f.WriteNoteText(n.Id, []byte("# v2\n")); err != nil {
+		t.Fatalf("WriteNoteText() error: %v", err)
+	}
+	count, release := blockScans(t)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, err := f.worktreeStatus()
+		errs <- err
+	}()
+	waitScans(t, count, 1)
+
+	for i := 0; i < 3; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			s, err := f.Status()
+			if err == nil && len(s) != 1 {
+				err = fmt.Errorf("Status(): got %d entries, want 1", len(s))
+			}
+			errs <- err
+		}()
+		go func() {
+			defer wg.Done()
+			note := *n
+			err := f.SetNoteStatus(&note)
+			if err == nil && note.UpdatedStatus != entity.UpdatedStatus {
+				err = fmt.Errorf("SetNoteStatus(): got %d, want UpdatedStatus", note.UpdatedStatus)
+			}
+			errs <- err
+		}()
+	}
+	// 後から来た呼び出しが待ちに入るまでの猶予。間に合わなくてもキャッシュを使うので、走査は 1 回のまま
+	time.Sleep(50 * time.Millisecond)
+	release()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if got := count.Load(); got != 1 {
+		t.Errorf("走査の回数: got %d, want 1", got)
+	}
+}
+
+// TestWorktreeStatusDoesNotShareAfterInvalidate は、走査中に無効化されたら、
+// その後の呼び出しは走査中のものに相乗りせず調べ直し、古い走査の結果を覚えないことを確かめる。
+func TestWorktreeStatusDoesNotShareAfterInvalidate(t *testing.T) {
+	f, _, _ := newStatusTestFS(t)
+	count, release := blockScans(t)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		f.worktreeStatus()
+	}()
+	waitScans(t, count, 1)
+
+	f.statusMu.Lock()
+	want := f.statusGen + 1
+	f.statusMu.Unlock()
+	f.invalidateStatus()
+	go func() {
+		defer wg.Done()
+		f.worktreeStatus()
+	}()
+	waitScans(t, count, 2)
+	release()
+	wg.Wait()
+
+	f.statusMu.Lock()
+	gen, cached, inflight := f.statusGen, f.rawStatus != nil, f.rawCall
+	f.statusMu.Unlock()
+	if !cached {
+		t.Error("無効化の後に始まった走査の結果が覚えられていない")
+	}
+	if inflight != nil {
+		t.Error("走査が終わっても rawCall が残っている")
+	}
+	if gen != want {
+		t.Errorf("statusGen: got %d, want %d（走査の後で無効化されていない前提が崩れている）", gen, want)
 	}
 }

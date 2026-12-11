@@ -69,7 +69,7 @@ Promise.all([
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
     idle(() => {
       Marked.ensureInit().catch(() => {});
-      Mermaid.init().catch(() => {});
+      Mermaid.ensureInit().catch(() => {});
     });
   }
 });

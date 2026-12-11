@@ -34,13 +34,17 @@ export function useEditorCandidates({ mode, id, autoComplete, t }) {
   const [mermaidTypeCandidates, setMermaidTypeCandidates] = useState([]);
   const mermaidSyntaxMapRef = useRef({});
   const mermaidDirectionsRef = useRef([]);
+  // 図の種類の一覧は mermaid 本体（約 5MB）から取るので、図を開いて Mermaid の補完を使うときだけ取る。
+  // ノートを開くたびに取ると、図の無いノートでも最初のプレビューの手前で本体を読み込むことになる
+  const needDiagramTypes = mode === Mode.diagram && !!autoComplete?.mermaid;
   useEffect(() => {
     mermaidSyntaxMapRef.current = buildMermaidSyntaxMap(t);
     mermaidDirectionsRef.current = buildMermaidDirections(t);
+    if (!needDiagramTypes) return;
     Mermaid.getDiagramTypes(mermaidKnownKeywords).then(types => {
       setMermaidTypeCandidates(buildMermaidCandidates(types, t));
     }).catch(() => {});
-  }, [t]);
+  }, [t, needDiagramTypes]);
 
   const getMermaidCandidates = useCallback((filterText) => {
     const textarea = document.querySelector('#editor');

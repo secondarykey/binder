@@ -3,6 +3,8 @@ import { render, screen, act, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import Event, { EventContext } from '../Event';
 import { ExistData } from '../../bindings/binder/api/app';
+import MermaidScript from '../components/editor/engines/Mermaid';
+import { mermaidUrlChanged } from '../engineInit';
 
 // テストからページを移るための navigate
 let navigate = null;
@@ -31,7 +33,10 @@ vi.mock('../components/editor/engines/Marked', () => ({
   default: { reset: vi.fn(), ensureInit: vi.fn(() => Promise.resolve()) },
 }));
 vi.mock('../components/editor/engines/Mermaid', () => ({
-  default: { reset: vi.fn() },
+  default: { reset: vi.fn(), ensureInit: vi.fn(() => Promise.resolve()) },
+}));
+vi.mock('../engineInit', () => ({
+  mermaidUrlChanged: vi.fn(() => Promise.resolve(false)),
 }));
 vi.mock('../../bindings/binder/api/app', () => ({
   GetPath: vi.fn(() => Promise.resolve({})),
@@ -119,5 +124,29 @@ describe('App のバインダーの開き直し', () => {
     await act(async () => { evt.openBinder('/c'); });
     await waitFor(() => expect(ExistData).toHaveBeenCalledWith('note', 'gone'));
     await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index'));
+  });
+
+  // mermaid（約 5MB）は同じバインダーの開き直しでは読み直さない。CDN の指定が変わったときと、別のバインダーでは捨てる
+  it('同じバインダーを開き直しても、CDN の指定が同じなら mermaid を捨てない', async () => {
+    const evt = renderApp();
+    await act(async () => { evt.openBinder('/m1'); });
+    await waitFor(() => expect(screen.getByTestId('loc').dataset.path).toBe('/editor/note/index'));
+
+    MermaidScript.reset.mockClear();
+    mermaidUrlChanged.mockClear();
+    mermaidUrlChanged.mockImplementation(() => Promise.resolve(false));
+    await act(async () => { evt.openBinder('/m1'); });
+    await waitFor(() => expect(mermaidUrlChanged).toHaveBeenCalled());
+    expect(MermaidScript.reset).not.toHaveBeenCalled();
+
+    mermaidUrlChanged.mockImplementation(() => Promise.resolve(true));
+    await act(async () => { evt.openBinder('/m1'); });
+    await waitFor(() => expect(MermaidScript.reset).toHaveBeenCalledTimes(1));
+
+    MermaidScript.reset.mockClear();
+    mermaidUrlChanged.mockClear();
+    await act(async () => { evt.openBinder('/m2'); });
+    await waitFor(() => expect(MermaidScript.reset).toHaveBeenCalledTimes(1));
+    expect(mermaidUrlChanged).not.toHaveBeenCalled();
   });
 });

@@ -96,19 +96,41 @@ export async function initMermaid(origInit, url, opts) {
 
   let cdnUrl = url
   if (!cdnUrl) {
+    const epoch = Mermaid.getEpoch()
     const { conf, allowedDomains } = await fetchConfig()
     if (!conf) {
       console.debug("[Binder] mermaid init skipped: no binder open")
       return false
     }
-    if (conf.mermaidUrl) cdnUrl = conf.mermaidUrl
-    if (cdnUrl && !Scripter.isAllowedUrl(cdnUrl, allowedDomains)) {
-      console.warn("CDN URL not in allowed domains, falling back to vendor:", cdnUrl)
-      cdnUrl = null
-    }
+    // 設定を聞いている間にバインダーを切り替えた（reset()）。前のバインダーの設定なので使わない
+    if (epoch !== Mermaid.getEpoch()) return false
+    cdnUrl = mermaidUrlOf(conf, allowedDomains)
   }
   await origInit(cdnUrl, opts)
   return true
+}
+
+/** バインダーの設定から、mermaid を読む URL を決める（ベンダー版なら null） */
+function mermaidUrlOf(conf, allowedDomains) {
+  const cdnUrl = conf.mermaidUrl || null
+  if (cdnUrl && !Scripter.isAllowedUrl(cdnUrl, allowedDomains)) {
+    console.warn("CDN URL not in allowed domains, falling back to vendor:", cdnUrl)
+    return null
+  }
+  return cdnUrl
+}
+
+/**
+ * 読んである mermaid が、開いているバインダーの設定と違う URL で読んだものなら true。
+ * 同じバインダーを開き直したとき（読み取り専用 ⇄ 編集・AI アシスタントの返事のあと）に、
+ * 読み直しが要るかを決める。読み込み中のものは、どの設定で読んでいるか分からないので true
+ */
+export async function mermaidUrlChanged() {
+  if (Mermaid.isLoading()) return true
+  if (globalThis.mermaid === undefined) return false
+  const { conf, allowedDomains } = await fetchConfig()
+  if (!conf) return true
+  return mermaidUrlOf(conf, allowedDomains) !== Mermaid.getRequestedUrl()
 }
 
 /** 共有エンジンの init を Binder 固有版で上書きする */
