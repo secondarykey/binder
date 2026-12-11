@@ -76,6 +76,30 @@ describe('NoteMetaDialog', () => {
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  // ツリーは閉じたこのダイアログを最初から置いている。置いただけでは何も取らず、開くたびに今の一覧を取る
+  it('閉じている間はテンプレートの一覧を取らず、開くたびに取る', async () => {
+    vi.clearAllMocks();
+    GetHTMLTemplates.mockImplementation(() => Promise.resolve({ layouts: [], contents: [] }));
+    GetNote.mockImplementation(() => Promise.resolve(note('about')));
+    const evt = new Event();
+    evt.register('test', Event.ShowMessage, () => {});
+    const ui = (open) => (
+      <EventContext.Provider value={evt}>
+        <MemoryRouter>
+          <NoteMetaDialog open={open} id="n1" onClose={() => {}} />
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const { rerender } = render(ui(false));
+    expect(GetHTMLTemplates).not.toHaveBeenCalled();
+
+    rerender(ui(true));
+    await waitFor(() => expect(GetHTMLTemplates).toHaveBeenCalledTimes(1));
+    rerender(ui(false));
+    rerender(ui(true));
+    await waitFor(() => expect(GetHTMLTemplates).toHaveBeenCalledTimes(2));
+  });
+
   describe('404 page', () => {
     beforeEach(() => {
       vi.clearAllMocks();

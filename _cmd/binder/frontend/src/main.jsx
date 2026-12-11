@@ -40,7 +40,6 @@ const container = document.getElementById('root')
 const root = createRoot(container)
 
 const params = new URLSearchParams(window.location.search);
-const isCommitWindow          = params.get('commit')         === '1';
 const isHistoryWindow         = params.get('history')        === '1';
 const isOverallHistoryWindow  = params.get('overallHistory') === '1';
 const isPreviewWindow         = params.get('preview')        === '1';
@@ -61,15 +60,6 @@ Promise.all([
       </React.StrictMode>
   )
 
-  // メインウィンドウではアイドル時にエンジンを先読み初期化し、
-  // 初回プレビュー時のベンダー JS ロード + 設定取得の待ちをなくす
-  const isMainWindow = !isCommitWindow && !isHistoryWindow && !isOverallHistoryWindow
-    && !isPreviewWindow && !isSyslogWindow && !isSearchWindow && !isAgentWindow;
-  if (isMainWindow) {
-    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
-    idle(() => {
-      Marked.ensureInit().catch(() => {});
-      Mermaid.ensureInit().catch(() => {});
-    });
-  }
+  // エンジン（marked / mermaid）の先読みはここではしない。この時点ではバインダーが開いておらず、
+  // 設定を聞いて見送るだけになる（engineInit.js）。バインダーを開いたあとに App.jsx の loadBinder が温める
 });

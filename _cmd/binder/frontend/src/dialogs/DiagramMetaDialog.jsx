@@ -40,19 +40,17 @@ function DiagramMetaDialog({ open, id, onClose }) {
   const [publish, setPublish] = useState(null);
   const [republish, setRepublish] = useState(null);
 
-  // ダイアグラムテンプレート一覧（起動時に1回取得）
-  useEffect(() => {
-    GetHTMLTemplates().then((tmpls) => {
-      setDiagramTemplates(tmpls.diagrams ?? []);
-    }).catch(() => {});
-  }, []);
-
   useEffect(() => {
     if (!open || !id) return;
     setName(""); setAlias(""); setDetail(""); setIsPrivate(false); setStyleTemplate("");
     setPublish(null); setRepublish(null);
 
-    GetDiagram(id).then((data) => {
+    // テンプレートの一覧は開くたびに取り、揃ってから値を入れる（NoteMetaDialog と同じ）
+    Promise.all([
+      GetHTMLTemplates().catch(() => null),
+      GetDiagram(id),
+    ]).then(([tmpls, data]) => {
+      if (tmpls) setDiagramTemplates(tmpls.diagrams ?? []);
       setName(data.name);
       setAlias(data.alias);
       setDetail(data.detail);
