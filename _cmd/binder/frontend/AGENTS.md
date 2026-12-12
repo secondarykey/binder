@@ -4,7 +4,8 @@
 
 利用スコープに基づいてディレクトリを分割している。
 
-- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search` / `agent`）で開くアプリを切り替え、未指定ならメインウィンドウの App
+- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search` / `agent`）で開くアプリを切り替え、未指定ならメインウィンドウの App。
+  入口は `import()` で開くものだけを読み込む（テーマ・言語と並べて待ってから描く）。**入口を main.jsx で静的に import しない**（全部が 1 つのチャンクに戻り、どのウィンドウも全部を解析・評価する。`_docs/frontend-performance.md` の「入口の分割」）
 - **Event.jsx** — コンポーネント間通信用のカスタムイベントバス
 - **Message.jsx** — Snackbar通知。メッセージに `action: { label, onClick }` を持たせると右端にボタンを出す（例: Doctor の修復通知の「履歴」）
 
