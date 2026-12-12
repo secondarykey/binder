@@ -425,6 +425,19 @@ func (a *App) GetUnpublishedRefs(noteId string, text string) ([]*json.PublishRef
 	return refs, nil
 }
 
+// GetUnreferenced はどこからも参照されていない図・アセット・レイヤーを返す（バインダー設定の「使われていないデータ」）。
+func (a *App) GetUnreferenced() ([]*json.Unreferenced, error) {
+
+	defer log.PrintTrace(log.Func("GetUnreferenced()"))
+
+	list, err := a.current.GetUnreferenced()
+	if err != nil {
+		log.PrintStackTrace(err)
+		return nil, userError(err)
+	}
+	return list, nil
+}
+
 func (a *App) Unpublish(mode string, id string) error {
 
 	defer log.PrintTrace(log.Func("Unpublish()", mode, id))

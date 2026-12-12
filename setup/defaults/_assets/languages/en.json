@@ -740,6 +740,18 @@
         "preview" : "Preview",
         "modifiedSection" : "File"
     },
+    "unreferenced" : {
+        "title" : "Unused Data",
+        "empty" : "No unused data",
+        "reload" : "Check again",
+        "diagram" : "Diagram",
+        "asset" : "Asset",
+        "layer" : "Layer",
+        "hasLayers" : "An asset with layers cannot be deleted",
+        "deleteTitle" : "Delete",
+        "deleteConfirm" : "Delete \"{{name}}\"?",
+        "removeSuccess" : "Deleted"
+    },
     "external" : {
         "commits" : "{{count}} records were made elsewhere since this binder was last closed.",
         "rewound" : "The branch was switched or rewound elsewhere since this binder was last closed.",

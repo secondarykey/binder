@@ -22,6 +22,7 @@ vi.mock('../../bindings/main/window', () => ({
 }));
 vi.mock('../dialogs/PluginSetting', () => ({ default: () => <div>PluginSetting</div> }));
 vi.mock('../dialogs/RootFileSetting', () => ({ default: () => <div>RootFileSetting</div> }));
+vi.mock('../dialogs/UnreferencedSetting', () => ({ default: () => <div>UnreferencedSetting</div> }));
 
 import Binder from '../dialogs/Binder';
 import MarkedScript from '../components/editor/engines/Marked';

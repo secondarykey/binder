@@ -740,6 +740,18 @@
         "preview" : "プレビュー",
         "modifiedSection" : "ファイル"
     },
+    "unreferenced" : {
+        "title" : "使われていないデータ",
+        "empty" : "使われていないデータはありません",
+        "reload" : "もう一度調べる",
+        "diagram" : "ダイアグラム",
+        "asset" : "アセット",
+        "layer" : "レイヤー",
+        "hasLayers" : "レイヤーがあるアセットは削除できません",
+        "deleteTitle" : "削除",
+        "deleteConfirm" : "「{{name}}」を削除しますか？",
+        "removeSuccess" : "削除しました"
+    },
     "external" : {
         "commits" : "前に閉じたあと、ほかで {{count}} 件記録されています。",
         "rewound" : "前に閉じたあと、ほかでブランチの切り替えか巻き戻しがありました。",

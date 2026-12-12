@@ -29,6 +29,7 @@
 - SendForm.jsx — 送信（全体 / docs のみ）。PublishModal の右ペインのタブ
 - RemoteSetting.jsx — リモートの一覧・追加・編集・削除ダイアログ
 - PluginSetting.jsx / RootFileSetting.jsx — バインダー設定のタブ（プラグイン / ルートファイル）
+- UnreferencedSetting.jsx — バインダー設定の「使われていないデータ」。どこからも参照されていない図・アセット・レイヤーの一覧（`GetUnreferenced`）。押すとエディタで開き、消せる（レイヤーを持つアセットは消せない）
 - AppPluginSetting.jsx — アプリ設定のプラグインタブ
 - AgentSetting.jsx — アプリ設定のエージェントタブ（Binder から頼む。`_docs/ai-editing.md` の「Binder から頼む」）。幾つも持て、星で既定を選ぶ。
   バインダーで使うものは会話のウィンドウ（`app/AgentApp.jsx`）のタイトルの横で選ぶ（アプリの設定に保存。`_docs/ai-editing.md` の「AI アシスタントを幾つも持つ」）
