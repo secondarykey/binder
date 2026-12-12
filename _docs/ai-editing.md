@@ -796,6 +796,18 @@ Binder の「任せる」ボタンで読み取り専用に切り替え、ロッ�
 - `AgentApp.jsx` のフォルダの札（足す・外す。名前は `dirLabel`）
 - テスト: `TestAgentArgsDirs`・`TestAgentDirs`（バインダーごと・キーが絶対パス・今あるものだけを渡す・前置き）、`AgentApp.test.jsx`（足す・外す・取り消し）
 
+#### フォルダに説明を付ける（2026-12-12）
+
+頼むたびに「ここはこういうデータで」と書いて渡していたので、フォルダごとに説明を持たせ、頼むときにパスと一緒に渡す。
+
+- **持ち方**: `agentDirs` の 1 件を `{ "path", "description" }`（`settings.AgentDir`）にした。パスの文字列だけの前の形も読み（`AgentDir.UnmarshalJSON`）、次に保存したときから新しい形で書く。
+  API の `GetAgentDirs` / `SaveAgentDirs` も `[]settings.AgentDir` を受け渡す。説明は前後の空白を落とし、改行を LF にそろえる。同じフォルダが重なったら先の方（説明も）を残す
+- **画面**: 札をクリックすると、札の上に説明を書く欄が開く（保存・キャンセル。Ctrl+Enter で保存。外のクリックと Esc は保存しない）。
+  説明のある札は絵をファイルの入ったフォルダ（`SnippetFolderOutlined`）に変え、バルーンにパスと説明を出す。画面に使い方の文は書かない
+- **前置き**: `- <パス>: <説明>` の形で並べ、複数行は 2 字下げて同じ項目に続ける。説明が 1 つでもあれば「フォルダの後ろの文はユーザの説明」と 1 行足す。
+  「参考に読むだけ」の行はそのまま（説明があっても質問の中心はバインダーの中身）
+- テスト: `TestAgentDirsDescription`（settings。古い形を読む・保存して読み直す）、`TestAgentPromptDirDescription`・`TestAgentDirs`（前置き・空白と改行の整え）、`AgentApp.test.jsx`（説明を書く・取り消す・変えていなければ保存しない）
+
 ### アプリの中の MCP（2026-11-30）
 
 AI アシスタントが binder-mcp（exe）に頼らないようにする。binder-mcp は、外のチャットツール（Claude Desktop・aibow など）から使う人のために、今のまま残して配る。

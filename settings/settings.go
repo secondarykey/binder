@@ -50,8 +50,9 @@ type Setting struct {
 	// キーはバインダーのディレクトリ（絶対パス）。エージェントは PC ごとの設定なので binder.json には置かない
 	BinderAgents map[string]string `json:"binderAgents,omitempty"`
 	// AgentDirs はバインダーごとに、Binder から頼むときにエージェントへ読ませるフォルダ（agent.go）。
-	// キーはバインダーのディレクトリ（絶対パス）。PC ごとのパスなので binder.json には置かない
-	AgentDirs map[string][]string `json:"agentDirs,omitempty"`
+	// キーはバインダーのディレクトリ（絶対パス）。PC ごとのパスなので binder.json には置かない。
+	// フォルダごとに説明を持てる（AgentDir）。パスの文字列だけの古い形も読む
+	AgentDirs map[string][]AgentDir `json:"agentDirs,omitempty"`
 }
 
 // AutoSave はバインダーを開いている間の自動保存（全体コミット）設定。

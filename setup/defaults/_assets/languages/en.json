@@ -772,6 +772,7 @@
     "agent" : {
         "welcome" : "Organize notes, rewrite text, draw diagrams. Just ask.",
         "addDir" : "Add a folder",
+        "dirDescription" : "What this folder contains",
         "newConversation" : "New conversation (the current one is cleared)",
         "close" : "Close (the conversation is kept)",
         "handoverFailed" : "The binder could not be switched to read-only",

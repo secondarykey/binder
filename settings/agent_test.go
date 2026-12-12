@@ -2,6 +2,7 @@ package settings
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestMigrateAgent(t *testing.T) {
 	}
 
 	// 保存すると新しい形だけになり、読み直しても ID が変わらない
-	if err := SaveAgentDirs("/b", []string{"/x"}); err != nil {
+	if err := SaveAgentDirs("/b", []AgentDir{{Path: "/x"}}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(getFilePath())
@@ -151,5 +152,33 @@ func TestResolveAgent(t *testing.T) {
 	}
 	if _, ok := Get().BinderAgents["/b2"]; ok {
 		t.Error("空で保存しても選択が残っている")
+	}
+}
+
+// 読ませるフォルダは説明と一緒に保存する。パスの文字列だけの古い形も読み、保存すると新しい形になる
+func TestAgentDirsDescription(t *testing.T) {
+	setPVHome(t)
+	old := `{"agentDirs":{"/b":["/x",{"path":"/y","description":"ソース"}]}}`
+	if err := os.WriteFile(getFilePath(), []byte(old), 0644); err != nil {
+		t.Fatal(err)
+	}
+	pSet = nil
+	got := GetAgentDirs("/b")
+	want := []AgentDir{{Path: "/x"}, {Path: "/y", Description: "ソース"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("GetAgentDirs() = %#v, want %#v", got, want)
+	}
+
+	got[0].Description = "資料\n2 行目"
+	if err := SaveAgentDirs("/b", got); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(getFilePath())
+	if !strings.Contains(string(data), `"path": "/x"`) && !strings.Contains(string(data), `"path":"/x"`) {
+		t.Errorf("保存した setting.json = %s", data)
+	}
+	pSet = nil
+	if again := GetAgentDirs("/b"); !reflect.DeepEqual(again, got) {
+		t.Errorf("読み直した GetAgentDirs() = %#v, want %#v", again, got)
 	}
 }

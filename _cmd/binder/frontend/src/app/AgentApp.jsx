@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Box, Chip, CircularProgress, IconButton, MenuItem, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, CircularProgress, IconButton, MenuItem, Popover, Select, TextField, Toolbar, Tooltip, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
 import StopIcon from '@mui/icons-material/Stop';
 import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
+import SnippetFolderOutlinedIcon from '@mui/icons-material/SnippetFolderOutlined';
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
@@ -166,9 +167,11 @@ function AgentApp() {
   const [pin, setPin] = useState(true);
   // Markdown を HTML にする関数（marked を読み込むまでは null）
   const [render, setRender] = useState(null);
-  // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）
+  // 読ませるフォルダ（バインダーごとにアプリの設定へ保存する。次に送るときから効く）。{ path, description }
   const [dirs, setDirs] = useState([]);
   const [dirsError, setDirsError] = useState("");
+  // 説明を書いているフォルダ（札をクリックすると開く）。{ path, anchor, text }
+  const [dirEdit, setDirEdit] = useState(null);
   // アプリ設定の AI アシスタントの一覧と、このバインダーで選んでいるものの ID（空は既定）。
   // 1 つ以上あればタイトルに出して選べる（1 つでも、何で動くかが見えるように出す）。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
   const [agents, setAgents] = useState([]);
@@ -265,9 +268,19 @@ function AgentApp() {
   };
 
   const handleAddDir = () => {
-    SelectFolder(dirs[dirs.length - 1] ?? "").then((d) => {
-      if (d) saveDirs([...dirs, d]);
+    SelectFolder(dirs[dirs.length - 1]?.path ?? "").then((d) => {
+      if (d) saveDirs([...dirs, { path: d, description: "" }]);
     }).catch((err) => setDirsError(parseError(err).body || String(err)));
+  };
+
+  // フォルダの説明（何のデータか）を保存する。頼むときにパスと一緒にエージェントへ渡す（Go の agentPrompt）
+  const handleSaveDirDescription = () => {
+    const edit = dirEdit;
+    setDirEdit(null);
+    if (!edit) return;
+    const prev = dirs.find((d) => d.path === edit.path);
+    if (!prev || (prev.description ?? "") === edit.text) return;
+    saveDirs(dirs.map((d) => (d.path === edit.path ? { ...d, description: edit.text } : d)));
   };
 
   // ウィンドウが前面に戻ったら IME の状態を戻す（Windows WebView2 対策。エディタ本体の handleWindowFocus と同じ）。
@@ -486,11 +499,17 @@ function AgentApp() {
       {/** 読ませるフォルダ（入力欄の上に、名前の札で控えめに並べる。カーソルを当てるとフルパス） */}
       <Box data-testid="agent-dirs"
         sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.25, flexShrink: 0 }}>
+        {/** 説明のあるフォルダは、札の絵を変え、バルーンにパスと一緒に出す */}
         {dirs.map((d) => (
-          <Tooltip key={d} title={d}>
-            <Chip size="small" variant="outlined" label={dirLabel(d)}
-              icon={<FolderOutlinedIcon />}
-              onDelete={() => saveDirs(dirs.filter((x) => x !== d))}
+          <Tooltip key={d.path} title={d.description
+            ? <span style={{ whiteSpace: 'pre-wrap' }}>{d.path}{"\n\n"}{d.description}</span>
+            : d.path}>
+            <Chip size="small" variant="outlined" label={dirLabel(d.path)}
+              aria-label={d.path}
+              data-described={d.description ? "true" : undefined}
+              icon={d.description ? <SnippetFolderOutlinedIcon /> : <FolderOutlinedIcon />}
+              onClick={(e) => setDirEdit({ path: d.path, anchor: e.currentTarget, text: d.description ?? "" })}
+              onDelete={() => saveDirs(dirs.filter((x) => x.path !== d.path))}
               sx={{
                 height: '20px', fontSize: '11px', color: 'var(--text-muted)', borderColor: 'var(--border-subtle)',
                 '& .MuiChip-icon': { fontSize: '14px', color: 'var(--text-muted)' },
@@ -505,6 +524,31 @@ function AgentApp() {
         </Tooltip>
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
+
+      {/** フォルダの説明。外をクリック・Esc は保存しない。Ctrl+Enter で保存 */}
+      <Popover open={dirEdit != null} anchorEl={dirEdit?.anchor} onClose={() => setDirEdit(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)', p: 1.5, width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
+        {dirEdit && (
+          <Box data-testid="agent-dir-edit" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Typography variant="body2" sx={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{dirEdit.path}</Typography>
+            <TextField multiline minRows={2} maxRows={8} fullWidth size="small" autoFocus
+              label={t("agent.dirDescription")}
+              value={dirEdit.text}
+              onChange={(e) => setDirEdit({ ...dirEdit, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent?.isComposing) {
+                  e.preventDefault();
+                  handleSaveDirDescription();
+                }
+              }} />
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+              <Button size="small" onClick={() => setDirEdit(null)}>{t("common.cancel")}</Button>
+              <Button size="small" variant="contained" onClick={handleSaveDirDescription}>{t("common.save")}</Button>
+            </Box>
+          </Box>
+        )}
+      </Popover>
 
       {/** 入力。送る・止めるボタンは入力欄の右下に重ねる（文字がボタンの下に潜らないよう、右に余白を取る） */}
       {/** スプリットバーで高さを決めたら、入力欄はその高さいっぱいに広げる（決めるまでは中身に合わせて 2〜8 行） */}
