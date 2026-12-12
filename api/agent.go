@@ -491,11 +491,13 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []settings.AgentD
 	if strings.TrimSpace(selection) != "" {
 		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
 	}
-	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）。
+	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む。
+	// ふだんは読むだけにし、ユーザがはっきり頼んだときだけ変えてよいとする。書けるかどうかは引数で許したツールで決まる
+	// （読むツールだけなら頼まれても書けない。書くツールを許す使い方もあるので、前置きで「書けない」とは言い切らない）。
 	// あくまで参考で、話の中心はバインダーの中身だと書く（「これは何？」でフォルダの方を説明しないように）
 	// ユーザが書いた説明（何のデータか）があれば、パスの後ろに続ける。複数行は字下げして同じ項目に収める
 	if len(dirs) > 0 {
-		b.WriteString("You may also read these folders outside the binder for reference (read only; do not change files there):\n")
+		b.WriteString("You may also read these folders outside the binder for reference. Only read them; do not change files there unless the user explicitly asks you to (whether you can also depends on the tools you are allowed to use):\n")
 		for _, d := range dirs {
 			desc := strings.TrimSpace(d.Description)
 			if desc == "" {
