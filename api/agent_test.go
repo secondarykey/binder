@@ -137,7 +137,7 @@ func TestAgentArgs(t *testing.T) {
 
 func TestAgentPrompt(t *testing.T) {
 	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2", []settings.AgentDir{{Path: "D:/src"}})
-	for _, s := range []string{"handed the binder over", "read these folders", "- D:/src\n", "only for reference", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
+	for _, s := range []string{"handed the binder over", "read these folders", "unless the user explicitly asks", "- D:/src\n", "only for reference", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
 		if !strings.Contains(p, s) {
 			t.Errorf("agentPrompt() に %q がない:\n%s", s, p)
 		}
