@@ -46,6 +46,16 @@ export default defineConfig({
         }
         warn(warning);
       },
+      output: {
+        // 土台（React・MUI）を本体と別のチャンクにする。Lite は入口が 1 つで、どれも起動時に要るので
+        // 読む量は変わらない（速くも遅くもならない）。1 つのチャンクが 500kB を超える警告を出さないため
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'mui', test: /node_modules[\\/](@mui|@emotion|@popperjs|react-transition-group|stylis)[\\/]/ },
+          ],
+        },
+      },
     },
   },
 })

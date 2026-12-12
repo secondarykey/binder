@@ -52,6 +52,9 @@ setup/defaults/, settings/（Binder と共有）
 ## フロントエンド構成 (frontend/src/)
 
 - **main.jsx** — エントリポイント。テーマ・言語の初期化、shared エンジンの vendor URL 設定
+- **vite.config.js**（`frontend/` 直下）— 土台（React・MUI）を本体と別のチャンクに分けている（`codeSplitting.groups`）。
+  入口は 1 つで読む量は変わらないが、ファイルが分かれると WebView2 が並べてコンパイルでき、描き終わりまでが約 14ms 縮んだ。
+  500kB を超えるチャンクの警告も出なくなる（`_docs/frontend-performance.md` の「入口の分割」）
 - **App.jsx** — メインコンポーネント。タブ管理、スプリッター、プレビュー折りたたみ、テーマモード、確認ダイアログ
 - **TitleBar.jsx** — フレームレスウィンドウ用カスタムタイトルバー。ファイル操作ボタン（New/Open/Save）+ テーマ切り替え + ウィンドウ操作（最小化/最大化/閉じる）
 - **TabBar.jsx** — ファイルタブバー。オーバーフロー時の左右スクロールボタン付き
