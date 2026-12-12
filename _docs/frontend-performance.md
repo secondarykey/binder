@@ -274,8 +274,7 @@ textarea を非制御にする（本文を state で持たない）のが一番�
 `import()` にすれば、起動からはさらに減る（見込みは 10〜20ms）。代わりに初めて開くときに読み込みを待つので、
 点滅を直したとき（上の「点滅」）と同じく、実機で開き方を見ながら。
 
-起動全体では JS より前（プロセスの開始からページの読み込み開始までの約 300ms。Go の `Setup` と WebView2 の立ち上げ）のほうが大きい。
-起動をさらに縮めるなら、先にそちらの内訳を測る。
+起動全体では JS より前（プロセスの開始からページの読み込み開始までの約 300ms）のほうが大きい。内訳は次の「7.」。
 
 ### 5. ツリー
 
@@ -287,6 +286,37 @@ textarea を非制御にする（本文を state で持たない）のが一番�
 開発モードと、ビルドの印のある版（`local:install` など）は、起動のたびに `~/.binder` の既定のテーマ・言語などを入れ直す
 （`api/setup.go` の `Setup` → `setup.EnsureExists` → `migrateApp` の `defaults.Update`）。配布版は版が変わったときだけ。
 手元で既定のファイルを直したときにすぐ反映させるためなので、小さいファイルを数個書くだけのうちはこのままにする。
+
+### 7. 起動の JS より前（測った。Binder 側で縮められるものはほぼ無い）
+
+2026-12-12 に、プロセスの開始からページの読み込み開始までの約 300ms を区間に分けて測った
+（下の「測り方」の「Go と WebView2 の内訳」。この PC。2 回目以降の中央値。時刻はプロセスの開始から）:
+
+| 区間 | 時間 | 持ち主 |
+|---|---|---|
+| exe の読み込み・Go の起動・パッケージの `init`（`main` まで） | 約 20ms | Go |
+| `log.Init`（`main` → 約 50ms） | 約 30ms | Go（下） |
+| `api.New`・`application.New`・`Setup`・i18n・ウィンドウの作成（→ `Run` まで） | 約 6ms | Binder |
+| `Run` → ウィンドウの `run`（ウィンドウを作る） | 約 5ms | Wails |
+| **WebView2 の立ち上げ（`chromium.Embed`。環境とコントローラ）** | **約 185ms** | WebView2 |
+| WebView2 の設定 | 1〜2ms | Wails |
+| リクエストの取り消しの準備（DevTools のコマンドを 7 つ順に送って待つ） | 約 50ms | Wails |
+| ページの読み込み開始 → 最初の描画（上の「入口の分割」） | 約 130ms | Binder |
+
+合計は約 440ms。バインダーを開かない起動（`USERPROFILE` を空のフォルダへ向けた）なので、普段の `Setup`（設定・`~/.binder`）と
+前回のバインダーを開く分は入っていない。
+
+- **`log.Init` の約 30ms は Go が初めて現地時刻（`time.Local`）を読む分**。Windows では、タイムゾーンの名前を
+  レジストリのタイムゾーンを順に見て探すので、それだけの小さなプログラムでも 35〜50ms かかった。`log.Init` は
+  古いファイルの片付け（`removeLeftovers` の `now.Date()`）で最初に踏んでいるだけで、片付けを goroutine に回すと、
+  次に時刻を使う `api.New` / `application.New` で同じだけ待つようになり、全体は変わらなかった（試しただけで、入れていない）。
+  WebView2 の立ち上げ（`Run` のあと、UI のスレッドが待っている間）と重ねられれば最大 30ms ほど縮むが、
+  `Run` より前で時刻を使うもの（ログの行の時刻など）をすべて外す必要があり、見合わない
+- **リクエストの取り消しの準備の約 50ms は Wails の中**。初めのページを開く前に、取り消しのために `Network.enable` →
+  `Runtime.enable` → `Runtime.addBinding` → `Page.enable` → `Page.addScriptToEvaluateOnNewDocument` → `Fetch.enable` →
+  `Target.setAutoAttach` を 1 つずつ応答を待ちながら送る（`request_cancellation_windows.go` の `enableSession`）。
+  切る設定は無い。縮めるなら Wails 側で（まとめて送る・ページを開くのと重ねる）
+- WebView2 の立ち上げは WebView2 そのもの（ブラウザのプロセスを起こす）
 
 ## 測り方
 
@@ -307,3 +337,8 @@ textarea を非制御にする（本文を state で持たない）のが一番�
   exe は `go build -tags production -trimpath -ldflags="-w -s -H windowsgui"` で作り（`wails3 build` は Junction を壊す）、
   `USERPROFILE`・`APPDATA`（WebView2 のプロファイルは `%AppData%\<exe の名前>`）・`BINDER_LOG_DIR` を作業用のフォルダへ向けて何回か起動する。
   普段の設定やバインダーに触れず、前回のバインダーも開かない。プロセスの開始からは、起動する直前の時刻と `timeOrigin` の差で見る
+- **Go と WebView2 の内訳**（「7.」の数字）: リポジトリのファイルは書き換えず、`go build -overlay` で目印を入れたファイルに差し替える
+  （`main.go`・`log/setup.go` の写しと、目印を書く関数だけのファイル。目印は環境変数で指したファイルへ `名前 UnixMicro` を足していく。
+  プロセスの開始は `syscall.GetProcessTimes`）。モジュールキャッシュの中（Wails）は `-overlay` で差し替えられないので、
+  Wails を作業用のフォルダへ写して目印を入れ、`_cmd/binder/go.mod` の写しに `replace` を足して `-modfile` で渡す。
+  ページの時刻（`timeOrigin` からの差）と並べれば、プロセスの開始から描き終わりまでが 1 本の時間でつながる
