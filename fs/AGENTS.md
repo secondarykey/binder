@@ -71,6 +71,9 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - `getModelType(path)` がパス先頭ディレクトリから種別（note/diagram/asset/layer/template）を判定。ルート直下のユーザーファイルは `"file"`。`db/`・`binder.json`・予約ファイル・`assets/meta/` は管理外として無視
 - **blobハッシュ検証**: go-gitはWindowsでmtime不一致等により未変更ファイルを変更ありと誤検知するため、HEADのblobハッシュと実内容を比較して実変更のみ返す
 - **短TTLキャッシュ（2秒）**: フルstatus＋ハッシュ比較は重いためキャッシュする。ワークツリー・インデックスを変更する操作の後は必ず `invalidateStatus()` を呼ぶこと（アプリ外のgit操作との不整合はTTLで自然解消）
+- **素の git status は `worktreeStatus()` の 1 つだけ**: `Status()` も 1 件ずつの状態確認（`getStatus`）もここを通す。`w.Status()` を直接呼ばない。
+  走査中に重なった呼び出しは、最後の無効化より後に始まった走査なら相乗りする（`rawCall`。開いた直後のツリーとエディタ）。
+  走査中に無効化されたら、その結果はキャッシュしない（`statusGen`）
 
 ## ファイル別の責務
 

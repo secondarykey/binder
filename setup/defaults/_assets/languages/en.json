@@ -685,6 +685,7 @@
         "outline" : "Outline",
         "outlineEmpty" : "No headings",
         "alerts" : "Alerts",
+        "moreTools" : "More",
         "idStatus" : {
             "note" : "Note",
             "diagram" : "Diagram",
@@ -739,6 +740,18 @@
         "preview" : "Preview",
         "modifiedSection" : "File"
     },
+    "unreferenced" : {
+        "title" : "Unused Data",
+        "empty" : "No unused data",
+        "reload" : "Check again",
+        "diagram" : "Diagram",
+        "asset" : "Asset",
+        "layer" : "Layer",
+        "hasLayers" : "An asset with layers cannot be deleted",
+        "deleteTitle" : "Delete",
+        "deleteConfirm" : "Delete \"{{name}}\"?",
+        "removeSuccess" : "Deleted"
+    },
     "external" : {
         "commits" : "{{count}} records were made elsewhere since this binder was last closed.",
         "rewound" : "The branch was switched or rewound elsewhere since this binder was last closed.",
@@ -759,6 +772,7 @@
     "agent" : {
         "welcome" : "Organize notes, rewrite text, draw diagrams. Just ask.",
         "addDir" : "Add a folder",
+        "dirDescription" : "What this folder contains",
         "newConversation" : "New conversation (the current one is cleared)",
         "close" : "Close (the conversation is kept)",
         "handoverFailed" : "The binder could not be switched to read-only",

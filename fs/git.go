@@ -968,8 +968,17 @@ func (f *FileSystem) invalidateStatus() {
 	f.statusMu.Unlock()
 }
 
+// statusCall は走査中の worktree.Status() 1 回分。done が閉じたら status / err が決まっている
+type statusCall struct {
+	gen    uint64
+	done   chan struct{}
+	status git.Status
+	err    error
+}
+
 // worktreeStatus は素の git status（worktree.Status()）を返す。
 // ワークツリー全体を調べるため重く、短TTLでキャッシュする。
+// 走査中に重なった呼び出しは、新たに走査せずその結果を待つ（singleflight 相当）。
 // 返したマップは共有しているので、呼び出し側は書き換えない（読むだけ）。
 func (f *FileSystem) worktreeStatus() (git.Status, error) {
 
@@ -979,27 +988,57 @@ func (f *FileSystem) worktreeStatus() (git.Status, error) {
 		f.statusMu.Unlock()
 		return cached, nil
 	}
+	// 相乗りするのは、無効化より後に始まった走査だけ。
+	// 無効化より前に始まった走査は、その後の書き込みを見ていないかもしれないため
+	if c := f.rawCall; c != nil && c.gen == f.statusGen {
+		f.statusMu.Unlock()
+		<-c.done
+		return c.status, c.err
+	}
 	// 調べている間に無効化されたら、その結果は覚えない（古い状態を残さないため）
-	gen := f.statusGen
+	c := &statusCall{gen: f.statusGen, done: make(chan struct{})}
+	f.rawCall = c
 	f.statusMu.Unlock()
 
-	w, err := f.repo.Worktree()
-	if err != nil {
-		return nil, xerrors.Errorf("Worktree() error: %w", err)
-	}
+	// 走査が panic しても待っている側を止めたままにしない（待っている側はこのエラーを受け取る）
+	c.err = xerrors.Errorf("worktree status was not completed")
+	defer func() {
+		f.statusMu.Lock()
+		if f.rawCall == c {
+			f.rawCall = nil
+		}
+		f.statusMu.Unlock()
+		close(c.done)
+	}()
 
-	status, err := w.Status()
-	if err != nil {
-		return nil, xerrors.Errorf("Status() error: %w", err)
-	}
+	c.status, c.err = f.scanWorktree()
 
 	f.statusMu.Lock()
-	if f.statusGen == gen {
-		f.rawStatus = status
+	if c.err == nil && f.statusGen == c.gen {
+		f.rawStatus = c.status
 		f.rawStatusAt = time.Now()
 	}
 	f.statusMu.Unlock()
 
+	return c.status, c.err
+}
+
+// scanWorktreeHook はテストが走査の回数を数え、走査中で止めるためのもの（本番では nil）
+var scanWorktreeHook func()
+
+// scanWorktree はワークツリー全体を調べる（worktreeStatus からだけ呼ぶ）
+func (f *FileSystem) scanWorktree() (git.Status, error) {
+	if scanWorktreeHook != nil {
+		scanWorktreeHook()
+	}
+	w, err := f.repo.Worktree()
+	if err != nil {
+		return nil, xerrors.Errorf("Worktree() error: %w", err)
+	}
+	status, err := w.Status()
+	if err != nil {
+		return nil, xerrors.Errorf("Status() error: %w", err)
+	}
 	return status, nil
 }
 
@@ -1013,16 +1052,15 @@ func (f *FileSystem) Status() (ModifiedFiles, error) {
 		f.statusMu.Unlock()
 		return cached, nil
 	}
+	// 調べている間に無効化されたら、その結果は覚えない（worktreeStatus と同じ）
+	gen := f.statusGen
 	f.statusMu.Unlock()
 
-	w, err := f.repo.Worktree()
+	// 素の git status は 1 件ずつの状態確認（getStatus）と同じキャッシュを使う。
+	// 開いた直後はツリー（GetModifiedIds）とエディタ（GetNote）が同時に呼ぶため
+	status, err := f.worktreeStatus()
 	if err != nil {
-		return nil, xerrors.Errorf("Worktree() error: %w", err)
-	}
-
-	status, err := w.Status()
-	if err != nil {
-		return nil, xerrors.Errorf("Status() error: %w", err)
+		return nil, xerrors.Errorf("worktreeStatus() error: %w", err)
 	}
 
 	// HEADツリーを一度だけ取得してキャッシュ。
@@ -1051,8 +1089,10 @@ func (f *FileSystem) Status() (ModifiedFiles, error) {
 	}
 
 	f.statusMu.Lock()
-	f.statusCache = rtn
-	f.statusAt = time.Now()
+	if f.statusGen == gen {
+		f.statusCache = rtn
+		f.statusAt = time.Now()
+	}
 	f.statusMu.Unlock()
 
 	return rtn, nil

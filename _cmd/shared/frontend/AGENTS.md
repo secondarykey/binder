@@ -168,6 +168,10 @@ Marked.setVendorVersion(MARKED_VENDOR_VERSION)
 ```
 Binder は追加で CDN 対応の `init()` を main.jsx で上書きする。
 
+読み込みは `ensureInit()`（Marked・Mermaid とも）を通す。読み込み中の呼び出しは同じ読み込みを待つ（本体を二重に読まない）。
+Mermaid は `reset()` のたびに番号（`getEpoch()`）を進め、読み込み中に `reset()` されたらその結果を使わない。
+読んだときの URL は `getRequestedUrl()`（Binder が同じバインダーを開き直したときに、読み直すかを決める）。
+
 ## 元に戻す（undo-history.js / useUndoHistory.js）
 
 Ctrl+Z（元に戻す）と Ctrl+Y / Ctrl+Shift+Z（やり直す）は、ブラウザの textarea の記録を使わず、本文ごとにアプリ側で記録する。

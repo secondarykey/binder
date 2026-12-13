@@ -4,7 +4,8 @@
 
 利用スコープに基づいてディレクトリを分割している。
 
-- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search` / `agent`）で開くアプリを切り替え、未指定ならメインウィンドウの App
+- **main.jsx** — エントリポイント。URLパラメータ（`history` / `overallHistory` / `preview` / `syslog` / `search` / `agent`）で開くアプリを切り替え、未指定ならメインウィンドウの App。
+  入口は `import()` で開くものだけを読み込む（テーマ・言語と並べて待ってから描く）。**入口を main.jsx で静的に import しない**（全部が 1 つのチャンクに戻り、どのウィンドウも全部を解析・評価する。`_docs/frontend-performance.md` の「入口の分割」）
 - **Event.jsx** — コンポーネント間通信用のカスタムイベントバス
 - **Message.jsx** — Snackbar通知。メッセージに `action: { label, onClick }` を持たせると右端にボタンを出す（例: Doctor の修復通知の「履歴」）
 
@@ -29,6 +30,7 @@
 - SendForm.jsx — 送信（全体 / docs のみ）。PublishModal の右ペインのタブ
 - RemoteSetting.jsx — リモートの一覧・追加・編集・削除ダイアログ
 - PluginSetting.jsx / RootFileSetting.jsx — バインダー設定のタブ（プラグイン / ルートファイル）
+- UnreferencedSetting.jsx — バインダー設定の「使われていないデータ」。どこからも参照されていない図・アセット・レイヤーの一覧（`GetUnreferenced`）。押すとエディタで開き、消せる（レイヤーを持つアセットは消せない）
 - AppPluginSetting.jsx — アプリ設定のプラグインタブ
 - AgentSetting.jsx — アプリ設定のエージェントタブ（Binder から頼む。`_docs/ai-editing.md` の「Binder から頼む」）。幾つも持て、星で既定を選ぶ。
   バインダーで使うものは会話のウィンドウ（`app/AgentApp.jsx`）のタイトルの横で選ぶ（アプリの設定に保存。`_docs/ai-editing.md` の「AI アシスタントを幾つも持つ」）
@@ -55,7 +57,7 @@
     本体では `modeRef` / `idRef` を合わせる `useEffect` より後ろで呼ぶ
   - 画面の部品（状態はメニューの開閉だけ。何をするかは本体から受け取る）:
     `EditorToolbar.jsx`（編集側のツールバー）/ `ToolbarMenus.jsx`（アウトライン・スニペット・ID 挿入・囲み・その他メニュー。
-    Ctrl+Shift+O と Ctrl+T もここ）/ `PreviewToolbar.jsx`（プレビュー側）/ `ParseStatusBar.jsx`（ステータスバーとエラー・警告のダイアログ）/ `IdStatusBar.jsx`
+    Ctrl+Shift+O と Ctrl+T もここ。幅に収まらず隠れた左のボタンは、隠れた場所に出す「»」のメニュー（`ToolbarOverflowButton`）に並べる。どれが隠れたかは `toolbar-overflow.js` が測る）/ `PreviewToolbar.jsx`（プレビュー側）/ `ParseStatusBar.jsx`（ステータスバーとエラー・警告のダイアログ）/ `IdStatusBar.jsx`
   - フック: `useEditorPreview.js`（プレビューの生成。`html` と `parseStatus` を持つ。呼ばれたら 1 回作るだけで、いつ作るかは `useEditorDocument` が決める）/
     `useEditorPublish.jsx`（公開・非公開・ブラウザで開くと、そのダイアログ）/ `useEditorDownloads.js`（ダウンロード）/
     `useTemplatePreviewTargets.js`（テンプレートのプレビューに使う相手の一覧と選択。前回の選択を覚える。上の 2 つは `useEditorDocument` の中で使う）/

@@ -44,10 +44,13 @@ type FileSystem struct {
 	// 素の git status（worktree.Status()）の短TTLキャッシュ。1 件ずつの状態確認
 	// （getStatus → modified）が毎回ワークツリー全体を調べ直すのを防ぐ。
 	// 未公開一覧のように全件を順に確かめる処理では、件数 × 全体の走査になるため。
-	// 無効化と TTL は statusCache と同じ（invalidateStatus）
+	// 無効化と TTL は statusCache と同じ（invalidateStatus）。Status() もこれを通す
 	rawStatus   git.Status
 	rawStatusAt time.Time
 	statusGen   uint64 // invalidateStatus のたびに進める
+	// rawCall は走査中の worktree.Status()。開いた直後のツリーとエディタのように、
+	// キャッシュが埋まる前に重なった呼び出しは、これの結果を待って同じ走査を使う
+	rawCall *statusCall
 
 	// ワークツリー・インデックスを変更する操作（create/add/remove/commit）の
 	// 直列化。Wails のバインディング呼び出しは並行実行されるため、同時に

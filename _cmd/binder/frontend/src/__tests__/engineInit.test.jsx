@@ -23,7 +23,8 @@ vi.mock('../../bindings/binder/api/app', () => ({
 }));
 
 import Marked from '@shared/editor/engines/Marked';
-import { initMarked, initMermaid, installEngineInit } from '../engineInit';
+import Mermaid from '@shared/editor/engines/Mermaid';
+import { initMarked, initMermaid, installEngineInit, mermaidUrlChanged } from '../engineInit';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/marked@18.0.7/lib/marked.esm.js';
 
@@ -165,6 +166,58 @@ describe('engineInit', () => {
       expect(await initMermaid(origInit, 'https://cdn.jsdelivr.net/x.mjs')).toBe(true);
       expect(origInit).toHaveBeenCalled();
       expect(getConfig).not.toHaveBeenCalled();
+    });
+
+    // 設定を聞いている間にバインダーを切り替えたら、前のバインダーの設定では読まない
+    it('設定を聞いている間に reset() されたら見送る', async () => {
+      getConfig.mockImplementation(() => {
+        Mermaid.reset();
+        return Promise.resolve({ mermaidUrl: '' });
+      });
+      const origInit = vi.fn(() => Promise.resolve());
+
+      expect(await initMermaid(origInit)).toBe(false);
+      expect(origInit).not.toHaveBeenCalled();
+    });
+  });
+
+  // 同じバインダーを開き直したとき、読んである mermaid を使い続けてよいか
+  describe('mermaidUrlChanged', () => {
+    const url = 'https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.esm.min.mjs';
+    const loadWith = (requested) => {
+      globalThis.mermaid = {};
+      Mermaid._requestedUrl = requested;
+    };
+    afterEach(() => {
+      Mermaid.reset();
+    });
+
+    it('まだ読んでいなければ false（次に使うときに今の設定で読む）', async () => {
+      Mermaid.reset();
+      expect(await mermaidUrlChanged()).toBe(false);
+    });
+
+    it('同じ指定で読んであれば false', async () => {
+      loadWith(url);
+      getConfig.mockResolvedValue({ mermaidUrl: url });
+      expect(await mermaidUrlChanged()).toBe(false);
+
+      loadWith(null);
+      getConfig.mockResolvedValue({ mermaidUrl: '' });
+      expect(await mermaidUrlChanged()).toBe(false);
+    });
+
+    it('指定が変わっていれば true', async () => {
+      loadWith(null);
+      getConfig.mockResolvedValue({ mermaidUrl: url });
+      expect(await mermaidUrlChanged()).toBe(true);
+    });
+
+    // 許可していない CDN は内蔵版で読んでいるので、指定がそのままなら読み直さない
+    it('許可していない CDN の指定は内蔵版と同じに扱う', async () => {
+      loadWith(null);
+      getConfig.mockResolvedValue({ mermaidUrl: 'https://example.com/mermaid.mjs' });
+      expect(await mermaidUrlChanged()).toBe(false);
     });
   });
 });

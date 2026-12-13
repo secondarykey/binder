@@ -136,8 +136,8 @@ func TestAgentArgs(t *testing.T) {
 }
 
 func TestAgentPrompt(t *testing.T) {
-	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2", []string{"D:/src"})
-	for _, s := range []string{"handed the binder over", "read these folders", "- D:/src", "only for reference", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
+	p := agentPrompt("分けて", "D:/b", "note", "0193", "line1\nline2", []settings.AgentDir{{Path: "D:/src"}})
+	for _, s := range []string{"handed the binder over", "read these folders", "unless the user explicitly asks", "- D:/src\n", "only for reference", "Binder: D:/b", "Open note ID: 0193", "line1\nline2", "Request:\n分けて"} {
 		if !strings.Contains(p, s) {
 			t.Errorf("agentPrompt() に %q がない:\n%s", s, p)
 		}
@@ -146,6 +146,27 @@ func TestAgentPrompt(t *testing.T) {
 	p = agentPrompt("ツリーを見せて", "D:/b", "", "", "  ", nil)
 	if strings.Contains(p, "Open ") || strings.Contains(p, "Selected") || strings.Contains(p, "folders") || strings.Contains(p, "only for reference") {
 		t.Errorf("agentPrompt() に余計な行がある:\n%s", p)
+	}
+	// 説明が無ければ、説明についての行は出さない
+	p = agentPrompt("x", "D:/b", "", "", "", []settings.AgentDir{{Path: "D:/src", Description: "  "}})
+	if strings.Contains(p, "description") || !strings.Contains(p, "- D:/src\n") {
+		t.Errorf("説明が空のときの agentPrompt():\n%s", p)
+	}
+}
+
+// 読ませるフォルダの説明は、パスの後ろに続ける。複数行は字下げして同じ項目に収める
+func TestAgentPromptDirDescription(t *testing.T) {
+	p := agentPrompt("x", "D:/b", "", "", "", []settings.AgentDir{
+		{Path: "D:/src", Description: " このバインダーで書いているアプリのソース\nGo と React "},
+		{Path: "E:/docs"},
+	})
+	for _, s := range []string{
+		"- D:/src: このバインダーで書いているアプリのソース\n  Go と React\n- E:/docs\n",
+		"user's description",
+	} {
+		if !strings.Contains(p, s) {
+			t.Errorf("agentPrompt() に %q がない:\n%s", s, p)
+		}
 	}
 }
 
@@ -339,12 +360,15 @@ func TestAgentDirs(t *testing.T) {
 
 	src := t.TempDir()
 	gone := filepath.Join(t.TempDir(), "gone")
-	if err := app.SaveAgentDirs([]string{src, " " + src + " ", "", gone}); err != nil {
+	if err := app.SaveAgentDirs([]settings.AgentDir{
+		{Path: src, Description: " ソース\r\n2 行目 "}, {Path: " " + src + " ", Description: "後の方は捨てる"}, {Path: ""}, {Path: gone},
+	}); err != nil {
 		t.Fatalf("SaveAgentDirs() error: %v", err)
 	}
 	t.Cleanup(func() { app.SaveAgentDirs(nil) })
 	got, err := app.GetAgentDirs()
-	if err != nil || !reflect.DeepEqual(got, []string{filepath.Clean(src), filepath.Clean(gone)}) {
+	want := []settings.AgentDir{{Path: filepath.Clean(src), Description: "ソース\n2 行目"}, {Path: filepath.Clean(gone)}}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("GetAgentDirs() = %#v, %v", got, err)
 	}
 	// ほかのバインダーには出ない
@@ -370,7 +394,7 @@ func TestAgentDirs(t *testing.T) {
 	if len(out.Args) != 2 || out.Args[1] != "--add-dir="+filepath.Clean(src) {
 		t.Fatalf("引数 = %#v（今あるフォルダだけを渡す）", out.Args)
 	}
-	if !strings.Contains(out.Args[0], "- "+filepath.Clean(src)) || strings.Contains(out.Args[0], "gone") {
+	if !strings.Contains(out.Args[0], "- "+filepath.Clean(src)+": ソース\n  2 行目") || strings.Contains(out.Args[0], "gone") {
 		t.Errorf("前置き = %q", out.Args[0])
 	}
 

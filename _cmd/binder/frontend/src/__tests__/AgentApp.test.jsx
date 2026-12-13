@@ -325,7 +325,7 @@ describe('AgentApp', () => {
   });
 
   it('読ませるフォルダを入力欄の上に名前で出し（フルパスはバルーン）、足す・外すと保存する', async () => {
-    GetAgentDirs.mockResolvedValueOnce(['D:\\Go\\src']);
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'D:\\Go\\src', description: '' }]);
     render(<AgentApp />);
     // 開いたときから出ている（ボタンを押さなくてよい）
     const chip = await screen.findByLabelText('D:\\Go\\src');
@@ -333,21 +333,56 @@ describe('AgentApp', () => {
     expect(screen.queryByText('D:\\Go\\src')).toBeNull();
 
     SelectFolder.mockResolvedValueOnce('E:/docs');
-    GetAgentDirs.mockResolvedValueOnce(['D:\\Go\\src', 'E:/docs']);
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'D:\\Go\\src', description: '' }, { path: 'E:/docs', description: '' }]);
     fireEvent.click(screen.getByRole('button', { name: 'add' }));
     await screen.findByLabelText('E:/docs');
-    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['D:\\Go\\src', 'E:/docs']);
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith([{ path: 'D:\\Go\\src', description: '' }, { path: 'E:/docs', description: '' }]);
 
-    GetAgentDirs.mockResolvedValueOnce(['E:/docs']);
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'E:/docs', description: '' }]);
     fireEvent.click(screen.getByLabelText('D:\\Go\\src').querySelector('.MuiChip-deleteIcon'));
     await waitFor(() => expect(screen.queryByLabelText('D:\\Go\\src')).toBeNull());
-    expect(SaveAgentDirs).toHaveBeenLastCalledWith(['E:/docs']);
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith([{ path: 'E:/docs', description: '' }]);
 
     // ダイアログを取り消したら保存しない
     SaveAgentDirs.mockClear();
     SelectFolder.mockResolvedValueOnce('');
     fireEvent.click(screen.getByRole('button', { name: 'add' }));
     await waitFor(() => expect(SelectFolder).toHaveBeenCalledTimes(2));
+    expect(SaveAgentDirs).not.toHaveBeenCalled();
+  });
+
+  it('札をクリックすると説明を書け、保存すると札の絵が変わる。取り消し・変えていないときは保存しない', async () => {
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'D:\\Go\\src', description: '' }, { path: 'E:/docs', description: '資料' }]);
+    render(<AgentApp />);
+    const chip = await screen.findByLabelText('D:\\Go\\src');
+    expect(chip).not.toHaveAttribute('data-described');
+    expect(screen.getByLabelText('E:/docs')).toHaveAttribute('data-described', 'true');
+
+    // 取り消すと保存しない
+    fireEvent.click(chip);
+    const edit = await screen.findByTestId('agent-dir-edit');
+    fireEvent.change(edit.querySelector('textarea'), { target: { value: '捨てる' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }));
+    await waitFor(() => expect(screen.queryByTestId('agent-dir-edit')).toBeNull());
+    expect(SaveAgentDirs).not.toHaveBeenCalled();
+
+    // 書いて保存する
+    fireEvent.click(chip);
+    const edit2 = await screen.findByTestId('agent-dir-edit');
+    expect(edit2.querySelector('textarea').value).toBe('');
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'D:\\Go\\src', description: 'アプリのソース' }, { path: 'E:/docs', description: '資料' }]);
+    fireEvent.change(edit2.querySelector('textarea'), { target: { value: 'アプリのソース' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(screen.getByLabelText('D:\\Go\\src')).toHaveAttribute('data-described', 'true'));
+    expect(SaveAgentDirs).toHaveBeenLastCalledWith([{ path: 'D:\\Go\\src', description: 'アプリのソース' }, { path: 'E:/docs', description: '資料' }]);
+
+    // 前の説明が入っていて、変えずに Ctrl+Enter なら保存しない
+    SaveAgentDirs.mockClear();
+    fireEvent.click(screen.getByLabelText('E:/docs'));
+    const edit3 = await screen.findByTestId('agent-dir-edit');
+    expect(edit3.querySelector('textarea').value).toBe('資料');
+    fireEvent.keyDown(edit3.querySelector('textarea'), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(screen.queryByTestId('agent-dir-edit')).toBeNull());
     expect(SaveAgentDirs).not.toHaveBeenCalled();
   });
 

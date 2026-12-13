@@ -3,13 +3,6 @@ import {createRoot} from 'react-dom/client'
 import { HashRouter } from "react-router";
 
 import './assets/style.css'
-import App from './app/App'
-import HistoryApp from './app/HistoryApp'
-import OverallHistoryApp from './app/OverallHistoryApp'
-import PreviewApp from './app/PreviewApp'
-import SyslogApp from './app/SyslogApp'
-import SearchApp from './app/SearchApp'
-import AgentApp from './app/AgentApp'
 
 import { GetTheme, GetLanguage } from '../bindings/binder/api/app'
 import { applyTheme } from './theme'
@@ -39,37 +32,36 @@ window.addEventListener('unhandledrejection', (e) => {
 const container = document.getElementById('root')
 const root = createRoot(container)
 
+// ウィンドウごとの入口は、開くものだけを読み込む（ほかのウィンドウの分の解析・評価を起動に載せない）。
+// 静的に import すると全部が 1 つのチャンクに入り、どのウィンドウも全部を解析・評価してから描き始める。
+// 上から順に見て、最初に当てはまったものを開く。どれでもなければメインウィンドウ
 const params = new URLSearchParams(window.location.search);
-const isCommitWindow          = params.get('commit')         === '1';
-const isHistoryWindow         = params.get('history')        === '1';
-const isOverallHistoryWindow  = params.get('overallHistory') === '1';
-const isPreviewWindow         = params.get('preview')        === '1';
-const isSyslogWindow          = params.get('syslog')         === '1';
-const isSearchWindow          = params.get('search')         === '1';
-const isAgentWindow           = params.get('agent')          === '1';
+const entries = [
+  ['agent',          () => import('./app/AgentApp')],
+  ['search',         () => import('./app/SearchApp')],
+  ['syslog',         () => import('./app/SyslogApp')],
+  ['preview',        () => import('./app/PreviewApp')],
+  ['overallHistory', () => import('./app/OverallHistoryApp')],
+  ['history',        () => import('./app/HistoryApp')],
+];
+const entry = entries.find(([key]) => params.get(key) === '1');
+const loadEntry = entry ? entry[1] : () => import('./app/App');
 
-// テーマと言語を動的に読み込んでからレンダリング
+// テーマ・言語と入口の読み込みを並べて待ってからレンダリング
+// （入口を Suspense で待つと、テーマを当てる前の空の画面を挟むので、描く前にそろえる）
 Promise.all([
+  loadEntry(),
   GetTheme().then(t => applyTheme(t || 'dark')).catch(() => applyTheme('dark')),
   GetLanguage().then(l => loadLanguage(l || 'en')).catch(() => loadLanguage('en')),
-]).then(() => {
+]).then(([{ default: Entry }]) => {
   root.render(
       <React.StrictMode>
         <HashRouter>
-          {isAgentWindow ? <AgentApp /> : isSearchWindow ? <SearchApp /> : isSyslogWindow ? <SyslogApp /> : isPreviewWindow ? <PreviewApp /> : isOverallHistoryWindow ? <OverallHistoryApp /> : isHistoryWindow ? <HistoryApp /> : <App />}
+          <Entry />
         </HashRouter>
       </React.StrictMode>
   )
 
-  // メインウィンドウではアイドル時にエンジンを先読み初期化し、
-  // 初回プレビュー時のベンダー JS ロード + 設定取得の待ちをなくす
-  const isMainWindow = !isCommitWindow && !isHistoryWindow && !isOverallHistoryWindow
-    && !isPreviewWindow && !isSyslogWindow && !isSearchWindow && !isAgentWindow;
-  if (isMainWindow) {
-    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
-    idle(() => {
-      Marked.ensureInit().catch(() => {});
-      Mermaid.init().catch(() => {});
-    });
-  }
+  // エンジン（marked / mermaid）の先読みはここではしない。この時点ではバインダーが開いておらず、
+  // 設定を聞いて見送るだけになる（engineInit.js）。バインダーを開いたあとに App.jsx の loadBinder が温める
 });

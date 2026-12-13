@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../bindings/binder/api/app', () => ({
@@ -154,5 +154,75 @@ describe('EditorToolbar', () => {
     fireEvent.click(container.querySelector('.buttonBarRight button.editorBtn'));
     expect(screen.getByText('editor.fontSetting')).toBeTruthy();
     expect(screen.queryByText('tree.download')).toBeNull();
+  });
+  describe('幅に収まらないとき', () => {
+    // 左の並びは右端 100。key が hiddenKeys にあるボタンだけ右端を 200 にしてはみ出させる
+    let spy;
+    const overflow = (hiddenKeys) => {
+      spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+        if (this.classList.contains('buttonBarLeft')) return { left: 0, right: 100 };
+        return { left: 0, right: hiddenKeys.includes(this.dataset?.overflowKey) ? 200 : 50 };
+      });
+    };
+    afterEach(() => spy?.mockRestore());
+    const overflowButton = (container) => button(container, 'toolbar-overflow');
+
+    it('隠れたボタンを隠し、隠れた場所に出すメニューに並べる', () => {
+      overflow(['bullet-list', 'alerts', 'table-edit']);
+      const { props, container } = setup();
+      expect(button(container, 'bullet-list').style.visibility).toBe('hidden');
+      expect(button(container, 'quote').style.visibility).toBe('');
+      // 見えている最後のボタンの右に置く
+      expect(overflowButton(container).style.left).toBe('52px');
+
+      fireEvent.click(overflowButton(container));
+      const labels = Array.from(document.querySelectorAll('[role="menuitem"]')).map((li) => li.textContent);
+      expect(labels).toEqual(['editor.bulletList', 'editor.alerts▶', 'editor.tableEdit']);
+
+      fireEvent.click(screen.getByText('editor.bulletList'));
+      expect(props.onBulletList).toHaveBeenCalled();
+
+      fireEvent.click(overflowButton(container));
+      fireEvent.click(screen.getByText('editor.tableEdit'));
+      expect(props.onTableEdit).toHaveBeenCalled();
+    });
+
+    it('囲みはサブメニューから種類を選ぶ', async () => {
+      overflow(['alerts']);
+      const { props, container } = setup();
+      fireEvent.click(overflowButton(container));
+      fireEvent.click(screen.getByText('editor.alerts'));
+      fireEvent.click(await screen.findByText(/WARNING/));
+      expect(props.onInsertAlert).toHaveBeenCalledWith('WARNING');
+    });
+
+    it('メニューを持つボタンは、隠れた場所のメニューから選ぶとそのメニューを開く', async () => {
+      overflow(['outline', 'snippet', 'insert-id']);
+      const { props, container } = setup();
+
+      fireEvent.click(overflowButton(container));
+      fireEvent.click(screen.getByText('editor.outline'));
+      fireEvent.click(await screen.findByText('Second'));
+      expect(props.onJumpToLine).toHaveBeenCalledWith(5);
+
+      fireEvent.click(overflowButton(container));
+      fireEvent.click(screen.getByText('editor.insertSnippet'));
+      fireEvent.click(await screen.findByText('Snippet 1'));
+      expect(props.onInsertSnippet).toHaveBeenCalledWith('BODY');
+
+      fireEvent.click(overflowButton(container));
+      fireEvent.click(screen.getByText('editor.insertId'));
+      fireEvent.click(await screen.findByText('Other'));
+      expect(props.onInsertId).toHaveBeenCalledWith(expect.objectContaining({ id: 'other' }));
+    });
+
+    it('収まっていればメニューのボタンを出さず、その他メニューも変えない', () => {
+      overflow([]);
+      const { container } = setup();
+      expect(overflowButton(container)).toBeNull();
+      fireEvent.click(container.querySelector('.buttonBarRight button.editorBtn'));
+      expect(screen.queryByText('editor.bulletList')).toBeNull();
+      expect(screen.getByText('editor.fontSetting')).toBeTruthy();
+    });
   });
 });

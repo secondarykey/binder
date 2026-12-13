@@ -65,14 +65,6 @@ function NoteMetaDialog({ open, id, onClose }) {
   const [siteUrl, setSiteUrl] = useState("");
   const [publishSettings, setPublishSettings] = useState({});
 
-  // テンプレート一覧（起動時に1回取得）
-  useEffect(() => {
-    GetHTMLTemplates().then((tmpls) => {
-      setLayouts(tmpls.layouts);
-      setContents(tmpls.contents);
-    }).catch(() => {});
-  }, []);
-
   // ダイアログが開くたびにデータ取得
   useEffect(() => {
     if (!open || !id) return;
@@ -80,7 +72,17 @@ function NoteMetaDialog({ open, id, onClose }) {
     setViewImage(noImage); setHasImage(false);
     setPublish(null); setRepublish(null);
 
-    GetNote(id).then((note) => {
+    // テンプレートの一覧は開くたびに取る（ツリーが閉じたこのダイアログを最初から置いているので、
+    // 置いたときに取ると起動のたびに取ることになり、テンプレートを足した後・バインダーを切り替えた後も古いままになる）。
+    // 選択肢が揃ってから値を入れる（一覧に無い値を Select に渡さない）
+    Promise.all([
+      GetHTMLTemplates().catch(() => null),
+      GetNote(id),
+    ]).then(([tmpls, note]) => {
+      if (tmpls) {
+        setLayouts(tmpls.layouts ?? []);
+        setContents(tmpls.contents ?? []);
+      }
       setName(note.name);
       setAlias(note.alias);
       setSavedAlias(note.alias);

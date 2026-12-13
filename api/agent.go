@@ -224,7 +224,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		note:      id,
 		selection: selection,
 		mcpConfig: mcpConfig,
-		dirs:      dirs,
+		dirs:      agentDirPaths(dirs),
 	})
 
 	cmd := exec.Command(cfg.Program, args...)
@@ -396,20 +396,30 @@ func continueTokens(continueArgs, args string) []string {
 }
 
 // existingDirs は、フォルダとして今あるものだけを返す（消したフォルダを渡して CLI が起動に失敗しないように）。
-func existingDirs(dirs []string) []string {
-	var rtn []string
+func existingDirs(dirs []settings.AgentDir) []settings.AgentDir {
+	var rtn []settings.AgentDir
 	for _, d := range dirs {
-		if fi, err := os.Stat(d); err == nil && fi.IsDir() {
+		if fi, err := os.Stat(d.Path); err == nil && fi.IsDir() {
 			rtn = append(rtn, d)
 		} else {
-			log.Warn("RunAgent: 読ませるフォルダがありません", "dir", d)
+			log.Warn("RunAgent: 読ませるフォルダがありません", "dir", d.Path)
 		}
 	}
 	return rtn
 }
 
+// agentDirPaths は、読ませるフォルダのパスだけを並べる（${dir} に入れる）。
+func agentDirPaths(dirs []settings.AgentDir) []string {
+	rtn := make([]string, 0, len(dirs))
+	for _, d := range dirs {
+		rtn = append(rtn, d.Path)
+	}
+	return rtn
+}
+
 // GetAgentDirs は、開いているバインダーでエージェントへ読ませるフォルダを返す（アプリの設定にバインダーごとに持つ）。
-func (a *App) GetAgentDirs() ([]string, error) {
+// フォルダごとに、ユーザが書いた説明（何のデータか）を持つ。
+func (a *App) GetAgentDirs() ([]settings.AgentDir, error) {
 	defer log.PrintTrace(log.Func("GetAgentDirs()"))
 	key, err := a.agentBinderKey()
 	if err != nil {
@@ -418,27 +428,29 @@ func (a *App) GetAgentDirs() ([]string, error) {
 	return settings.GetAgentDirs(key), nil
 }
 
-// SaveAgentDirs は、開いているバインダーでエージェントへ読ませるフォルダを保存する。同じフォルダは 1 つにまとめる。
+// SaveAgentDirs は、開いているバインダーでエージェントへ読ませるフォルダを保存する。同じフォルダは 1 つにまとめる（先にある方を残す）。
+// 説明は前後の空白を落とし、改行は LF にそろえる。
 // 読み取り専用で開いていても保存できる（アプリの設定に書く。会話の途中で足せるように）。
-func (a *App) SaveAgentDirs(dirs []string) error {
+func (a *App) SaveAgentDirs(dirs []settings.AgentDir) error {
 	defer log.PrintTrace(log.Func("SaveAgentDirs()"))
 	key, err := a.agentBinderKey()
 	if err != nil {
 		return userError(err)
 	}
-	var list []string
+	var list []settings.AgentDir
 	seen := map[string]bool{}
 	for _, d := range dirs {
-		d = strings.TrimSpace(d)
-		if d == "" {
+		p := strings.TrimSpace(d.Path)
+		if p == "" {
 			continue
 		}
-		d = filepath.Clean(d)
-		if seen[strings.ToLower(d)] {
+		p = filepath.Clean(p)
+		if seen[strings.ToLower(p)] {
 			continue
 		}
-		seen[strings.ToLower(d)] = true
-		list = append(list, d)
+		seen[strings.ToLower(p)] = true
+		desc := strings.TrimSpace(strings.ReplaceAll(d.Description, "\r\n", "\n"))
+		list = append(list, settings.AgentDir{Path: p, Description: desc})
 	}
 	if err := settings.SaveAgentDirs(key, list); err != nil {
 		log.PrintStackTrace(err)
@@ -462,7 +474,7 @@ func (a *App) agentBinderKey() (string, error) {
 // agentPrompt は、頼んだ文の前に、どのバインダーのどこを見ているかを足す。
 // 外のチャット欄と違い、画面で開いているノートや選んでいる範囲を「このノート」「ここ」で指せるようにする。
 // モデルが読むので英語で書く（返事はモデルがユーザの言葉でする）。
-func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string {
+func agentPrompt(prompt, dir, mode, id, selection string, dirs []settings.AgentDir) string {
 	var b strings.Builder
 	// Binder は頼む前に読み取り専用で開き直してロックを外している。書いてよいことを伝えないと、
 	// サーバの説明（Binder で開いていたら閉じてもらう）から、ツールを呼ぶ前に閉じてくれと頼んでしまう
@@ -479,18 +491,39 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []string) string 
 	if strings.TrimSpace(selection) != "" {
 		fmt.Fprintf(&b, "Selected text in it:\n\"\"\"\n%s\n\"\"\"\n", selection)
 	}
-	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む（書くのは許していない）。
+	// 読ませるフォルダ。バインダーの外なので、ファイルを読むツールで読む。
+	// ふだんは読むだけにし、ユーザがはっきり頼んだときだけ変えてよいとする。書けるかどうかは引数で許したツールで決まる
+	// （読むツールだけなら頼まれても書けない。書くツールを許す使い方もあるので、前置きで「書けない」とは言い切らない）。
 	// あくまで参考で、話の中心はバインダーの中身だと書く（「これは何？」でフォルダの方を説明しないように）
+	// ユーザが書いた説明（何のデータか）があれば、パスの後ろに続ける。複数行は字下げして同じ項目に収める
 	if len(dirs) > 0 {
-		b.WriteString("You may also read these folders outside the binder for reference (read only; do not change files there):\n")
+		b.WriteString("You may also read these folders outside the binder for reference. Only read them; do not change files there unless the user explicitly asks you to (whether you can also depends on the tools you are allowed to use):\n")
 		for _, d := range dirs {
-			fmt.Fprintf(&b, "- %s\n", d)
+			desc := strings.TrimSpace(d.Description)
+			if desc == "" {
+				fmt.Fprintf(&b, "- %s\n", d.Path)
+				continue
+			}
+			fmt.Fprintf(&b, "- %s: %s\n", d.Path, strings.ReplaceAll(desc, "\n", "\n  "))
+		}
+		if hasAgentDirDescription(dirs) {
+			b.WriteString("The text after a folder is the user's description of what it contains.\n")
 		}
 		b.WriteString("They are only for reference: unless the user says otherwise, questions are about the binder's content (its notes, diagrams and assets).\n")
 	}
 	b.WriteString("\nRequest:\n")
 	b.WriteString(prompt)
 	return b.String()
+}
+
+// hasAgentDirDescription は、説明を書いたフォルダがあるか。
+func hasAgentDirDescription(dirs []settings.AgentDir) bool {
+	for _, d := range dirs {
+		if strings.TrimSpace(d.Description) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // splitArgs は、空白区切りでダブルクォートの中を 1 つの引数にして分ける（外部エディタの引数と同じ書き方）。

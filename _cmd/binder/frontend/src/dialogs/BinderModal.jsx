@@ -10,7 +10,7 @@ function BinderModal({ open, onClose }) {
   const {t} = useTranslation();
   return (
     <ModalWrapper open={open} onClose={onClose} title={t("binder.editTitle")}>
-      <Binder isModal />
+      <Binder isModal onClose={onClose} />
     </ModalWrapper>
   );
 }

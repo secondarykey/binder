@@ -37,6 +37,7 @@ import ConvertDialog, { NeedUpdateDialog, TooOldDialog, BinderTooOldDialog } fro
 import MarkedScript from '../components/editor/engines/Marked';
 import { editorHistory, editorHistoryURL } from '../components/editor/Component';
 import MermaidScript from '../components/editor/engines/Mermaid';
+import { mermaidUrlChanged } from '../engineInit';
 
 import '../assets/App.css';
 import "../language";
@@ -59,6 +60,22 @@ let currentReadOnly = false;
 // Binder から頼む会話のために読み取り専用で開き直したバインダー（会話を終えたら書ける形で開き直す）。
 // 会話していなければ null。_docs/ai-editing.md の「Binder から頼む」
 let agentBinderDir = null;
+// 読んである mermaid がどのバインダーのものか。同じバインダーを開き直すとき（読み取り専用 ⇄ 編集・
+// AI アシスタントの返事のあと・ホームから戻ったとき）は、CDN の指定が変わっていなければ読み直さない
+let mermaidBinderDir = null;
+
+// バインダーを開いてから mermaid（約 5MB）を先読みするまでの間（ms）。
+// 開いた直後は最初のプレビュー（本文の取得・marked）と取り合うので、少し待ってから手が空いたときに読む。
+// 図のあるものを開いたときは parse() が待たずに読み始め、先読みはそれに相乗りする（ensureInit）
+const MermaidWarmUpDelay = 1500;
+
+function warmUpMermaid() {
+  setTimeout(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
+    // バインダーが閉じていれば何も読まない（engineInit.js の initMermaid）
+    idle(() => { MermaidScript.ensureInit().catch(() => {}); });
+  }, MermaidWarmUpDelay);
+}
 
 /**
  * アプリケーション全体
@@ -245,17 +262,32 @@ function App() {
       }
     }
 
-    // バインダー切り替え時にスクリプトエンジン・エディタ履歴をリセット
+    // バインダー切り替え時にスクリプトエンジン・エディタ履歴をリセット。
+    // mermaid は同じバインダーなら捨てない（開いたあとで CDN の指定が変わっていたら捨てる）
+    const sameMermaid = mermaidBinderDir !== null && dir === mermaidBinderDir;
     MarkedScript.reset();
-    MermaidScript.reset();
+    if (!sameMermaid) {
+      MermaidScript.reset();
+      mermaidBinderDir = null;
+    }
     editorHistory.clear();
     const load = asReadOnly ? LoadBinderReadOnly : LoadBinder;
     return load(dir).then((href) => {
+      if (!sameMermaid) return href;
+      // エディタが図を描く前に確かめる（古い指定の mermaid で描かないように）
+      return mermaidUrlChanged().catch(() => true).then((changed) => {
+        if (changed) MermaidScript.reset();
+        return href;
+      });
+    }).then((href) => {
+      mermaidBinderDir = dir;
       // marked エンジンを起動直後にバックグラウンドで先読み（ウォームアップ）。
       // 初回ノート描画のクリティカルパス上で init()（CDN/vendor 読込 + プラグイン適用）を
       // 走らせると数百ms かかるため、エディタのマウントと並行して温めておく。
       // バインダーロード後に呼ぶことで GetConfig / GetPlugins が現在のバインダーで解決する。
       MarkedScript.ensureInit().catch(() => {});
+      // mermaid は図を開くまで要らないので、最初のプレビューのあとに温める
+      warmUpMermaid();
       evt.changeAddress(href);
       currentBinderDir = dir;
       currentReadOnly = asReadOnly;

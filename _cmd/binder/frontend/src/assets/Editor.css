@@ -122,18 +122,27 @@
   margin-right: 4px !important;
 }
 
+/* 左は残りの幅に収め、収まらないボタンは隠す（隠れた場所に「»」のメニューを出す。toolbar-overflow.js）。
+ * 右（折り返し・プレビュー・その他）は縮めず、常に見えるようにする */
 #editorMenu>div.buttonBarLeft {
   margin-left: 0px !important;
   padding-left: 0px !important;
   padding-right: 0px !important;
-  min-width:320px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  white-space: nowrap;
 }
 
 #editorMenu>div.buttonBarRight {
   margin-right: 0px !important;
   padding-right: 0px !important;
   padding-left: 0px !important;
+  flex: 0 0 auto;
+  width: auto !important;
   min-width:40px;
+  white-space: nowrap;
 }
 
 /* =====================================================================

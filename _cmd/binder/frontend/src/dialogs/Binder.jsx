@@ -10,6 +10,7 @@ import AuthFields from "../components/AuthFields";
 import { GetConfig, EditConfig, GetUserInfo, EditUserInfo, GetAllowedCDNs, IsBinderTrusted, SetBinderTrusted } from "../../bindings/binder/api/app";
 import PluginSetting from "./PluginSetting";
 import RootFileSetting from "./RootFileSetting";
+import UnreferencedSetting from "./UnreferencedSetting";
 import MarkedScript from "../components/editor/engines/Marked";
 import MermaidScript from "../components/editor/engines/Mermaid";
 import Scripter from "../components/editor/engines/Scripter";
@@ -28,12 +29,13 @@ const MENU_ITEMS_KEYS = [
   { key: "script", labelKey: "binder.script" },
   { key: "plugin", labelKey: "plugin.title" },
   { key: "rootfile", labelKey: "rootFile.title" },
+  { key: "unreferenced", labelKey: "unreferenced.title" },
 ];
 
 /**
  * バインダーのメタデータを表示・編集
  */
-function Binder({ isModal, ...props }) {
+function Binder({ isModal, onClose, ...props }) {
 
   const evt = useContext(EventContext);
   const { showError } = useDialogMessage();
@@ -430,6 +432,10 @@ function Binder({ isModal, ...props }) {
 
         {activeSection === "rootfile" && (
           <RootFileSetting />
+        )}
+
+        {activeSection === "unreferenced" && (
+          <UnreferencedSetting onClose={onClose} />
         )}
 
         {activeSection === "userinfo" && (

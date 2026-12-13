@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/google/uuid"
@@ -167,14 +168,38 @@ func ResolveAgent(binderDir string) *Agent {
 	return agents[0]
 }
 
+// AgentDir は、Binder から頼むときにエージェントへ読ませるフォルダ 1 つ。
+// Description は、そのフォルダが何かの説明（例: このバインダーで書いているアプリのソース）。頼むときに前置きでパスと一緒に渡す
+type AgentDir struct {
+	Path        string `json:"path"`
+	Description string `json:"description,omitempty"`
+}
+
+// UnmarshalJSON は、パスの文字列だけで持っていたころ（2026-12-12 まで）の setting.json も読む。
+// 次に保存したときから新しい形で書く。
+func (d *AgentDir) UnmarshalJSON(data []byte) error {
+	var p string
+	if err := json.Unmarshal(data, &p); err == nil {
+		*d = AgentDir{Path: p}
+		return nil
+	}
+	type plain AgentDir
+	var v plain
+	if err := json.Unmarshal(data, &v); err != nil {
+		return xerrors.Errorf("json.Unmarshal() error: %w", err)
+	}
+	*d = AgentDir(v)
+	return nil
+}
+
 // GetAgentDirs は binderDir のバインダーで、エージェントへ読ませるフォルダを返す。無ければ空。
-func GetAgentDirs(binderDir string) []string {
+func GetAgentDirs(binderDir string) []AgentDir {
 	dirs := Get().AgentDirs[binderDir]
-	return append([]string{}, dirs...)
+	return append([]AgentDir{}, dirs...)
 }
 
 // SaveAgentDirs は binderDir のバインダーで、エージェントへ読ませるフォルダを保存する。空なら消す。
-func SaveAgentDirs(binderDir string, dirs []string) error {
+func SaveAgentDirs(binderDir string, dirs []AgentDir) error {
 	if binderDir == "" {
 		return nil
 	}
@@ -186,9 +211,9 @@ func SaveAgentDirs(binderDir string, dirs []string) error {
 		delete(obj.AgentDirs, binderDir)
 	} else {
 		if obj.AgentDirs == nil {
-			obj.AgentDirs = map[string][]string{}
+			obj.AgentDirs = map[string][]AgentDir{}
 		}
-		obj.AgentDirs[binderDir] = append([]string{}, dirs...)
+		obj.AgentDirs[binderDir] = append([]AgentDir{}, dirs...)
 	}
 	return obj.save()
 }

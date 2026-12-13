@@ -48,6 +48,13 @@ class MermaidScript {
 
   static _vendorUrl = null;
   static _vendorVersion = null;
+  // init() の多重実行を防ぐための in-flight Promise（Marked と同じ）。
+  // 先読み・エディタの候補（getDiagramTypes）・初回 parse() が重なっても、5MB ある本体を 1 回だけ読む
+  static _initPromise = null;
+  // reset() のたびに進める。読み込み中に reset() されたら、その読み込みの結果は使わない
+  static _epoch = 0;
+  // 今の mermaid を読むときに指定した URL（ベンダー版なら null）。init() / loadAndValidate() が記録する
+  static _requestedUrl = null;
 
   /**
    * ベンダー JS の URL を設定する（アプリ起動時に一度呼ぶ）
@@ -76,7 +83,43 @@ class MermaidScript {
 
   static reset() {
     delete globalThis.mermaid;
+    MermaidScript._initPromise = null;
+    MermaidScript._epoch++;
+    MermaidScript._requestedUrl = null;
     invalidateSvgCache();
+  }
+
+  /** reset() のたびに進む番号。各アプリの init が、読み込み中に reset() されたかを確かめるのに使う */
+  static getEpoch() {
+    return MermaidScript._epoch;
+  }
+
+  /** 読み込み中（init() が終わっていない）なら true */
+  static isLoading() {
+    return MermaidScript._initPromise !== null;
+  }
+
+  /** 今の mermaid を読むときに指定した URL（ベンダー版なら null） */
+  static getRequestedUrl() {
+    return MermaidScript._requestedUrl;
+  }
+
+  /**
+   * 未ロードなら init() を一度だけ実行する（多重実行は in-flight Promise で共有）。
+   * 先読み・候補の取得・parse() のどこから呼んでも、本体を二重に読まない。
+   * @param {string} [url] CDN URL（省略時は各アプリの init が決める）
+   * @param {object} [opts] mermaid.initialize に渡すオプション
+   * @returns {Promise<void>}
+   */
+  static ensureInit(url, opts) {
+    if (globalThis.mermaid !== undefined) return Promise.resolve();
+    if (!this._initPromise) {
+      const p = Promise.resolve(this.init(url, opts)).finally(() => {
+        if (MermaidScript._initPromise === p) MermaidScript._initPromise = null;
+      });
+      MermaidScript._initPromise = p;
+    }
+    return MermaidScript._initPromise;
   }
 
   /**
@@ -88,6 +131,7 @@ class MermaidScript {
     if (globalThis.mermaid !== undefined) {
       return;
     }
+    const epoch = MermaidScript._epoch;
 
     var mermaid = null;
     if (url) {
@@ -100,8 +144,16 @@ class MermaidScript {
       mermaid = await Scripter.loadScript(MermaidScript._vendorUrl, Name);
     }
 
+    // 読んでいる間に reset() された（バインダーを切り替えた）。前のバインダーの設定で読んだものなので使わない。
+    // ベンダー版（UMD）は読み込んだ時点で globalThis.mermaid に入るので、自分が入れたものなら外す
+    if (epoch !== MermaidScript._epoch) {
+      if (globalThis.mermaid === mermaid) delete globalThis.mermaid;
+      return;
+    }
+
     mermaid.initialize(opts || DefaultOpts);
     globalThis.mermaid = mermaid;
+    MermaidScript._requestedUrl = url || null;
     invalidateSvgCache();
   }
 
@@ -129,7 +181,8 @@ class MermaidScript {
    * @returns {{ success: boolean }}
    */
   static async loadAndValidate(url) {
-    delete globalThis.mermaid;
+    // 読み込み中の init() があれば、その結果は使わない
+    MermaidScript.reset();
 
     var mermaid = null;
     if (url) {
@@ -141,6 +194,7 @@ class MermaidScript {
     }
     mermaid.initialize(DefaultOpts);
     globalThis.mermaid = mermaid;
+    MermaidScript._requestedUrl = url || null;
     invalidateSvgCache();
     return { success };
   }
@@ -176,7 +230,7 @@ class MermaidScript {
     if (!txt || !txt.trim()) return false;
     try {
       if (!this.isExists()) {
-        await this.init(null, DefaultOpts);
+        await this.ensureInit(null, DefaultOpts);
       }
       globalThis.mermaid.detectType(txt);
       return true;
@@ -194,7 +248,7 @@ class MermaidScript {
    */
   static async getDiagramTypes(knownKeywords = []) {
     if (!this.isExists()) {
-      await this.init(null, DefaultOpts);
+      await this.ensureInit(null, DefaultOpts);
     }
     const m = globalThis.mermaid;
     if (!m?.detectType) return [];
@@ -257,7 +311,7 @@ class MermaidScript {
         return;
       }
 
-      this.init(null, DefaultOpts).then(() => {
+      this.ensureInit(null, DefaultOpts).then(() => {
         func();
       }).catch((err) => {
         rej(err);
