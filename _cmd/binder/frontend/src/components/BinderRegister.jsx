@@ -1,5 +1,4 @@
 import { useState, useEffect, useContext } from "react";
-import { useNavigate } from "react-router";
 
 import { SelectDirectory } from "../../bindings/main/window";
 import { CreateBinder, GetGit, GetInstallPresets } from "../../bindings/binder/api/app";
@@ -20,7 +19,6 @@ import { useTranslation } from 'react-i18next';
 function BinderRegister(props) {
 
   const evt = useContext(EventContext);
-  const nav = useNavigate();
   const [dir, setDir] = useState("");
   const [name, setName] = useState("");
   const [branch, setBranch] = useState("main");
@@ -50,13 +48,9 @@ function BinderRegister(props) {
       return;
     }
 
-    //インストールを別にする
-    CreateBinder(dir, name, templateType).then((href) => {
-
-      evt.changeAddress(href);
-      //TODO Binder変更通知
-      nav("/note/index");
-
+    // 作ったら、ほかのバインダーと同じ経路で開く（App の openBinder。画面の状態を切り替えて Index へ移る）
+    CreateBinder(dir, name, templateType).then(() => {
+      evt.openBinder(dir);
     }).catch( (err)=> {
       evt.showErrorMessage(err);
     })
