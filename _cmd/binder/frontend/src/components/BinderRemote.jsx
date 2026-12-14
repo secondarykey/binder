@@ -1,5 +1,4 @@
 import { useEffect, useState, useContext } from "react";
-import { useNavigate } from "react-router";
 
 import { CreateRemoteBinder, GetGit, ListRemoteBranches } from "../../bindings/binder/api/app";
 import { SelectDirectory } from "../../bindings/main/window";
@@ -28,7 +27,6 @@ import { useTranslation } from 'react-i18next';
 function BinderRemote(props) {
 
   const evt = useContext(EventContext)
-  const nav = useNavigate();
   const { t } = useTranslation();
 
   const [remote, setRemote] = useState("");
@@ -120,13 +118,9 @@ function BinderRemote(props) {
       bytes: Array.from(new TextEncoder().encode(sshKey)),
     };
 
+    // 取ってきたら、ほかのバインダーと同じ経路で開く（App の openBinder。古い版なら移行を確かめてから Index へ移る）
     CreateRemoteBinder(remote, dir, branch, workBranch, info, save).then(() => {
-
-      //TODO アドレス変更通知
-
-      //開く
-      nav("/binder/");
-
+      evt.openBinder(dir);
     }).catch((err) => {
       evt.showErrorMessage(err);
     })
