@@ -35,6 +35,11 @@ var reservedRootNames = map[string]bool{
 	DBDir:          true,
 }
 
+// IsReservedRootName はルート直下の予約名かどうかを返す（バインダーの中身を外から見る setup の書き出しで使う）。
+func IsReservedRootName(name string) bool {
+	return isReservedRootName(name)
+}
+
 // isReservedRootName はルート直下の予約名かどうかを返す。
 // Windows のファイルシステムは大文字小文字を区別しないため小文字で比較する。
 func isReservedRootName(name string) bool {

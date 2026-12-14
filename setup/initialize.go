@@ -14,16 +14,11 @@ import (
 
 // initialize はマニフェストからサンプルデータ（テンプレート・ノート・ダイアグラム・アセット）を作成する。
 // db.Instance と fs.FileSystem を直接操作するため、Binder に依存しない。
-func initialize(f *fs.FileSystem, inst *db.Instance, name string, installType string) error {
-
-	m, err := loadInstallManifest(installType)
-	if err != nil {
-		return xerrors.Errorf("loadInstallManifest() error: %w", err)
-	}
+func initialize(f *fs.FileSystem, inst *db.Instance, m *installManifest) error {
 
 	op := newOp("user")
 
-	err = initializeTemplate(f, inst, op, m)
+	err := initializeTemplate(f, inst, op, m)
 	if err != nil {
 		return xerrors.Errorf("initializeTemplate() error: %w", err)
 	}
@@ -103,9 +98,10 @@ func createStructure(inst *db.Instance, op db.Op, id, parentId, typ, name, detai
 func initializeTemplate(f *fs.FileSystem, inst *db.Instance, op db.Op, m *installManifest) error {
 	for _, t := range m.Templates {
 		jt := &entity.Template{
-			Id:   t.Id,
-			Typ:  t.Type,
-			Name: t.Name,
+			Id:     t.Id,
+			Typ:    t.Type,
+			Name:   t.Name,
+			Detail: t.Detail,
 		}
 
 		// テンプレートファイルを作成
@@ -211,7 +207,10 @@ func initializeDiagram(f *fs.FileSystem, inst *db.Instance, op db.Op, m *install
 		} else {
 			jd.Id = generateId()
 		}
-		jd.Alias = jd.Id
+		jd.Alias = d.Alias
+		if jd.Alias == "" {
+			jd.Alias = jd.Id
+		}
 
 		fn, err := f.CreateDiagramFile(jd)
 		if err != nil {
@@ -224,7 +223,7 @@ func initializeDiagram(f *fs.FileSystem, inst *db.Instance, op db.Op, m *install
 			return xerrors.Errorf("db.InsertDiagram(%s) error: %w", d.Name, err)
 		}
 
-		err = createStructure(inst, op, jd.Id, jd.ParentId, "diagram", jd.Name, "", jd.Alias, d.Private)
+		err = createStructure(inst, op, jd.Id, jd.ParentId, "diagram", jd.Name, d.Detail, jd.Alias, d.Private)
 		if err != nil {
 			return xerrors.Errorf("createStructure(%s) error: %w", d.Name, err)
 		}
@@ -279,7 +278,7 @@ func initializeAsset(f *fs.FileSystem, inst *db.Instance, op db.Op, m *installMa
 			return xerrors.Errorf("db.InsertAsset(%s) error: %w", a.Name, err)
 		}
 
-		err = createStructure(inst, op, ja.Id, ja.ParentId, "asset", ja.Name, "", ja.Alias, a.Private)
+		err = createStructure(inst, op, ja.Id, ja.ParentId, "asset", ja.Name, a.Detail, ja.Alias, a.Private)
 		if err != nil {
 			return xerrors.Errorf("createStructure(%s) error: %w", a.Name, err)
 		}
