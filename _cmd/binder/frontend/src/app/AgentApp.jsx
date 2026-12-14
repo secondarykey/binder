@@ -243,14 +243,14 @@ function AgentName({ name, running }) {
 }
 
 /**
- * 返事の下に置く段。返ってきた時刻・かかった時間とコピーのボタン（自分の言葉の吹き出しの下と同じ並び）
+ * 返事の下に置く段。コピーのボタンと、返ってきた時刻・かかった時間（自分の言葉の吹き出しの下と同じく右寄せで、同じ並び）
  */
 function ReplyMeta({ meta, copyText }) {
   if (!meta && !copyText) return null;
   return (
     <div className="agentReplyMeta">
-      {meta && <span className="agentTime">{meta}</span>}
       {copyText && <CopyButton text={copyText} />}
+      {meta && <span className="agentTime">{meta}</span>}
     </div>
   );
 }

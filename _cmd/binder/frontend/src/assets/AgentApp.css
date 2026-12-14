@@ -89,10 +89,11 @@
     min-width: 0;
 }
 
-/* 返事の下の段（時刻・かかった時間・コピー）。本文と同じく名前の字の頭に揃える */
+/* 返事の下の段（コピー・時刻・かかった時間）。自分の言葉の下の段と同じく右に寄せる */
 .agentReplyMeta {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 4px;
     padding-left: 22px;
 }
@@ -285,10 +286,12 @@
   gap: 4px;
 }
 
+/* 吹き出しに付きすぎないよう、少し間をあける */
 .agentUserMeta {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-top: 4px;
 }
 
 /* 発言のコピーのボタン。ふだんは隠し、発言にカーソルを当てたとき・押した直後だけ見せる */
