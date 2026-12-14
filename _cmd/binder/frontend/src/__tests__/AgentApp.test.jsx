@@ -97,11 +97,16 @@ describe('AgentApp', () => {
     await screen.findByText('ok');
     const names = [...list.querySelectorAll('.agentNameText')].map((e) => e.textContent);
     expect(names).toEqual(['Claude']);
-    // 自分の言葉の下に送った時刻、返事の名前の横に返ってきた時刻とかかった時間
+    // 自分の言葉の下に送った時刻、返事の下に返ってきた時刻とかかった時間とコピー（名前は頭のまま、横には出さない）
     const times = [...list.querySelectorAll('.agentTime')].map((e) => e.textContent);
     expect(times).toHaveLength(2);
     expect(times[0]).toMatch(/^\d{1,2}:\d{2}$/);
     expect(times[1]).toMatch(/^\d{1,2}:\d{2} · \d+:\d{2}$/);
+    const turn = list.querySelector('.agentTurn');
+    expect(turn.querySelector('.agentName .agentTime')).toBeNull();
+    expect(turn.lastElementChild).toHaveClass('agentReplyMeta');
+    expect(turn.lastElementChild.querySelector('.agentTime')).toHaveTextContent(times[1]);
+    expect(within(turn.lastElementChild).getByRole('button', { name: 'copy' })).toBeInTheDocument();
   });
 
   it('前の会話の記録の時刻を、自分の言葉と返事に出す', async () => {

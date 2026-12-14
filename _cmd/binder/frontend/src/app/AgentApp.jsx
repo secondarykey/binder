@@ -182,7 +182,7 @@ export function formatTime(ms, now = Date.now()) {
 }
 
 /**
- * 返事の頭に名前と並べる文。返ってきた時刻と、すぐ前の頼んだ文からかかった時間（どちらも分かるときだけ）
+ * 返事の下に出す文。返ってきた時刻と、すぐ前の頼んだ文からかかった時間（どちらも分かるときだけ）
  */
 export function replyMeta(reply, prev, now = Date.now()) {
   if (reply?.time == null) return "";
@@ -233,11 +233,22 @@ function AgentReply({ text, render }) {
 /**
  * 返事の頭に置く、話している AI アシスタントの名前。返事を待っている間は印をゆっくり明滅させる
  */
-function AgentName({ name, meta, running, copyText }) {
+function AgentName({ name, running }) {
   return (
     <div className="agentName">
       <AutoAwesomeIcon className={running ? "agentMark running" : "agentMark"} />
       <span className="agentNameText">{name}</span>
+    </div>
+  );
+}
+
+/**
+ * 返事の下に置く段。返ってきた時刻・かかった時間とコピーのボタン（自分の言葉の吹き出しの下と同じ並び）
+ */
+function ReplyMeta({ meta, copyText }) {
+  if (!meta && !copyText) return null;
+  return (
+    <div className="agentReplyMeta">
       {meta && <span className="agentTime">{meta}</span>}
       {copyText && <CopyButton text={copyText} />}
     </div>
@@ -646,16 +657,18 @@ function AgentApp() {
               </Box>
             </Box>
           )
-          // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）
+          // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）。
+          // 時刻・かかった時間・コピーは、自分の言葉と同じく下に置く
           : (
             <Box key={i} className="agentTurn">
-              <AgentName name={agentName} meta={replyMeta(m, messages[i - 1])} copyText={m.text} />
+              <AgentName name={agentName} />
               <Box data-role="agent" className="agentBody">
                 {m.status && (
                   <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
                 )}
                 {m.text && <AgentReply text={m.text} render={render} />}
               </Box>
+              <ReplyMeta meta={replyMeta(m, messages[i - 1])} copyText={m.text} />
             </Box>
           )))}
         {running && (

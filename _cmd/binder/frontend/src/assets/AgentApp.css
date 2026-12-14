@@ -89,6 +89,14 @@
     min-width: 0;
 }
 
+/* 返事の下の段（時刻・かかった時間・コピー）。本文と同じく名前の字の頭に揃える */
+.agentReplyMeta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 22px;
+}
+
 /* やり取りと入力欄の間のスプリットバー（エディタの #splitter と同じ見せ方を縦向きに）。
    ふだんは真ん中の 1px の線だけ見せ、カーソルを当てると色と点を出す */
 #agentSplitter {
