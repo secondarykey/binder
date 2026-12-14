@@ -11,17 +11,22 @@ import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutl
 import PushPinIcon from '@mui/icons-material/PushPin';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CheckIcon from '@mui/icons-material/Check';
 
 import { Browser, Events, Window } from '@wailsio/runtime';
 import {
   RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
-  GetAgentConversation, EndAgentConversation,
+  GetAgentConversation, EndAgentConversation, AttachAgentFiles, AttachAgentData, RemoveAgentFile,
 } from '../../bindings/binder/api/app';
-import { SelectFolder } from '../../bindings/main/window';
+import { SelectFolder, SelectFiles } from '../../bindings/main/window';
 import { request, AgentHandover, AgentReload, AgentEnd } from '../agentBridge';
 import { parseError } from '../error';
-import { loadMarked, createMarkdown } from '../agentMarkdown';
+import { loadMarked, createMarkdown, agentCodeText } from '../agentMarkdown';
 import { agentLabel, defaultAgentIndex } from '../agentName';
+import { copyClipboard } from '../clipboard';
 
 import '../assets/App.css';
 import '../assets/AgentApp.css';
@@ -74,8 +79,92 @@ function withTime(m, ms) {
 /** やり取りの記録（GetAgentConversation）を画面のやり取りにする */
 export function conversationMessages(conv, t) {
   return (conv?.messages || []).map((m) => withTime(
-    m.role === 'agent' ? agentMessage(m, t) : { role: 'user', text: m.text || "" },
+    m.role === 'agent' ? agentMessage(m, t) : userMessage(m.text, (m.files || []).map((p) => ({ path: p, name: dirLabel(p) }))),
     parseTime(m.time)));
+}
+
+/** 自分の言葉。添付したファイル（{ path, name }）があれば持たせる */
+function userMessage(text, files) {
+  const m = { role: 'user', text: text || "" };
+  return files?.length > 0 ? { ...m, files } : m;
+}
+
+/** 添付のバイト数を 12 KB のように出す */
+export function formatSize(n) {
+  if (!(n >= 0)) return "";
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const PASTE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' };
+
+/**
+ * 貼り付けたファイル（クリップボードの画像は名前が image.png に決まっている）に付ける名前。
+ * 貼り付けた画像は pasted-20261214-153012.png のように時刻で分ける。名前のあるファイルはそのまま
+ */
+export function pastedName(file, now = new Date()) {
+  const name = file?.name || "";
+  if (name && name !== 'image.png') return name;
+  const d = now;
+  const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+  return `pasted-${stamp}.${PASTE_EXT[file?.type] || 'png'}`;
+}
+
+/** File の中身を Base64 で読む（AttachAgentData に渡す） */
+function readBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+// コピーしたあと、印（チェック）を出しておく時間
+const COPIED_MS = 1500;
+
+/**
+ * 発言をコピーするボタン。返事は描いた見た目ではなく、元の Markdown のまま写す。
+ * ふだんは薄く、発言にカーソルを当てると見せる（CSS の .agentCopy）
+ */
+function CopyButton({ text }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState("");
+  const timerRef = useRef(null);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+  const handleCopy = () => {
+    copyClipboard(text).then(() => setState("copied")).catch(() => setState("failed")).finally(() => {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setState(""), COPIED_MS);
+    });
+  };
+  const title = state === "copied" ? t("agent.copied") : state === "failed" ? t("agent.copyFailed") : t("agent.copy");
+  return (
+    <Tooltip title={title}>
+      <IconButton size="small" aria-label="copy" className={state ? "agentCopy shown" : "agentCopy"} onClick={handleCopy}>
+        {state === "copied" ? <CheckIcon sx={{ fontSize: '14px' }} /> : <ContentCopyIcon sx={{ fontSize: '14px' }} />}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/** 添付したファイルの札。onDelete があれば × で外せる */
+function FileChip({ file, onDelete }) {
+  const size = formatSize(file.size);
+  return (
+    <Tooltip title={size ? `${file.name} (${size})` : file.name}>
+      <Chip size="small" variant="outlined" label={file.name} aria-label={file.name}
+        icon={<InsertDriveFileOutlinedIcon />}
+        onDelete={onDelete}
+        className="agentFileChip"
+        sx={{
+          height: '20px', maxWidth: '220px', fontSize: '11px', color: 'var(--text-muted)', borderColor: 'var(--border-subtle)',
+          '& .MuiChip-icon': { fontSize: '14px', color: 'var(--text-muted)' },
+          '& .MuiChip-deleteIcon': { fontSize: '14px', color: 'var(--text-muted)' },
+        }} />
+    </Tooltip>
+  );
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -115,6 +204,16 @@ const AgentFocus = "binder:agent:focus";
  */
 function AgentReply({ text, render }) {
   const handleClick = (e) => {
+    // コードブロックのコピーのボタン（agentMarkdown.js が置く）。中身だけを写し、しばらくチェックの印にする
+    const copy = e.target.closest?.('.agentCodeCopy');
+    if (copy) {
+      e.preventDefault();
+      copyClipboard(agentCodeText(copy)).then(() => {
+        copy.classList.add('copied');
+        setTimeout(() => copy.classList.remove('copied'), COPIED_MS);
+      }).catch(() => {});
+      return;
+    }
     const a = e.target.closest?.('a');
     if (!a) return;
     e.preventDefault();
@@ -134,12 +233,13 @@ function AgentReply({ text, render }) {
 /**
  * 返事の頭に置く、話している AI アシスタントの名前。返事を待っている間は印をゆっくり明滅させる
  */
-function AgentName({ name, meta, running }) {
+function AgentName({ name, meta, running, copyText }) {
   return (
     <div className="agentName">
       <AutoAwesomeIcon className={running ? "agentMark running" : "agentMark"} />
       <span className="agentNameText">{name}</span>
       {meta && <span className="agentTime">{meta}</span>}
+      {copyText && <CopyButton text={copyText} />}
     </div>
   );
 }
@@ -176,6 +276,13 @@ function AgentApp() {
   // 1 つ以上あればタイトルに出して選べる（1 つでも、何で動くかが見えるように出す）。選んだものはこの PC のアプリ設定に保存する（バインダーには残さない）
   const [agents, setAgents] = useState([]);
   const [agentId, setAgentId] = useState("");
+  // 次に送る 1 通に添付するファイル（Go が会話の添付のフォルダへ写したもの）。{ path, name, size }
+  const [files, setFiles] = useState([]);
+  // 返事を待っている間か（落とした・貼り付けたファイルを受けない。入力欄と同じく、送り終えてから次の添付）
+  const runningRef = useRef(false);
+  // 写している最中の数（その間は送らない）
+  const [attaching, setAttaching] = useState(0);
+  const [filesError, setFilesError] = useState("");
   // 会話の 2 通目からか（続けるときの引数で起動する）。前の会話の記録があれば、開いたときから続き
   const startedRef = useRef(false);
   // 前の会話の記録を読む Promise。送るときは読み終えるのを待つ（読む前に送ると、新しい会話で前の記録を置き換えてしまう）
@@ -220,7 +327,7 @@ function AgentApp() {
   };
 
   useEffect(() => {
-    loadMarked().then((m) => setRender(() => createMarkdown(m))).catch(() => {});
+    loadMarked().then((m) => setRender(() => createMarkdown(m, t("agent.copy")))).catch(() => {});
     GetAgentDirs().then((d) => setDirs(d || [])).catch(() => {});
     // 前の会話（ウィンドウを閉じても、起動し直しても残っている）。読めなければ新しい会話から
     // 読み終える前に送ったものは、前のやり取りの後ろに並べる
@@ -273,6 +380,51 @@ function AgentApp() {
     }).catch((err) => setDirsError(parseError(err).body || String(err)));
   };
 
+  // 添付を写してもらい、次に送る 1 通の札に並べる。attach は写す呼び出し（AttachAgentFiles など）
+  const addFiles = (attach) => {
+    setFilesError("");
+    setAttaching((n) => n + 1);
+    return Promise.resolve().then(attach).then((list) => {
+      const added = (Array.isArray(list) ? list : [list]).filter(Boolean);
+      if (added.length > 0) setFiles((prev) => [...prev, ...added]);
+    }).catch((err) => setFilesError(parseError(err).body || String(err)))
+      .finally(() => setAttaching((n) => n - 1));
+  };
+
+  const attachPaths = (paths) => {
+    if (!paths?.length || runningRef.current) return;
+    addFiles(() => AttachAgentFiles(paths));
+  };
+
+  const handleSelectFiles = () => {
+    SelectFiles().then((paths) => attachPaths(paths))
+      .catch((err) => setFilesError(parseError(err).body || String(err)));
+  };
+
+  const handleRemoveFile = (file) => {
+    setFiles((prev) => prev.filter((f) => f.path !== file.path));
+    RemoveAgentFile(file.path).catch(() => {});
+  };
+
+  // ウィンドウに落としたファイル（Go の WindowFilesDropped が送る。data-file-drop-target の上に落としたものだけ）
+  useEffect(() => Events.On("binder:agent:files", (event) => {
+    const paths = Array.isArray(event?.data) ? event.data : [];
+    attachPaths(paths.filter((p) => typeof p === 'string'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+
+  // 入力欄に貼り付けたファイル（クリップボードの画像など）。文字も一緒にあるときは、いつもの貼り付け（文字）にする
+  const handlePaste = (e) => {
+    const cd = e.clipboardData;
+    const list = Array.from(cd?.files || []);
+    if (list.length === 0 || cd.getData?.('text/plain') || runningRef.current) return;
+    e.preventDefault();
+    const now = new Date();
+    for (const f of list) {
+      addFiles(() => readBase64(f).then((data) => AttachAgentData(pastedName(f, now), data)));
+    }
+  };
+
   // フォルダの説明（何のデータか）を保存する。頼むときにパスと一緒にエージェントへ渡す（Go の agentPrompt）
   const handleSaveDirDescription = () => {
     const edit = dirEdit;
@@ -321,6 +473,7 @@ function AgentApp() {
   const push = (m) => setMessages((prev) => [...prev, m]);
 
   const changeRunning = (v) => {
+    runningRef.current = v;
     setRunning(v);
     clearInterval(timerRef.current);
     if (v) {
@@ -332,10 +485,14 @@ function AgentApp() {
 
   const handleSend = async () => {
     const text = prompt.trim();
-    if (!text || running) return;
+    if (!text || running || attaching > 0) return;
+    // 添付はこの 1 通に付ける。CLI に渡らなかったとき（切り替えられない・起動できない）は次に送る分へ戻す
+    const sending = files;
     // 時刻は Go の記録とは別にこの画面で取る（記録と数秒ずれることはあるが、開き直すと記録の時刻になる）
-    push({ role: 'user', text, time: Date.now() });
+    push({ ...userMessage(text, sending), time: Date.now() });
     setPrompt("");
+    setFiles([]);
+    setFilesError("");
     setStopping(false);
     changeRunning(true);
     try {
@@ -344,11 +501,19 @@ function AgentApp() {
       // 読み取り専用にしてもらい（済んでいれば何もしない）、メインウィンドウで見ているものを受け取る
       const hand = await request(AgentHandover);
       if (!hand.ok) {
+        setFiles((prev) => [...sending, ...prev]);
         push({ role: 'agent', text: '', status: t("agent.handoverFailed"), time: Date.now() });
         return;
       }
       const target = hand.target || {};
-      const res = await RunAgent(text, target.mode ?? "", target.id ?? "", target.selection ?? "", startedRef.current);
+      let res;
+      try {
+        res = await RunAgent(text, target.mode ?? "", target.id ?? "", target.selection ?? "", startedRef.current,
+          sending.map((f) => f.path));
+      } catch (err) {
+        setFiles((prev) => [...sending, ...prev]);
+        throw err;
+      }
       startedRef.current = true;
       push(withTime(agentMessage(res, t), Date.now()));
 
@@ -373,6 +538,9 @@ function AgentApp() {
     Events.Emit(AgentEnd);
     startedRef.current = false;
     setMessages([]);
+    // 添付のフォルダは記録と一緒に消える（まだ送っていない添付も）
+    setFiles([]);
+    setFilesError("");
     EndAgentConversation().catch((err) => push({ role: 'agent', text: '', status: parseError(err).body || String(err) }));
   };
 
@@ -391,7 +559,8 @@ function AgentApp() {
   const agentName = currentAgent ? agentLabel(currentAgent, t) : t("agent.title");
 
   return (
-    <div id="AgentApp" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
+    // ウィンドウのどこに落としてもファイルを添付する（Wails は data-file-drop-target の上に落としたものだけを Go へ渡す）
+    <div id="AgentApp" data-file-drop-target="" style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-app)', color: 'var(--text-primary)' }}>
       <Toolbar id="agentTitle" className="binderTitle" variant="dense" onDoubleClick={() => Window.ToggleMaximise()}>
         <Typography variant="body2" noWrap>{t("agent.title")}</Typography>
         {agents.length > 0 && (
@@ -465,13 +634,22 @@ function AgentApp() {
                   {m.text}
                 </Typography>
               </Box>
-              {m.time != null && <span className="agentTime">{formatTime(m.time)}</span>}
+              {/** 添付したファイルは吹き出しの下に札で */}
+              {m.files?.length > 0 && (
+                <Box className="agentUserFiles">
+                  {m.files.map((f) => <FileChip key={f.path} file={f} />)}
+                </Box>
+              )}
+              <Box className="agentUserMeta">
+                <CopyButton text={m.text} />
+                {m.time != null && <span className="agentTime">{formatTime(m.time)}</span>}
+              </Box>
             </Box>
           )
           // 返事は吹き出しにせず、名前を頭に置いて全幅の地の文で（長い Markdown が窮屈にならないように）
           : (
             <Box key={i} className="agentTurn">
-              <AgentName name={agentName} meta={replyMeta(m, messages[i - 1])} />
+              <AgentName name={agentName} meta={replyMeta(m, messages[i - 1])} copyText={m.text} />
               <Box data-role="agent" className="agentBody">
                 {m.status && (
                   <Typography variant="body2" sx={{ color: 'var(--accent-red)', mb: m.text ? 0.5 : 0 }}>{m.status}</Typography>
@@ -495,6 +673,16 @@ function AgentApp() {
       <div ref={splitterRef} id="agentSplitter" data-testid="agent-splitter"
         onPointerDown={handleSplitDown} onPointerMove={handleSplitMove} onPointerUp={handleSplitUp} onPointerCancel={handleSplitUp}
         onDoubleClick={() => setInputHeight(null)} />
+
+      {/** 次に送る 1 通に添付するファイル（あるときだけ。× で外す） */}
+      {(files.length > 0 || attaching > 0 || filesError) && (
+        <Box data-testid="agent-files"
+          sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, px: 1.5, pt: 0.5, flexShrink: 0 }}>
+          {files.map((f) => <FileChip key={f.path} file={f} onDelete={() => handleRemoveFile(f)} />)}
+          {attaching > 0 && <CircularProgress size={12} sx={{ color: 'var(--text-muted)' }} />}
+          {filesError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{filesError}</Typography>}
+        </Box>
+      )}
 
       {/** 読ませるフォルダ（入力欄の上に、名前の札で控えめに並べる。カーソルを当てるとフルパス） */}
       <Box data-testid="agent-dirs"
@@ -521,6 +709,14 @@ function AgentApp() {
           <IconButton size="small" aria-label="add" onClick={handleAddDir} sx={{ p: '2px', color: 'var(--text-muted)' }}>
             <CreateNewFolderOutlinedIcon sx={{ fontSize: '16px' }} />
           </IconButton>
+        </Tooltip>
+        <Tooltip title={t("agent.attach")}>
+          <span>
+            <IconButton size="small" aria-label="attach" onClick={handleSelectFiles} disabled={running}
+              sx={{ p: '2px', color: 'var(--text-muted)' }}>
+              <AttachFileIcon sx={{ fontSize: '16px', transform: 'rotate(45deg)' }} />
+            </IconButton>
+          </span>
         </Tooltip>
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
@@ -579,6 +775,7 @@ function AgentApp() {
             e.preventDefault();
             handleSend();
           }}
+          onPaste={handlePaste}
           onCompositionStart={() => { composingRef.current = true; }}
           onCompositionEnd={() => { composingRef.current = false; }}
           inputProps={{ 'aria-label': t("agent.prompt") }}
@@ -603,7 +800,7 @@ function AgentApp() {
         ) : (
           <Tooltip title={t("agent.run")}>
             <span className="agentPromptAction">
-              <IconButton aria-label="send" className="agentRoundButton" onClick={handleSend} disabled={!prompt.trim()}>
+              <IconButton aria-label="send" className="agentRoundButton" onClick={handleSend} disabled={!prompt.trim() || attaching > 0}>
                 <KeyboardReturnIcon />
               </IconButton>
             </span>

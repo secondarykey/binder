@@ -11,3 +11,13 @@ type AgentResult struct {
 	// Stopped は StopAgent で止めたか
 	Stopped bool `json:"stopped"`
 }
+
+// AgentFile は、AI アシスタントに渡すために会話の添付のフォルダへ写したファイル（api.AttachAgentFiles）。
+type AgentFile struct {
+	// Path は写したファイルのパス（RunAgent の files に渡す）
+	Path string `json:"path"`
+	// Name はファイル名（重なってずらしたときは、ずらした名前）
+	Name string `json:"name"`
+	// Size はバイト数
+	Size int64 `json:"size"`
+}

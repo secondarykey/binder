@@ -262,3 +262,84 @@
   border: none;
   border-top: 1px solid var(--border-primary);
 }
+
+/* ファイルを落とせる（ウィンドウ全体が data-file-drop-target）。重ねている間は枠で知らせる */
+#AgentApp.file-drop-target-active {
+  outline: 2px dashed var(--accent-blue);
+  outline-offset: -4px;
+}
+
+/* 自分の言葉に添付したファイルの札と、コピーのボタン・時刻の段 */
+.agentUserFiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.agentUserMeta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 発言のコピーのボタン。ふだんは隠し、発言にカーソルを当てたとき・押した直後だけ見せる */
+.agentCopy.MuiIconButton-root {
+  padding: 2px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.agentTurn:hover .agentCopy,
+.agentUserTurn:hover .agentCopy,
+.agentCopy.shown,
+.agentCopy:focus-visible {
+  opacity: 1;
+}
+
+/* 返事のコードブロック。右上にコピーのボタン（agentMarkdown.js） */
+.agentCode {
+  position: relative;
+}
+
+.agentCodeCopy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  background-color: var(--bg-elevated);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.agentCode:hover .agentCodeCopy,
+.agentCodeCopy.copied,
+.agentCodeCopy:focus-visible {
+  opacity: 1;
+}
+
+.agentCodeCopy:hover {
+  color: var(--text-primary);
+}
+
+.agentCodeCopy svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.agentCodeCopy .agentCodeCopiedIcon,
+.agentCodeCopy.copied .agentCodeCopyIcon {
+  display: none;
+}
+
+.agentCodeCopy.copied .agentCodeCopiedIcon {
+  display: inline;
+}

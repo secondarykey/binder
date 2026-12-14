@@ -785,6 +785,10 @@
         "stop" : "Stop",
         "running" : "Running {{time}}",
         "stopped" : "Stopped",
+        "attach" : "Attach files",
+        "copy" : "Copy",
+        "copied" : "Copied",
+        "copyFailed" : "Could not copy",
         "failed" : "Failed (exit code {{code}})"
     },
     "readOnly" : {
@@ -856,6 +860,7 @@
             "agentRunning" : "The AI Assistant is already running",
             "agentNotHandedOver" : "The binder is still open for editing, so it cannot be handed to the AI Assistant",
             "agentStart" : "The AI Assistant program could not be started. Check the app settings",
+            "agentAttachDir" : "A folder cannot be attached. Add it with \"Add a folder\" instead",
             "uncommitted" : "There are unrecorded changes. Please record them first",
             "noUpdates" : "No changes to record",
             "mergeSourceTooOld" : "The merge source uses a data format that is too old to migrate. Please open it with an older version of the app first"

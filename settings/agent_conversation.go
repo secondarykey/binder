@@ -36,6 +36,8 @@ type AgentMessage struct {
 	Role string `json:"role"`
 	// Text は頼んだ文か、CLI の標準出力
 	Text string `json:"text"`
+	// Files は user のときだけ。その 1 通に添付したファイル（AgentFilesDirPath の下に写したもののパス）
+	Files []string `json:"files,omitempty"`
 	// ErrorOutput・ExitCode・Stopped は agent のときだけ（画面は失敗・止めたときに標準エラーも出す）
 	ErrorOutput string    `json:"errorOutput,omitempty"`
 	ExitCode    int       `json:"exitCode,omitempty"`
@@ -53,9 +55,20 @@ func AgentConversationsDirPath() string {
 	return filepath.Join(DirPath(), AgentConversationsDirName)
 }
 
-func agentConversationPath(binderDir string) string {
+func agentConversationName(binderDir string) string {
 	sum := sha256.Sum256([]byte(binderDir))
-	return filepath.Join(AgentConversationsDirPath(), hex.EncodeToString(sum[:16])+".json")
+	return hex.EncodeToString(sum[:16])
+}
+
+func agentConversationPath(binderDir string) string {
+	return filepath.Join(AgentConversationsDirPath(), agentConversationName(binderDir)+".json")
+}
+
+// AgentFilesDirPath は、binderDir のバインダーの会話で添付したファイルを写しておくフォルダ
+// （~/.binder/conversations/<記録と同じハッシュ>.files）。
+// 続ける会話の 2 通目からも前に添付したものを読めるように、会話の記録と同じだけ残し、「新しい会話」で消す。
+func AgentFilesDirPath(binderDir string) string {
+	return filepath.Join(AgentConversationsDirPath(), agentConversationName(binderDir)+".files")
 }
 
 // GetAgentConversation は binderDir のバインダーの会話の記録を返す。無ければ nil。
@@ -124,7 +137,7 @@ func SaveAgentConversation(binderDir string, c *AgentConversation) error {
 	return xerrors.Errorf("os.Rename() error: %w", renameErr)
 }
 
-// DeleteAgentConversation は binderDir のバインダーの会話の記録を消す（「新しい会話」のボタン）。無ければ何もしない。
+// DeleteAgentConversation は binderDir のバインダーの会話の記録と、添付したファイルを消す（「新しい会話」のボタン）。無ければ何もしない。
 func DeleteAgentConversation(binderDir string) error {
 	if binderDir == "" {
 		return nil
@@ -132,6 +145,10 @@ func DeleteAgentConversation(binderDir string) error {
 	fn := agentConversationPath(binderDir)
 	if err := os.Remove(fn); err != nil && !os.IsNotExist(err) {
 		return xerrors.Errorf("os.Remove(%s) error: %w", fn, err)
+	}
+	files := AgentFilesDirPath(binderDir)
+	if err := os.RemoveAll(files); err != nil {
+		return xerrors.Errorf("os.RemoveAll(%s) error: %w", files, err)
 	}
 	return nil
 }

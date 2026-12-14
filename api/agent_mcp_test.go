@@ -104,7 +104,7 @@ func TestRunAgentMCP(t *testing.T) {
 	app, dir := openAgentBinder(t, "agent_mcp_run", true)
 	agentHelper(t, "mcp", "-p ${prompt} --mcp-config ${mcpConfig}")
 
-	res, err := app.RunAgent("ノートを作って", "", "", "", false)
+	res, err := app.RunAgent("ノートを作って", "", "", "", false, nil)
 	if err != nil {
 		t.Fatalf("RunAgent() error: %v", err)
 	}
