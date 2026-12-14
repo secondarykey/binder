@@ -7,8 +7,8 @@ package main
 //	go run ./_cmd/preset/main.go -from <バインダー> -builtin blog        # 組み込みの blog を作り直す（中身を消してから書く）
 //	go run ./_cmd/preset/main.go -from <バインダー> -to <出力先> -name "My Blog" -description "..."
 //
-// リポジトリルートから動かす。写せないもの（レイヤー・ルートファイル・プラグイン・binder.json の設定・
-// 種類をまたいだ兄弟の順）は書き出さずに一覧にする。
+// リポジトリルートから動かす。写せないもの（レイヤー・ルートファイル・プラグイン・binder.json の設定）は
+// 書き出さずに一覧にする。
 
 import (
 	"flag"

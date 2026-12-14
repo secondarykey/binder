@@ -70,6 +70,10 @@ func TestExportPresetRoundTrip(t *testing.T) {
 			if m.Name != "My "+typ || m.Description != "desc" {
 				t.Errorf("name/description = %q/%q", m.Name, m.Description)
 			}
+			// 種類が混ざっていなければ seq は書かない（作るときの順で元どおりになる）
+			if strings.Contains(string(data), `"seq"`) {
+				t.Errorf("manifest has seq though no siblings are mixed")
+			}
 			// 組み込みの共有スタイルと同じダイアグラムのスタイルは、写さずに共有のものを指す
 			for _, tm := range m.Templates {
 				if tm.Type == "diagram" && tm.File != "shared/diagram_style.tmpl" {
@@ -78,6 +82,115 @@ func TestExportPresetRoundTrip(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 同じ親の下でノート・ダイアグラム・アセットが混ざって並んでいても、書き出して作り直すと同じ順になる。
+func TestExportPresetMixedOrder(t *testing.T) {
+	base := filepath.Join(test.Dir, "export_mixed")
+	hand := filepath.Join(base, "hand")
+	src := filepath.Join(base, "src")
+	out := filepath.Join(base, "preset")
+	dst := filepath.Join(base, "dst")
+
+	// 手で書いたマニフェスト。seq で種類を混ぜて並べる
+	files := map[string]string{
+		"layout.tmpl":  "{{ .Content }}",
+		"content.tmpl": "{{ .Note.Text }}",
+		"index.md":     "# Index",
+		"a.md":         "# A",
+		"b.md":         "# B",
+		"a1.md":        "# A-1",
+		"d.md":         "graph TD; X-->Y",
+		"da.md":        "graph TD; P-->Q",
+		"s.css":        "body{}",
+		"manifest.json": `{
+  "templates": [
+    {"id": "layout", "type": "layout", "name": "Layout", "file": "layout.tmpl"},
+    {"id": "content", "type": "content", "name": "Content", "file": "content.tmpl"}
+  ],
+  "notes": [
+    {"id": "index", "alias": "index", "name": "Index", "parentId": "", "layoutTemplate": "layout", "contentTemplate": "content", "file": "index.md"},
+    {"id": "note-a", "name": "A", "parentId": "index", "seq": 1, "layoutTemplate": "layout", "contentTemplate": "content", "file": "a.md"},
+    {"id": "note-b", "name": "B", "parentId": "index", "seq": 3, "layoutTemplate": "layout", "contentTemplate": "content", "file": "b.md"},
+    {"id": "note-a1", "name": "A-1", "parentId": "note-a", "seq": 2, "layoutTemplate": "layout", "contentTemplate": "content", "file": "a1.md"}
+  ],
+  "diagrams": [
+    {"id": "diagram-d", "name": "D", "parentId": "index", "seq": 4, "styleTemplate": "", "file": "d.md"},
+    {"id": "diagram-da", "name": "DA", "parentId": "note-a", "seq": 1, "styleTemplate": "", "file": "da.md"}
+  ],
+  "assets": [
+    {"id": "asset-s", "name": "S", "alias": "s.css", "parentId": "index", "seq": 2, "binary": false, "mime": "text/css", "file": "s.css"}
+  ]
+}
+`,
+	}
+	if err := os.MkdirAll(hand, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(hand, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := setup.InstallFromPresetDir(src, test.LatestVersion, "mixed", hand); err != nil {
+		t.Fatalf("InstallFromPresetDir(hand) error: %+v", err)
+	}
+	wantOrder := map[string][]string{
+		"index":  {"note-a", "asset-s", "note-b", "diagram-d"},
+		"note-a": {"diagram-da", "note-a1"},
+	}
+	for parent, want := range wantOrder {
+		if got := childOrder(t, src, parent); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("src children of %s = %v, want %v", parent, got, want)
+		}
+	}
+
+	warnings, err := setup.ExportPreset(src, out, setup.ExportPresetOptions{})
+	if err != nil {
+		t.Fatalf("ExportPreset() error: %+v", err)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings: want none, got %q", warnings)
+	}
+	if err := setup.InstallFromPresetDir(dst, test.LatestVersion, "mixed", out); err != nil {
+		t.Fatalf("InstallFromPresetDir(export) error: %+v", err)
+	}
+	for parent, want := range wantOrder {
+		if got := childOrder(t, dst, parent); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("dst children of %s = %v, want %v", parent, got, want)
+		}
+	}
+	want := snapshotBinder(t, src)
+	got := snapshotBinder(t, dst)
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s:\n want %q\n  got %q", k, v, got[k])
+		}
+	}
+}
+
+// childOrder は親の下の子の ID を seq の順に返す。
+func childOrder(t *testing.T, dir, parentId string) []string {
+	t.Helper()
+	inst, err := db.New(filepath.Join(dir, "db"), db.ReadOnly())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = inst.Open(); err != nil {
+		t.Fatal(err)
+	}
+	defer inst.Close()
+	list, err := inst.FindStructuresByParent(parentId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
+	ids := make([]string, len(list))
+	for i, s := range list {
+		ids[i] = s.Id
+	}
+	return ids
 }
 
 // 書き出し先が空でなければ断る。clean でも、バインダーやリポジトリは消さない。バインダーの中へは書き出さない。

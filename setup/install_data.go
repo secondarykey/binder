@@ -20,6 +20,7 @@ const installBaseDir = "_assets/install"
 // installManifest はインストール時に作成するデータの一覧を定義する。
 // name / description はユーザー定義プリセット（~/.binder/install/）の一覧に出す名前と説明（組み込みでは使わない）。
 // 書き出し（export_preset.go）でも同じ構造体を使うので、空の項目は omitempty で省く。
+// ノート・ダイアグラム・アセットの seq は兄弟の中の位置。省けば種類ごとに並べた順で末尾に足す。
 type installManifest struct {
 	fsys        fs.FS
 	baseDir     string
@@ -45,6 +46,7 @@ type installNote struct {
 	Name            string `json:"name"`
 	Detail          string `json:"detail,omitempty"`
 	ParentId        string `json:"parentId"`
+	Seq             int    `json:"seq,omitempty"`
 	Private         bool   `json:"private,omitempty"`
 	LayoutTemplate  string `json:"layoutTemplate"`
 	ContentTemplate string `json:"contentTemplate"`
@@ -59,6 +61,7 @@ type installDiagram struct {
 	Name          string `json:"name"`
 	Detail        string `json:"detail,omitempty"`
 	ParentId      string `json:"parentId"`
+	Seq           int    `json:"seq,omitempty"`
 	Private       bool   `json:"private,omitempty"`
 	StyleTemplate string `json:"styleTemplate"`
 	File          string `json:"file"`
@@ -70,6 +73,7 @@ type installAsset struct {
 	Detail   string `json:"detail,omitempty"`
 	Alias    string `json:"alias"`
 	ParentId string `json:"parentId"`
+	Seq      int    `json:"seq,omitempty"`
 	Private  bool   `json:"private,omitempty"`
 	Binary   bool   `json:"binary"`
 	Mime     string `json:"mime"`

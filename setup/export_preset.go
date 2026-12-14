@@ -40,8 +40,8 @@ type ExportPresetOptions struct {
 //
 // ID・alias・親子・兄弟の順・非公開・テンプレートの割り当て・メタ画像はそのまま写す（本文のリンクが ID や alias を指すため）。
 // 公開日時・作成者・履歴は写さない（作ったバインダーは未公開から始まる）。
-// マニフェストで表せないもの（レイヤー・ルートファイル・プラグイン・binder.json の設定・
-// 種類をまたいだ兄弟の順）は写さず、返す警告に並べる。
+// 同じ親の下で種類が混ざって並んでいれば、その子に seq を書いて順を保つ。
+// マニフェストで表せないもの（レイヤー・ルートファイル・プラグイン・binder.json の設定）は写さず、返す警告に並べる。
 func ExportPreset(dir, out string, opts ExportPresetOptions) ([]string, error) {
 
 	if err := checkExportVersion(dir); err != nil {
@@ -272,20 +272,29 @@ func (e *exporter) exportStructures() error {
 	var walk func(parentId string) error
 	walk = func(parentId string) error {
 		list := children[parentId]
-		e.checkSiblingOrder(parentId, list)
+		// 種類が混ざって並んでいる親の子にだけ seq を書く（混ざっていなければ、作るときの順で元どおりになる）
+		mixed := mixedSiblings(list)
+		pos := 0
 		for _, s := range list {
 			if visited[s.Id] {
 				continue
 			}
 			visited[s.Id] = true
+			seq := 0
+			if _, ok := siblingRank[s.Typ]; ok {
+				pos++
+				if mixed {
+					seq = pos
+				}
+			}
 			var err error
 			switch s.Typ {
 			case "note":
-				err = e.exportNote(s)
+				err = e.exportNote(s, seq)
 			case "diagram":
-				err = e.exportDiagram(s, diagramMap[s.Id])
+				err = e.exportDiagram(s, diagramMap[s.Id], seq)
 			case "asset":
-				err = e.exportAsset(s, assetMap[s.Id])
+				err = e.exportAsset(s, assetMap[s.Id], seq)
 			case "layer":
 				e.warnf("layer %q (%s) is not exported: install templates cannot hold layers", s.Name, s.Id)
 				continue
@@ -314,26 +323,27 @@ func (e *exporter) exportStructures() error {
 	return nil
 }
 
-// checkSiblingOrder は、作り直したときに兄弟の順が変わるかを確かめる。
-// 作るときはノート → ダイアグラム → アセットの順に入れて、それぞれ末尾に足すので、
-// 同じ親の下で種類が混ざって並んでいると順が変わる。
-func (e *exporter) checkSiblingOrder(parentId string, list []*model.Structure) {
-	rank := map[string]int{"note": 0, "diagram": 1, "asset": 2}
+// siblingRank は、作るときに入れる種類の順（ノート → ダイアグラム → アセット）。
+var siblingRank = map[string]int{"note": 0, "diagram": 1, "asset": 2}
+
+// mixedSiblings は、seq を書かないと作り直したときに兄弟の順が変わるかを返す。
+// 作るときは種類ごとに入れて、それぞれ末尾に足すので、同じ親の下で種類が混ざって並んでいると順が変わる。
+func mixedSiblings(list []*model.Structure) bool {
 	last := -1
 	for _, s := range list {
-		r, ok := rank[s.Typ]
+		r, ok := siblingRank[s.Typ]
 		if !ok {
 			continue
 		}
 		if r < last {
-			e.warnf("children of %q will be reordered: notes, diagrams, then assets", parentId)
-			return
+			return true
 		}
 		last = r
 	}
+	return false
 }
 
-func (e *exporter) exportNote(s *model.Structure) error {
+func (e *exporter) exportNote(s *model.Structure, seq int) error {
 	n := e.notes[s.Id]
 	if n == nil {
 		e.warnf("note %q (%s) has no row in notes.csv: exported without templates", s.Name, s.Id)
@@ -358,6 +368,7 @@ func (e *exporter) exportNote(s *model.Structure) error {
 		Name:            s.Name,
 		Detail:          s.Detail,
 		ParentId:        s.ParentId,
+		Seq:             seq,
 		Private:         s.Private,
 		LayoutTemplate:  n.LayoutTemplate,
 		ContentTemplate: n.ContentTemplate,
@@ -379,7 +390,7 @@ func (e *exporter) exportNote(s *model.Structure) error {
 	return nil
 }
 
-func (e *exporter) exportDiagram(s *model.Structure, d *model.Diagram) error {
+func (e *exporter) exportDiagram(s *model.Structure, d *model.Diagram, seq int) error {
 	style := ""
 	if d != nil {
 		style = d.StyleTemplate
@@ -404,6 +415,7 @@ func (e *exporter) exportDiagram(s *model.Structure, d *model.Diagram) error {
 		Name:          s.Name,
 		Detail:        s.Detail,
 		ParentId:      s.ParentId,
+		Seq:           seq,
 		Private:       s.Private,
 		StyleTemplate: style,
 		File:          file,
@@ -411,7 +423,7 @@ func (e *exporter) exportDiagram(s *model.Structure, d *model.Diagram) error {
 	return nil
 }
 
-func (e *exporter) exportAsset(s *model.Structure, a *model.Asset) error {
+func (e *exporter) exportAsset(s *model.Structure, a *model.Asset, seq int) error {
 	if a == nil {
 		e.warnf("asset %q (%s) has no row in assets.csv: not exported", s.Name, s.Id)
 		return nil
@@ -433,6 +445,7 @@ func (e *exporter) exportAsset(s *model.Structure, a *model.Asset) error {
 		Detail:   s.Detail,
 		Alias:    s.Alias,
 		ParentId: s.ParentId,
+		Seq:      seq,
 		Private:  s.Private,
 		Binary:   a.Binary,
 		Mime:     a.Mime,

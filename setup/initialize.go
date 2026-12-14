@@ -72,23 +72,28 @@ func generateId() string {
 }
 
 // createStructure はStructureレコードを作成する。
-func createStructure(inst *db.Instance, op db.Op, id, parentId, typ, name, detail, alias string, private bool) error {
-	maxSeq, err := inst.GetMaxSeq(parentId)
-	if err != nil {
-		return xerrors.Errorf("db.GetMaxSeq() error: %w", err)
+// seq が 0 なら兄弟の末尾に足す。マニフェストで seq を指定していればその位置にする
+// （作るときはノート → ダイアグラム → アセットの順に入れるので、種類が混ざった並びは seq で表す）。
+func createStructure(inst *db.Instance, op db.Op, id, parentId, typ, name, detail, alias string, private bool, seq int) error {
+	if seq <= 0 {
+		maxSeq, err := inst.GetMaxSeq(parentId)
+		if err != nil {
+			return xerrors.Errorf("db.GetMaxSeq() error: %w", err)
+		}
+		seq = maxSeq + 1
 	}
 
 	var s model.Structure
 	s.Id = id
 	s.ParentId = parentId
-	s.Seq = maxSeq + 1
+	s.Seq = seq
 	s.Typ = typ
 	s.Name = name
 	s.Detail = detail
 	s.Alias = alias
 	s.Private = private
 
-	err = inst.InsertStructure(&s, op)
+	err := inst.InsertStructure(&s, op)
 	if err != nil {
 		return xerrors.Errorf("db.InsertStructure() error: %w", err)
 	}
@@ -161,7 +166,7 @@ func initializeNote(f *fs.FileSystem, inst *db.Instance, op db.Op, m *installMan
 			return xerrors.Errorf("db.InsertNote(%s) error: %w", jn.Id, err)
 		}
 
-		err = createStructure(inst, op, jn.Id, jn.ParentId, "note", jn.Name, n.Detail, jn.Alias, n.Private)
+		err = createStructure(inst, op, jn.Id, jn.ParentId, "note", jn.Name, n.Detail, jn.Alias, n.Private, n.Seq)
 		if err != nil {
 			return xerrors.Errorf("createStructure(%s) error: %w", jn.Id, err)
 		}
@@ -223,7 +228,7 @@ func initializeDiagram(f *fs.FileSystem, inst *db.Instance, op db.Op, m *install
 			return xerrors.Errorf("db.InsertDiagram(%s) error: %w", d.Name, err)
 		}
 
-		err = createStructure(inst, op, jd.Id, jd.ParentId, "diagram", jd.Name, d.Detail, jd.Alias, d.Private)
+		err = createStructure(inst, op, jd.Id, jd.ParentId, "diagram", jd.Name, d.Detail, jd.Alias, d.Private, d.Seq)
 		if err != nil {
 			return xerrors.Errorf("createStructure(%s) error: %w", d.Name, err)
 		}
@@ -278,7 +283,7 @@ func initializeAsset(f *fs.FileSystem, inst *db.Instance, op db.Op, m *installMa
 			return xerrors.Errorf("db.InsertAsset(%s) error: %w", a.Name, err)
 		}
 
-		err = createStructure(inst, op, ja.Id, ja.ParentId, "asset", ja.Name, a.Detail, ja.Alias, a.Private)
+		err = createStructure(inst, op, ja.Id, ja.ParentId, "asset", ja.Name, a.Detail, ja.Alias, a.Private, a.Seq)
 		if err != nil {
 			return xerrors.Errorf("createStructure(%s) error: %w", a.Name, err)
 		}
