@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 
@@ -17,50 +18,63 @@ import (
 const installBaseDir = "_assets/install"
 
 // installManifest はインストール時に作成するデータの一覧を定義する。
+// name / description はユーザー定義プリセット（~/.binder/install/）の一覧に出す名前と説明（組み込みでは使わない）。
+// 書き出し（export_preset.go）でも同じ構造体を使うので、空の項目は omitempty で省く。
+// ノート・ダイアグラム・アセットの seq は兄弟の中の位置。省けば種類ごとに並べた順で末尾に足す。
 type installManifest struct {
-	fsys      fs.FS
-	baseDir   string
-	Templates []installTemplate `json:"templates"`
-	Notes     []installNote     `json:"notes"`
-	Diagrams  []installDiagram  `json:"diagrams"`
-	Assets    []installAsset    `json:"assets"`
+	fsys        fs.FS
+	baseDir     string
+	Name        string            `json:"name,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Templates   []installTemplate `json:"templates"`
+	Notes       []installNote     `json:"notes"`
+	Diagrams    []installDiagram  `json:"diagrams"`
+	Assets      []installAsset    `json:"assets"`
 }
 
 type installTemplate struct {
-	Id   string `json:"id"`
-	Type string `json:"type"`
-	Name string `json:"name"`
-	File string `json:"file"`
+	Id     string `json:"id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	Detail string `json:"detail,omitempty"`
+	File   string `json:"file"`
 }
 
 type installNote struct {
-	Id              string `json:"id"`
-	Alias           string `json:"alias"`
+	Id              string `json:"id,omitempty"`
+	Alias           string `json:"alias,omitempty"`
 	Name            string `json:"name"`
-	Detail          string `json:"detail"`
+	Detail          string `json:"detail,omitempty"`
 	ParentId        string `json:"parentId"`
-	Private         bool   `json:"private"`
+	Seq             int    `json:"seq,omitempty"`
+	Private         bool   `json:"private,omitempty"`
 	LayoutTemplate  string `json:"layoutTemplate"`
 	ContentTemplate string `json:"contentTemplate"`
 	File            string `json:"file"`
-	MetaFile        string `json:"metaFile"`
+	MetaFile        string `json:"metaFile,omitempty"`
 }
 
+// installDiagram の alias を省くと ID を alias にする（ダイアグラムを作るときの既定と同じ）。
 type installDiagram struct {
-	Id            string `json:"id"`
+	Id            string `json:"id,omitempty"`
+	Alias         string `json:"alias,omitempty"`
 	Name          string `json:"name"`
+	Detail        string `json:"detail,omitempty"`
 	ParentId      string `json:"parentId"`
-	Private       bool   `json:"private"`
+	Seq           int    `json:"seq,omitempty"`
+	Private       bool   `json:"private,omitempty"`
 	StyleTemplate string `json:"styleTemplate"`
 	File          string `json:"file"`
 }
 
 type installAsset struct {
-	Id       string `json:"id"`
+	Id       string `json:"id,omitempty"`
 	Name     string `json:"name"`
+	Detail   string `json:"detail,omitempty"`
 	Alias    string `json:"alias"`
 	ParentId string `json:"parentId"`
-	Private  bool   `json:"private"`
+	Seq      int    `json:"seq,omitempty"`
+	Private  bool   `json:"private,omitempty"`
 	Binary   bool   `json:"binary"`
 	Mime     string `json:"mime"`
 	File     string `json:"file"`
@@ -135,7 +149,8 @@ func (m *installManifest) readFile(file string) ([]byte, error) {
 		return data, nil
 	}
 
-	path = m.baseDir + "/" + file
+	// io/fs のパスは "./" を許さない（ユーザー定義プリセットの baseDir は "."）ので path.Join で揃える
+	path = pathpkg.Join(m.baseDir, file)
 	data, err := fs.ReadFile(m.fsys, path)
 	if err != nil {
 		return nil, xerrors.Errorf("ReadFile(%s) error: %w", file, err)

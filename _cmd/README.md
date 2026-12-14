@@ -13,6 +13,7 @@
 | [`shared/`](#shared) | Binder と Lite が共有するフロントエンドの部品 |
 | [`mcp/`](#mcp) | binder-mcp（バインダーを MCP のツールとしてエージェントに見せる exe） |
 | [`gen/`](#gen) | DAO（`db/*_dao.go`）の生成器 |
+| [`preset/`](#preset) | バインダーを新規作成のテンプレートとして書き出す |
 | [`version.go`](#versiongo) | バージョンの変更・同期 |
 | [`install.go`](#installgo) | Binder・Lite・binder-mcp をまとめてローカルに入れる |
 | [`buildinfo.go`](#buildinfogo) | ビルドのときに exe へ埋め込む版・印・コミットを `-ldflags` の形で出す |
@@ -105,6 +106,23 @@ Windows が「この OS で実行できるアプリケーションではない�
 ```bash
 go run ./_cmd/gen/main.go
 ```
+
+## preset/
+
+画面で作り込んだバインダーを、新規作成のテンプレート（`manifest.json` とファイルの組）として書き出す。
+中身は `setup.ExportPreset`。組み込み（`setup/_assets/install/<種類>/`）を作り直すときは `-builtin`、
+ユーザー定義（`~/.binder/install/<名前>/`。新規作成の一覧に `-name` / `-description` で出る）にするときは `-to`。
+
+```bash
+go run ./_cmd/preset/main.go -from <バインダー> -builtin blog
+go run ./_cmd/preset/main.go -from <バインダー> -to ~/.binder/install/mine -name "Mine" -description "..."
+```
+
+- ID・alias・親子・兄弟の順・非公開・テンプレートの割り当て・メタ画像はそのまま写す。公開日時と履歴は写さない
+- ダイアグラムのスタイルが組み込みの `shared/diagram_style.tmpl` と同じなら、写さずにそれを指す
+- 同じ親の下でノート・ダイアグラム・アセットが混ざって並んでいれば、その子に `seq` を書いて順を保つ
+- 写せないもの（レイヤー・ルートファイル・プラグイン・`binder.json` の設定）は書き出さずに一覧で出す
+- `-builtin` は書き出し先の中身を消してから書く。差分は `git diff setup/_assets/install/` で見る
 
 ## version.go
 

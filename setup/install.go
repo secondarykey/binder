@@ -32,6 +32,16 @@ var embFs embed.FS
 // ディレクトリが存在しない場合は作成し、git初期化・DB作成・binder.json作成・サンプルデータ初期化を行う。
 func Install(dir string, ver *Version, name string, installType string) error {
 
+	m, err := loadInstallManifest(installType)
+	if err != nil {
+		return xerrors.Errorf("loadInstallManifest() error: %w", err)
+	}
+	return installWithManifest(dir, ver, name, m)
+}
+
+// installWithManifest は Install の本体。作る中身はマニフェストで渡す（テストでは書き出したマニフェストを渡す）。
+func installWithManifest(dir string, ver *Version, name string, m *installManifest) error {
+
 	// ディレクトリが存在しない場合は作成する
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
@@ -67,7 +77,7 @@ func Install(dir string, ver *Version, name string, installType string) error {
 	}
 	defer inst.Close()
 
-	err = initialize(f, inst, name, installType)
+	err = initialize(f, inst, m)
 	if err != nil {
 		return xerrors.Errorf("initialize() error: %w", err)
 	}
