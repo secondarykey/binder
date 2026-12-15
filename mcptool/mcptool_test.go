@@ -662,14 +662,14 @@ func TestTemplateSameIdAsNote(t *testing.T) {
 		t.Fatalf("read(index) = %s", read)
 	}
 	read := s.ok("read", map[string]any{"id": "template:index"})
-	if !strings.Contains(read, "type: template") || !strings.Contains(read, "id: template:index") || !strings.Contains(read, "childrenNotes") {
+	if !strings.Contains(read, "type: template") || !strings.Contains(read, "id: template:index") || !strings.Contains(read, "childNotes 4") {
 		t.Fatalf("read(template:index) = %s", read)
 	}
-	if out := s.ok("search", map[string]any{"query": "childrenNotes"}); !strings.Contains(out, "(template:index)") {
+	if out := s.ok("search", map[string]any{"query": "childNotes 4"}); !strings.Contains(out, "(template:index)") {
 		t.Fatalf("search = %s", out)
 	}
 
-	s.ok("replace_text", map[string]any{"id": "template:index", "old_text": "childrenNotes 4", "new_text": "childNotes 6"})
+	s.ok("replace_text", map[string]any{"id": "template:index", "old_text": "childNotes 4", "new_text": "childNotes 6"})
 	data, err := os.ReadFile(filepath.Join(s.dir, fs.TemplateFile("index")))
 	if err != nil {
 		t.Fatal(err)
