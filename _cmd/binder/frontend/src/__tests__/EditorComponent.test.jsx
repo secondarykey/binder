@@ -8,11 +8,12 @@ import Event, { EventContext } from '../Event';
 vi.mock('../../bindings/binder/api/app', async (importOriginal) => ({
   ...(await importOriginal()),
   OpenNote: vi.fn(() => Promise.resolve('')),
+  OpenTemplate: vi.fn(() => Promise.resolve('')),
   GetSnippets: vi.fn(() => Promise.resolve({ markdowns: [], diagrams: [], templates: [] })),
 }));
 
 import Component from '../components/editor/Component';
-import { OpenNote } from '../../bindings/binder/api/app';
+import { OpenNote, OpenTemplate } from '../../bindings/binder/api/app';
 
 describe('EditorComponent', () => {
   it('renders without crashing', () => {
@@ -269,6 +270,73 @@ describe('EditorComponent', () => {
     await act(async () => { pending.b2('STALE'); });
     expect(editor().value).toBe('CCC');
 
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
+  // テンプレートとノートで同じ ID がありうる（blog のプリセットはどちらも index）。
+  // テンプレートの index からノートの index へ移ったら、ノートを読み直す（テンプレートの本文をノートとして出さない）
+  it('同じ ID のテンプレートからノートへ移ったら、ノートを読み直す', async () => {
+    OpenTemplate.mockImplementation(() => Promise.resolve('TEMPLATE'));
+    OpenNote.mockImplementation(() => Promise.resolve('NOTE'));
+    let nav;
+    const Nav = () => { nav = useNavigate(); return null; };
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/template/index']}>
+          <Nav />
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+    await waitFor(() => expect(editor().value).toBe('TEMPLATE'));
+
+    await act(async () => { nav('/editor/note/index'); });
+    await waitFor(() => expect(editor().value).toBe('NOTE'));
+    expect(OpenNote).toHaveBeenCalledWith('index');
+
+    // 戻ればテンプレートを読み直す
+    await act(async () => { nav('/editor/template/index'); });
+    await waitFor(() => expect(editor().value).toBe('TEMPLATE'));
+
+    OpenTemplate.mockImplementation(() => Promise.resolve(''));
+    OpenNote.mockImplementation(() => Promise.resolve(''));
+  });
+
+  // テンプレートを読んでいる間に同じ ID のノートへ移ったら、遅れて届いたテンプレートの本文は捨てる
+  it('同じ ID のノートへ移ったあとに届いたテンプレートの本文は捨てる', async () => {
+    const pending = {};
+    OpenTemplate.mockImplementation(() => new Promise((resolve) => { pending.template = resolve; }));
+    OpenNote.mockImplementation(() => new Promise((resolve) => { pending.note = resolve; }));
+    let nav;
+    const Nav = () => { nav = useNavigate(); return null; };
+    const evt = new Event();
+    evt.register('test', Event.InsertText, () => {});
+    evt.register('test', Event.ShowMessage, () => {});
+    const { container } = render(
+      <EventContext.Provider value={evt}>
+        <MemoryRouter initialEntries={['/editor/template/index']}>
+          <Nav />
+          <Routes>
+            <Route path="/editor/:mode/:id" element={<Component />} />
+          </Routes>
+        </MemoryRouter>
+      </EventContext.Provider>
+    );
+    const editor = () => container.querySelector('#editor');
+
+    await act(async () => { nav('/editor/note/index'); });
+    await act(async () => { pending.note('NOTE'); });
+    await waitFor(() => expect(editor().value).toBe('NOTE'));
+    await act(async () => { pending.template('TEMPLATE'); });
+    expect(editor().value).toBe('NOTE');
+
+    OpenTemplate.mockImplementation(() => Promise.resolve(''));
     OpenNote.mockImplementation(() => Promise.resolve(''));
   });
 });

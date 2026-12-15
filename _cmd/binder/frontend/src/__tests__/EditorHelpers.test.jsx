@@ -136,6 +136,14 @@ describe('editor-history', () => {
     expect(editorHistory.stack.map((e) => e.id)).toEqual(['a', 'd']);
   });
 
+  // テンプレートとノートで同じ ID がありうる（blog のプリセットはどちらも index）
+  it('種類が違えば同じ ID でも別に残る', () => {
+    editorHistory.push('note', 'index');
+    editorHistory.push('template', 'index');
+    expect(editorHistory.stack).toEqual([{ mode: 'note', id: 'index' }, { mode: 'template', id: 'index' }]);
+    expect(editorHistory.goBack()).toEqual({ mode: 'note', id: 'index' });
+  });
+
   it('アセットだけ URL のモード名が違う', () => {
     expect(editorHistoryURL({ mode: 'note', id: 'x' })).toBe('/editor/note/x');
     expect(editorHistoryURL({ mode: 'asset', id: 'y' })).toBe('/editor/assets/y');

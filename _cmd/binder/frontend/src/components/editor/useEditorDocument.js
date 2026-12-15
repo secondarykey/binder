@@ -13,7 +13,8 @@ import { Mode } from "../../mode";
  * エディタで開いているもの: 本文・名前などの読み込みと、プレビューを作るタイミング。
  *
  * 流れ:
- *   1. id（か restoredAt）が変わる → useEffect([id, restoredAt]) が種類ごとの読み込みを始める。
+ *   1. 種類か id（か restoredAt）が変わる → useEffect([mode, id, restoredAt]) が種類ごとの読み込みを始める。
+ *      種類も見るのは、テンプレートとノートで同じ ID がありうるため（blog のプリセットはどちらも index）
  *      読んでいる間は loadingRef を立て、前の本文を出したままにする（同じ種類へ移るとき。空を挟むと点滅する）
  *   2. 読み終える → setText と setOpenSeq → useEffect([text, openSeq]) がすぐプレビューを作る
  *   3. 入力（editText）→ useEffect([text, openSeq]) が 500ms デバウンスしてプレビューを作る
@@ -23,10 +24,12 @@ import { Mode } from "../../mode";
  * ref（loadingRef / fileOpeningRef / isEditingRef / parseTimerRef / diagramInitializedRef）を
  * 複数の useEffect が順に見ているので、入れ替えたり間に足したりするときは画面で確かめる。
  * 呼ぶ側は、modeRef / idRef を合わせる useEffect より後ろでこのフックを呼ぶ。
+ * 読んでいる間・変換している間に別のものを開いたかは、種類と ID の両方で見る（isOpening）
  *
  * @param {{
  *   mode: string, id: string,
  *   restoredAt: any,                     // 履歴から復元した時刻。変わったら同じ id でも読み直す
+ *   modeRef: { current: string },        // いま開いている種類
  *   idRef: { current: string },          // いま開いている ID（読んでいる間・変換している間に別のものを開いたら結果を捨てる）
  *   cursorLineRef: { current: number }, setCursorLine: (line: number) => void,
  *   setAlertsAvailable: (v: boolean) => void,
@@ -39,7 +42,7 @@ import { Mode } from "../../mode";
  * }} p
  */
 export function useEditorDocument({
-  mode, id, restoredAt, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+  mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
   setEditor, setViewer, editorSettingRef, evt, t, onOpenStart, onOpened,
 }) {
 
@@ -91,13 +94,17 @@ export function useEditorDocument({
     html, setHTML, htmlRef, parseStatus, setParseStatus,
     parseText, createMarked, viewDiagramTemplatePreview,
   } = useEditorPreview({
-    mode, id, name, text, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+    mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
     styleTemplateId, templateType, previewNoteId, previewOtherTemplateId, previewDiagramId,
     evt, t,
   });
 
   // ---- 開いたときの読み込み（種類ごと） ----
-  // 下の useEffect([id, restoredAt]) から呼ぶ。その描画の id を見る
+  // 下の useEffect([mode, id, restoredAt]) から呼ぶ。その描画の mode / id を見る
+
+  // この描画で開いたものを、まだ開いているか（読んでいる間に別のものを開いていたら結果を捨てる）。
+  // テンプレートとノートで同じ ID がありうるので、種類も比べる
+  const isOpening = () => modeRef.current === mode && idRef.current === id;
 
   // 本文が空のときのステータス
   const emptyStatus = () => ({ status: "error", err: t("preview.emptyContent"), errorLine: 1, warnings: [] });
@@ -152,7 +159,7 @@ export function useEditorDocument({
 
     Promise.all([OpenDiagram(id), metaReady]).then(([diagramText]) => {
       // 読んでいる間に別のものを開いていたら捨てる
-      if (idRef.current !== id) return;
+      if (!isOpening()) return;
       loadingRef.current = false;
       fileOpeningRef.current = true;
       if (diagramText === "") {
@@ -165,7 +172,7 @@ export function useEditorDocument({
       setOpenSeq((n) => n + 1);
     }).catch((err) => {
       // 前の図の本文を、開けなかった図のものとして出したままにしない
-      if (idRef.current === id) setText("");
+      if (isOpening()) setText("");
       evt.showErrorMessage(err);
     })
   };
@@ -179,7 +186,7 @@ export function useEditorDocument({
 
     OpenNote(id).then((resp) => {
       // 読んでいる間に別のものを開いていたら捨てる
-      if (idRef.current !== id) return;
+      if (!isOpening()) return;
       loadingRef.current = false;
       fileOpeningRef.current = true;
       // プレビューは新しいノートの先頭から見せる
@@ -194,11 +201,12 @@ export function useEditorDocument({
       setOpenSeq((n) => n + 1);
     }).catch((err) => {
       // 前のノートの本文を、開けなかったノートのものとして出したままにしない
-      if (idRef.current === id) setText("");
+      if (isOpening()) setText("");
       evt.showErrorMessage(err);
     });
 
     GetNote(id).then((resp) => {
+      if (!isOpening()) return;
       setUpdated(resp.updatedStatus > 0);
       setIsPrivate(!!resp.private);
       setAlias(resp.alias ?? '');
@@ -219,6 +227,8 @@ export function useEditorDocument({
     diagramInitializedRef.current = null; // 同一IDへの再訪問に備えてリセット
 
     OpenTemplate(id).then((resp) => {
+      // 読んでいる間に別のものを開いていたら捨てる（同じ ID のノートへ移ったときにテンプレートの本文を残さない）
+      if (!isOpening()) return;
       loadingRef.current = false;
       fileOpeningRef.current = true;
       if (resp === "") {
@@ -231,6 +241,7 @@ export function useEditorDocument({
     });
 
     GetTemplate(id).then((resp) => {
+      if (!isOpening()) return;
       setUpdated(resp.updatedStatus > 0);
       setName(resp.name);
       setTemplateType(resp.type);
@@ -296,7 +307,7 @@ export function useEditorDocument({
       });
     });
 
-  }, [id, restoredAt]);
+  }, [mode, id, restoredAt]);
 
   // templateType が確定したら「もう一方のテンプレート」のデフォルトを設定（前回選択があれば復元）
   useEffect(() => {

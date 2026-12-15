@@ -161,7 +161,7 @@ describe('useEditorDownloads', () => {
 describe('useEditorPreview', () => {
   const base = (over) => ({
     mode: Mode.note, id: 'n1', name: 'メモ', text: 'hello',
-    idRef: { current: 'n1' }, cursorLineRef: { current: 3 },
+    modeRef: { current: over?.mode ?? Mode.note }, idRef: { current: 'n1' }, cursorLineRef: { current: 3 },
     setCursorLine: vi.fn(), setAlertsAvailable: vi.fn(),
     styleTemplateId: '', templateType: '',
     previewNoteId: '', previewOtherTemplateId: '', previewDiagramId: '',
@@ -301,7 +301,7 @@ describe('useEditorPublish', () => {
 describe('useEditorDocument', () => {
   const base = (over) => ({
     mode: Mode.note, id: 'n1', restoredAt: undefined,
-    idRef: { current: over?.id ?? 'n1' }, cursorLineRef: { current: 1 },
+    modeRef: { current: over?.mode ?? Mode.note }, idRef: { current: over?.id ?? 'n1' }, cursorLineRef: { current: 1 },
     setCursorLine: vi.fn(), setAlertsAvailable: vi.fn(),
     setEditor: vi.fn(), setViewer: vi.fn(), editorSettingRef: { current: null },
     evt: { showErrorMessage: vi.fn(), clearMessage: vi.fn(), selectTreeNode: vi.fn() }, t,

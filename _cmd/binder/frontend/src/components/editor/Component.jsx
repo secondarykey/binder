@@ -207,6 +207,7 @@ function Editor(props) {
     modeRef.current = mode;
     setCursorStructures([]); setCursorStructureIndex(0); lastDetectedUuidsRef.current = null;
   }, [mode]);
+  // 種類も見る（テンプレートとノートで同じ ID がありうる。blog のプリセットはどちらも index）
   useEffect(() => {
     idRef.current = id;
     setCursorStructures([]); setCursorStructureIndex(0); lastDetectedUuidsRef.current = null;
@@ -215,7 +216,7 @@ function Editor(props) {
     }
     editorHistory.navigating = false;
     emitHistoryState();
-  }, [id]);
+  }, [mode, id]);
 
   // カーソル行（1始まり）- handleChangeText で更新し、プレビューを作るときに HTMLFrame へ渡す
   const cursorLineRef = useRef(1);
@@ -230,18 +231,18 @@ function Editor(props) {
   const [undoKey, setUndoKey] = useState(null);
 
   // 開いているもの: 本文・名前などの読み込みと、プレビューの生成。
-  // 開く（useEffect([id, restoredAt])）・いつプレビューを作るか（useEffect([text, openSeq])）もこの中。
+  // 開く（useEffect([mode, id, restoredAt])）・いつプレビューを作るか（useEffect([text, openSeq])）もこの中。
   // 上の modeRef / idRef を合わせる useEffect より後ろに置く（読み込みが idRef を見るため）
   const {
     text, setText, editText, loadingRef,
     name, updated, setUpdated, isPrivate, alias, styleTemplateId, templateType,
     html, htmlRef, parseStatus, createMarked, targets,
   } = useEditorDocument({
-    mode, id, restoredAt, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+    mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
     setEditor, setViewer, editorSettingRef, evt, t,
     onOpenStart: () => setUndoKey(null),
     // 読んでいる間に別のものを開いていたら記録を始めない
-    onOpened: (m, i) => { if (idRef.current === i) setUndoKey(m + ":" + i); },
+    onOpened: (m, i) => { if (modeRef.current === m && idRef.current === i) setUndoKey(m + ":" + i); },
   });
 
   // 元に戻す・やり直す（Ctrl+Z / Ctrl+Y）。ノートを切り替えて戻ってきても戻せる。
@@ -470,7 +471,7 @@ function Editor(props) {
   // ノートが切り替わったら行ハイライトをリセット
   useEffect(() => {
     setActiveMatchLine(null);
-  }, [id]);
+  }, [mode, id]);
 
   // プレビューウィンドウからの準備完了通知を受けて現在のHTMLを送信
   useEffect(() => {
