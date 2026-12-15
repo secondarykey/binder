@@ -211,7 +211,18 @@ func uniqueFiles(files []string) []string {
 	return rtn
 }
 
+// EditNote はノートを作るか更新する（Id が空なら作る）。作ったノートは兄弟の先頭に置く。
 func (b *Binder) EditNote(n *json.Note, metaName string) (*json.Note, error) {
+	return b.editNote(n, metaName, false)
+}
+
+// EditNoteLast は EditNote と同じだが、作ったノートを兄弟の最後に置く。
+// エージェントが章などを順に作るとき用（先頭に置くと作った順と逆に並ぶ）。
+func (b *Binder) EditNoteLast(n *json.Note, metaName string) (*json.Note, error) {
+	return b.editNote(n, metaName, true)
+}
+
+func (b *Binder) editNote(n *json.Note, metaName string, last bool) (*json.Note, error) {
 
 	if b == nil {
 		return nil, EmptyError
@@ -256,7 +267,7 @@ func (b *Binder) EditNote(n *json.Note, metaName string) (*json.Note, error) {
 		files = append(files, fn)
 
 		// Structure作成
-		err = b.createStructure(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias, n.Private)
+		err = b.createStructureAt(n.Id, n.ParentId, "note", n.Name, n.Detail, n.Alias, n.Private, last)
 		if err != nil {
 			b.undoCreate("note", n.Id, fn)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)

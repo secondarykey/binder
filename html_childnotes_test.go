@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// createChildNote は parentId の下にノートを作成して ID を返す。
+// createChildNote は parentId の下の最後にノートを作成して ID を返す（作った順にツリーに並ぶ）。
 func createChildNote(t *testing.T, b *binder.Binder, parentId, name string) string {
 	t.Helper()
-	n, err := b.EditNote(&json.Note{Name: name, ParentId: parentId}, "")
+	n, err := b.EditNoteLast(&json.Note{Name: name, ParentId: parentId}, "")
 	if err != nil {
 		t.Fatalf("EditNote() error: %v", err)
 	}

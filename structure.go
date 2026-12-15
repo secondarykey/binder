@@ -73,18 +73,25 @@ func (b *Binder) ResolveLinkPath(path string) (*model.Structure, error) {
 }
 
 // createStructure は新しいエンティティのStructure行を作成する。
+// 兄弟の先頭に置く（新しく足したものが一番上に来る）。seq は兄弟の一番小さい値より 1 小さくし、
+// ほかの兄弟は書き換えない（振り直すと structures.csv の兄弟の行がすべて変わる）。そのため 0 や負の数にもなる。
 // private は Structure にしか持たないので、作る側が渡す（画面は親の非公開を渡して引き継ぐ）
 func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string, private bool) error {
+	return b.createStructureAt(id, parentId, typ, name, detail, alias, private, false)
+}
 
-	maxSeq, err := b.db.GetMaxSeq(parentId)
+// createStructureAt は createStructure と同じだが、last なら兄弟の最後に置く（seq は兄弟の一番大きい値より 1 大きい）。
+func (b *Binder) createStructureAt(id, parentId, typ, name, detail, alias string, private bool, last bool) error {
+
+	seq, err := b.newSeq(parentId, last)
 	if err != nil {
-		return xerrors.Errorf("db.GetMaxSeq() error: %w", err)
+		return err
 	}
 
 	var s model.Structure
 	s.Id = id
 	s.ParentId = parentId
-	s.Seq = maxSeq + 1
+	s.Seq = seq
 	s.Typ = typ
 	s.Name = name
 	s.Detail = detail
@@ -100,6 +107,25 @@ func (b *Binder) createStructure(id, parentId, typ, name, detail, alias string, 
 		return xerrors.Errorf("db.InsertStructure() error: %w", err)
 	}
 	return nil
+}
+
+// newSeq は parentId の下に新しく作るものの seq を返す。last でなければ先頭、last なら最後。
+func (b *Binder) newSeq(parentId string, last bool) (int, error) {
+	if last {
+		maxSeq, err := b.db.GetMaxSeq(parentId)
+		if err != nil {
+			return 0, xerrors.Errorf("db.GetMaxSeq() error: %w", err)
+		}
+		return maxSeq + 1, nil
+	}
+	minSeq, ok, err := b.db.GetMinSeq(parentId)
+	if err != nil {
+		return 0, xerrors.Errorf("db.GetMinSeq() error: %w", err)
+	}
+	if !ok {
+		return 1, nil
+	}
+	return minSeq - 1, nil
 }
 
 // checkNewAlias は新しく作るものの alias が、同じ種類のほかのものと重なっていないかを確かめる。
@@ -195,6 +221,7 @@ func (b *Binder) updateStructure(id, parentId, name, detail, alias string, priva
 
 // MoveNode はノードの親と並び順を更新する。
 // parentId が空文字の場合はルート配置。childIds はその親配下の全ノードIDを順序通りに指定する。
+// 親も seq も変わらない行は書き換えない（更新日時が変わらず、structures.csv の差分も動かしたものだけになる）。
 func (b *Binder) MoveNode(parentId string, childIds []string) error {
 
 	if b == nil {
@@ -205,6 +232,9 @@ func (b *Binder) MoveNode(parentId string, childIds []string) error {
 		s, err := b.db.GetStructure(id)
 		if err != nil {
 			return xerrors.Errorf("db.GetStructure(%s) error: %w", id, err)
+		}
+		if s.ParentId == parentId && s.Seq == i+1 {
+			continue
 		}
 		s.ParentId = parentId
 		s.Seq = i + 1

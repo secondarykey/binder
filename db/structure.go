@@ -49,6 +49,19 @@ func (inst *Instance) ExistsStructureAlias(alias, typ, excludeId string) (bool, 
 	return len(structures) > 0, nil
 }
 
+// GetMinSeq は parentId の子の一番小さい seq を返す。子が無ければ ok は false。
+// 新しく作るものを兄弟の先頭に置くのに使う（ほかの兄弟の seq を振り直さないよう、これより 1 小さい値を付ける）。
+func (inst *Instance) GetMinSeq(parentId string) (seq int, ok bool, err error) {
+	structures, err := inst.findStructure("parent_id = ?", "seq", 1, 0, parentId)
+	if err != nil {
+		return 0, false, xerrors.Errorf("findStructure() error: %w", err)
+	}
+	if len(structures) == 0 {
+		return 0, false, nil
+	}
+	return structures[0].Seq, true, nil
+}
+
 func (inst *Instance) GetMaxSeq(parentId string) (int, error) {
 	structures, err := inst.findStructure("parent_id = ?", "seq desc", 1, 0, parentId)
 	if err != nil {
