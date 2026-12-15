@@ -1,32 +1,107 @@
 {
   "templates": [
-    {"id": "layout",  "type": "layout",  "name": "Layout",  "file": "layout.tmpl"},
-    {"id": "content", "type": "content", "name": "Content", "file": "content.tmpl"},
-    {"id": "index",   "type": "content", "name": "Index",   "file": "index.tmpl"},
-    {"id": "diagram_style", "type": "diagram", "name": "Base Theme", "file": "shared/diagram_style.tmpl"}
+    {
+      "id": "layout",
+      "type": "layout",
+      "name": "Layout",
+      "file": "layout.tmpl"
+    },
+    {
+      "id": "content",
+      "type": "content",
+      "name": "Content",
+      "file": "content.tmpl"
+    },
+    {
+      "id": "index",
+      "type": "content",
+      "name": "Index",
+      "file": "index.tmpl"
+    },
+    {
+      "id": "diagram_style",
+      "type": "diagram",
+      "name": "Base Theme",
+      "file": "shared/diagram_style.tmpl"
+    }
   ],
   "notes": [
     {
-      "id": "index", "alias": "index", "name": "Index",
-      "parentId": "", "layoutTemplate": "layout", "contentTemplate": "index",
+      "id": "index",
+      "name": "Index",
+      "parentId": "",
+      "layoutTemplate": "layout",
+      "contentTemplate": "index",
       "file": "index.md"
     },
     {
-      "id": "019e397e-6b35-7060-9e7d-9944bce01534", "name": "First Post",
-      "detail": "詳細に短文を設定して公開することも可能です。",
+      "id": "01a27640-22b5-7539-ac16-7bda7b982b6b",
+      "name": "Posts",
+      "detail": "Published blog posts.",
       "parentId": "index",
-      "layoutTemplate": "layout", "contentTemplate": "content",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "posts.md"
+    },
+    {
+      "id": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "name": "First Post",
+      "detail": "You can set a short description here and publish it with the post.",
+      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
       "file": "first_post.md",
       "metaFile": "first_post_meta.webp"
     },
     {
-      "name": "作業用", "parentId": "index", "private": true,
-      "layoutTemplate": "layout", "contentTemplate": "content",
-      "file": "workspace.md"
+      "id": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "name": "Second Post",
+      "detail": "A second sample post for the top page list.",
+      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "second_post.md",
+      "metaFile": "second_post_meta.webp"
+    },
+    {
+      "id": "01a27640-26d4-7062-b094-a2eb3dfbb18f",
+      "name": "Assets",
+      "detail": "Assets such as style sheets and images.",
+      "parentId": "index",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "assets.md"
+    },
+    {
+      "id": "01a27640-332d-7a8b-9e49-36b921f552ea",
+      "name": "Private",
+      "detail": "Drafts and working notes that are not published.",
+      "parentId": "index",
+      "private": true,
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "private.md"
+    },
+    {
+      "id": "01a27619-e851-7385-ba46-fbec0f2b3dde",
+      "name": "Work",
+      "parentId": "01a27640-332d-7a8b-9e49-36b921f552ea",
+      "private": true,
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "work.md"
     }
   ],
   "diagrams": [],
   "assets": [
-    {"id": "019e3aa3-252b-7288-830a-6df9d858513d", "name": "StyleSheet", "alias": "styles.css", "parentId": "index", "binary": false, "mime": "text/css", "file": "style.css"}
+    {
+      "id": "019e3aa3-252b-7288-830a-6df9d858513d",
+      "name": "StyleSheet",
+      "alias": "styles.css",
+      "parentId": "01a27640-26d4-7062-b094-a2eb3dfbb18f",
+      "binary": false,
+      "mime": "text/css",
+      "file": "styles.css"
+    }
   ]
 }

@@ -1,1 +1,1 @@
-ここにブログの表示を書いていきます。
+Write the body of your blog post here.
