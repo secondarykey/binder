@@ -44,6 +44,16 @@
       "file": "posts.md"
     },
     {
+      "id": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "name": "Second Post",
+      "detail": "How to add a new post.",
+      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "second_post.md",
+      "metaFile": "second_post_meta.webp"
+    },
+    {
       "id": "019e397e-6b35-7060-9e7d-9944bce01534",
       "name": "First Post",
       "detail": "You can set a short description here and publish it with the post.",
@@ -52,16 +62,6 @@
       "contentTemplate": "content",
       "file": "first_post.md",
       "metaFile": "first_post_meta.webp"
-    },
-    {
-      "id": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
-      "name": "Second Post",
-      "detail": "A second sample post for the top page list.",
-      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
-      "layoutTemplate": "layout",
-      "contentTemplate": "content",
-      "file": "second_post.md",
-      "metaFile": "second_post_meta.webp"
     },
     {
       "id": "01a27640-26d4-7062-b094-a2eb3dfbb18f",
@@ -94,6 +94,96 @@
   ],
   "diagrams": [],
   "assets": [
+    {
+      "id": "01a27bb5-9b61-7a31-a757-7dd6da1eaa1f",
+      "name": "set-as-meta-image.webp",
+      "alias": "clipboard-1797371829080.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371829080.webp"
+    },
+    {
+      "id": "01a27bb4-a7ae-78d8-b93d-d23985388d4d",
+      "name": "note-image-setting.webp",
+      "alias": "clipboard-1797371766680.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371766680.webp"
+    },
+    {
+      "id": "01a27bb3-fd3a-7c02-ba0b-9fa9b00a23af",
+      "name": "template-settings.webp",
+      "alias": "clipboard-1797371723049.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371723049.webp"
+    },
+    {
+      "id": "01a27bb3-482e-7891-a276-a1c15a017bbd",
+      "name": "edit-note-menu.webp",
+      "alias": "clipboard-1797371676709.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371676709.webp"
+    },
+    {
+      "id": "01a27bb2-9374-7758-a640-8e75ac1ffb4b",
+      "name": "new-post-in-tree.webp",
+      "alias": "clipboard-1797371630431.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371630431.webp"
+    },
+    {
+      "id": "01a27bb1-7bf5-7446-8752-d04cf8b5c9b3",
+      "name": "add-note-menu.webp",
+      "alias": "clipboard-1797371558848.webp",
+      "parentId": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797371558848.webp"
+    },
+    {
+      "id": "01a27ad9-5549-7b35-af5d-0614edbfaab3",
+      "name": "unpublished-notes-menu.webp",
+      "alias": "clipboard-1797357393214.webp",
+      "parentId": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797357393214.webp"
+    },
+    {
+      "id": "01a27ad9-d5bd-7120-8e3a-5d463584c4f7",
+      "name": "generate-button.webp",
+      "alias": "clipboard-1797357426093.webp",
+      "parentId": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797357426093.webp"
+    },
+    {
+      "id": "01a27ada-8115-7a28-abb2-2085fa8a02a7",
+      "name": "send-to-git.webp",
+      "alias": "clipboard-1797357469950.webp",
+      "parentId": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "clipboard-1797357469950.webp"
+    },
+    {
+      "id": "01a27ae5-f201-7df8-bd09-e40e15b1b662",
+      "name": "download-site-files.webp",
+      "alias": "download-site-files.webp",
+      "parentId": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "binary": true,
+      "mime": "image/webp",
+      "file": "download-site-files.webp"
+    },
     {
       "id": "019e3aa3-252b-7288-830a-6df9d858513d",
       "name": "StyleSheet",

@@ -22,4 +22,3 @@ The top page (this note) uses the **Index** content template.
 
 Each post can have a meta image. It is shown in the list on the top page.
 
-TODO: decide how to document images and layers.
