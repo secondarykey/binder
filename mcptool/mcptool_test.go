@@ -5,6 +5,7 @@ import (
 	"binder/entity"
 	"binder/fs"
 	"binder/mcptool"
+	"binder/setup"
 	"binder/test"
 
 	"context"
@@ -55,7 +56,19 @@ func newSession(t *testing.T, work string, idle time.Duration) *session {
 // newSessionWith は newSession と同じ。閉じる前に prepare でバインダーに足せる（アセットなど、ツールでは作れないもの）。
 func newSessionWith(t *testing.T, work string, idle time.Duration, prepare func(b *binder.Binder)) *session {
 	t.Helper()
-	b := test.CreateBinder(t, work)
+	return newSessionPreset(t, work, "", idle, prepare)
+}
+
+// newSessionPreset は newSessionWith と同じ。バインダーを preset（setup/_assets/install の名前。空なら simple）で作る。
+func newSessionPreset(t *testing.T, work, preset string, idle time.Duration, prepare func(b *binder.Binder)) *session {
+	t.Helper()
+	if err := setup.Install(filepath.Join(test.Dir, work), test.LatestVersion, "simple", preset); err != nil {
+		t.Fatalf("setup.Install error: %v", err)
+	}
+	b, err := binder.Load(filepath.Join(test.Dir, work))
+	if err != nil {
+		t.Fatalf("binder.Load() error: %v", err)
+	}
 	if prepare != nil {
 		prepare(b)
 	}
@@ -542,7 +555,7 @@ func TestTemplate(t *testing.T) {
 	s.ok("search", map[string]any{"query": "template \"Content\""})
 
 	// 知らない関数・閉じていない {{ は保存しない
-	file := filepath.Join(s.dir, fs.TemplateFile(layout))
+	file := filepath.Join(s.dir, fs.TemplateFile(strings.TrimPrefix(layout, "template:")))
 	before, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -587,4 +600,41 @@ func TestTemplate(t *testing.T) {
 			t.Fatalf("記録されていない: %s", p)
 		}
 	}
+}
+
+// ノートとテンプレートの ID が同じ（blog のプリセットはどちらも index）でも、template: を付ければテンプレートを指せる。
+// 付けなければ今までどおりノート
+func TestTemplateSameIdAsNote(t *testing.T) {
+	s := newSessionPreset(t, "mcp_template_index", "blog", time.Hour, nil)
+
+	tree := s.ok("get_tree", nil)
+	if !strings.Contains(tree, "- template content: Index (template:index)") {
+		t.Fatalf("get_tree にテンプレートの index が無い:\n%s", tree)
+	}
+	if read := s.ok("read", map[string]any{"id": "index"}); !strings.Contains(read, "type: note") || !strings.Contains(read, "content_template: Index (template:index)") {
+		t.Fatalf("read(index) = %s", read)
+	}
+	read := s.ok("read", map[string]any{"id": "template:index"})
+	if !strings.Contains(read, "type: template") || !strings.Contains(read, "id: template:index") || !strings.Contains(read, "childrenNotes") {
+		t.Fatalf("read(template:index) = %s", read)
+	}
+	if out := s.ok("search", map[string]any{"query": "childrenNotes"}); !strings.Contains(out, "(template:index)") {
+		t.Fatalf("search = %s", out)
+	}
+
+	s.ok("replace_text", map[string]any{"id": "template:index", "old_text": "childrenNotes 4", "new_text": "childNotes 6"})
+	data, err := os.ReadFile(filepath.Join(s.dir, fs.TemplateFile("index")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "childNotes 6") {
+		t.Fatalf("テンプレートが書き換わっていない:\n%s", data)
+	}
+	// ノートの本文は変わっていない
+	if read := s.ok("read", map[string]any{"id": "index"}); strings.Contains(read, "childNotes 6") {
+		t.Fatalf("ノートが書き換わった: %s", read)
+	}
+	s.ok("update_info", map[string]any{"id": "template:index", "detail": "トップページ"})
+	s.fails("read", map[string]any{"id": "template:nothing"}, "no template with ID template:nothing")
+	s.fails("delete", map[string]any{"id": "template:index"}, "cannot be deleted")
 }
