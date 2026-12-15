@@ -3,6 +3,7 @@ package mcptool
 import (
 	"binder"
 	bjson "binder/api/json"
+	"binder/db"
 	"binder/fs"
 	"binder/settings"
 
@@ -101,7 +102,8 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "update_info",
-		Description: "Change the name, description (detail) or private flag of a note or diagram, or the name or description of a template. Omitted fields are kept.",
+		Description: "Change the name, description (detail) or private flag of a note, diagram or asset, or the name or description of a template. " +
+			"For an asset, alias (its file name, also its path in the published site) can be changed too; notes refer to the asset by ID, so they keep working. Omitted fields are kept.",
 		Annotations: destructive,
 	}, m.updateInfo)
 
@@ -193,10 +195,11 @@ type writeIn struct {
 
 type updateInfoIn struct {
 	binderArg
-	Id      string  `json:"id" jsonschema:"ID of the note, diagram or template"`
+	Id      string  `json:"id" jsonschema:"ID of the note, diagram, asset or template"`
 	Name    *string `json:"name,omitempty" jsonschema:"new name"`
 	Detail  *string `json:"detail,omitempty" jsonschema:"new description"`
 	Private *bool   `json:"private,omitempty" jsonschema:"true to keep it out of the published site"`
+	Alias   *string `json:"alias,omitempty" jsonschema:"assets only: new file name (e.g. photo.webp), also its path in the published site"`
 }
 
 type moveIn struct {
@@ -626,16 +629,22 @@ func (m *Manager) writeText(_ context.Context, _ *mcp.CallToolRequest, in writeI
 }
 
 func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updateInfoIn) (*mcp.CallToolResult, any, error) {
-	if in.Name == nil && in.Detail == nil && in.Private == nil {
-		return nil, nil, errors.New("nothing to change: give name, detail or private")
+	if in.Name == nil && in.Detail == nil && in.Private == nil && in.Alias == nil {
+		return nil, nil, errors.New("nothing to change: give name, detail, private or alias")
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return nil, nil, errors.New("name is empty")
+	}
+	if in.Alias != nil && strings.TrimSpace(*in.Alias) == "" {
+		return nil, nil, errors.New("alias is empty")
 	}
 	err := m.with(in.Binder, true, func(e *entry) error {
 		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
+		}
+		if in.Alias != nil && typ != "asset" {
+			return fmt.Errorf("%s is a %s; only an asset has an alias here", id, typ)
 		}
 		switch typ {
 		case "note":
@@ -670,6 +679,29 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			}
 			_, err = e.b.EditDiagram(d)
 			return err
+		case "asset":
+			// 画面（アセットの情報ダイアログ）と同じく EditAsset で書く。中身は変えない
+			a, err := e.b.GetAsset(id)
+			if err != nil {
+				return err
+			}
+			if in.Name != nil {
+				a.Name = *in.Name
+			}
+			if in.Detail != nil {
+				a.Detail = *in.Detail
+			}
+			if in.Private != nil {
+				a.Private = *in.Private
+			}
+			if in.Alias != nil {
+				a.Alias = strings.TrimSpace(*in.Alias)
+			}
+			_, err = e.b.EditAsset(a, "")
+			if errors.Is(err, db.DuplicateAlias) {
+				return fmt.Errorf("another asset already uses the alias %s. Choose another one", a.Alias)
+			}
+			return err
 		case "template":
 			if in.Private != nil {
 				return errors.New("a template has no private flag")
@@ -687,7 +719,7 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			_, err = e.b.EditTemplate(t)
 			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes, diagrams and templates can be changed", id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams, assets and templates can be changed", id, typ)
 	})
 	if err != nil {
 		return nil, nil, err

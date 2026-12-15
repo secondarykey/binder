@@ -483,7 +483,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
 | `create_diagram` — 同じく図を作る。ノートに差し込むときは本文に `{{drawDiagram "ID"}}` を書く | `EditDiagram` → `SaveDiagram` | 書く |
 | `replace_text` — ノート・図の本文の一部を置き換える（1 か所に決まらなければエラー） | `ReadNote` → `SaveNote`（図も同じ） | 書く |
 | `write_text` — 本文を丸ごと置き換える | `SaveNote` / `SaveDiagram` | 書く |
-| `update_info` — 名前・説明・非公開を変える | `EditNote` / `EditDiagram` | 書く |
+| `update_info` — 名前・説明・非公開を変える。アセットは alias（ファイル名・公開先のパス）も変えられる | `EditNote` / `EditDiagram` / `EditAsset`（アセットは 2026-12-16 に足した。alias が重なれば何も書かずに断る） | 書く |
 | `move` — 親と兄弟の中の位置を変える | `MoveNode`（並びは今の兄弟から作る） | 書く |
 | `record` — ここまでの変更を記録する（メッセージを付ける） | `CommitFiles`（`GetModifiedIds` の分） | 書く |
 | `delete` — 消す（頼まれたときだけ。決めること 3） | `RemoveNote` / `RemoveDiagram` / `RemoveAsset`（アセットは 2026-11-29 に足した） | 書く |

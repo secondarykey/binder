@@ -367,6 +367,53 @@ func TestDeleteAsset(t *testing.T) {
 	}
 }
 
+// アセットの名前・説明・非公開・alias を変えられる。その場で記録する。
+// alias がほかのアセットと重なれば、何も書かずに断る
+func TestUpdateAssetInfo(t *testing.T) {
+	var asset, other string
+	s := newSessionWith(t, "mcp_update_asset", time.Hour, func(b *binder.Binder) {
+		a, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asset = a.Id
+		a2, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other = a2.Id
+	})
+
+	s.ok("update_info", map[string]any{"id": asset, "name": "新しい名前", "detail": "説明", "private": true, "alias": "renamed.txt"})
+	if msg, clean := headMessage(t, s.dir); !strings.Contains(msg, "Updated Asset") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+	if tree := s.ok("get_tree", nil); !strings.Contains(tree, "新しい名前") {
+		t.Fatalf("名前が変わっていない:\n%s", tree)
+	}
+
+	s.fails("update_info", map[string]any{"id": other, "alias": "renamed.txt"}, "already uses the alias renamed.txt")
+	if _, clean := headMessage(t, s.dir); !clean {
+		t.Fatal("断ったのに書きかけが残った")
+	}
+	s.fails("update_info", map[string]any{"id": other, "alias": " "}, "alias is empty")
+	s.fails("update_info", map[string]any{"id": "index", "alias": "x.txt"}, "only an asset has an alias")
+
+	s.m.Close()
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	a, err := b.GetAsset(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Name != "新しい名前" || a.Detail != "説明" || !a.Private || a.Alias != "renamed.txt" || a.Mime != "text/plain" {
+		t.Fatalf("asset = %+v", a)
+	}
+}
+
 // record をせずに終わっても、閉じるときに残りを記録する。
 // MCP は binder-last.json を書かないので、次に Binder で開くと MCP での記録が「ほかでの記録」として知らされる
 func TestLeftoversAndExternalReport(t *testing.T) {
