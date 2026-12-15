@@ -317,7 +317,7 @@ func writeTemplates(sb *strings.Builder, b *binder.Binder) error {
 			if i == 0 {
 				f = " [default]"
 			}
-			fmt.Fprintf(sb, "- template %s: %s (%s)%s\n", t.Typ, t.Name, t.Id, f)
+			fmt.Fprintf(sb, "- template %s: %s (%s%s)%s\n", t.Typ, t.Name, templatePrefix, t.Id, f)
 		}
 	}
 	return nil
@@ -344,16 +344,16 @@ func findLeaf(leaves []*bjson.Leaf, id string) *bjson.Leaf {
 func (m *Manager) read(_ context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
 	var out string
 	err := m.with(in.Binder, false, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		text, err := readText(e.b, typ, in.Id)
+		text, err := readText(e.b, typ, id)
 		if err != nil {
 			return err
 		}
 		var sb strings.Builder
-		if err := writeHeader(&sb, e.b, typ, in.Id); err != nil {
+		if err := writeHeader(&sb, e.b, typ, id); err != nil {
 			return err
 		}
 		lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
@@ -387,7 +387,7 @@ func writeHeader(sb *strings.Builder, b *binder.Binder, typ, id string) error {
 		if err != nil {
 			return xerrors.Errorf("GetTemplate(%s) error: %w", id, err)
 		}
-		fmt.Fprintf(sb, "type: template\ntemplate_type: %s\nname: %s\n", t.Typ, t.Name)
+		fmt.Fprintf(sb, "type: template\nid: %s%s\ntemplate_type: %s\nname: %s\n", templatePrefix, t.Id, t.Typ, t.Name)
 		if t.Detail != "" {
 			fmt.Fprintf(sb, "detail: %s\n", t.Detail)
 		}
@@ -434,7 +434,7 @@ func writeTemplateRef(sb *strings.Builder, b *binder.Binder, label, id string) {
 	if t, err := b.GetTemplate(id); err == nil {
 		name = t.Name
 	}
-	fmt.Fprintf(sb, "%s: %s (%s)\n", label, name, id)
+	fmt.Fprintf(sb, "%s: %s (%s%s)\n", label, name, templatePrefix, id)
 }
 
 func (m *Manager) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, any, error) {
@@ -446,7 +446,11 @@ func (m *Manager) search(ctx context.Context, _ *mcp.CallToolRequest, in searchI
 	err := m.with(in.Binder, false, func(e *entry) error {
 		e.b.Search(ctx, in.Query, func(r binder.SearchResult) {
 			count++
-			fmt.Fprintf(&sb, "- %s: %s (%s)\n", r.Typ, r.Name, r.Id)
+			id := r.Id
+			if r.Typ == "template" {
+				id = templatePrefix + id
+			}
+			fmt.Fprintf(&sb, "- %s: %s (%s)\n", r.Typ, r.Name, id)
 			for _, mt := range r.Matches {
 				fmt.Fprintf(&sb, "  %d\t%s\n", mt.Line, strings.TrimSpace(mt.Content))
 			}
@@ -566,11 +570,11 @@ func (m *Manager) replaceText(_ context.Context, _ *mcp.CallToolRequest, in repl
 	}
 	var n int
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		text, err := readText(e.b, typ, in.Id)
+		text, err := readText(e.b, typ, id)
 		if err != nil {
 			return err
 		}
@@ -579,7 +583,7 @@ func (m *Manager) replaceText(_ context.Context, _ *mcp.CallToolRequest, in repl
 			return err
 		}
 		n = count
-		return writeText(e.b, typ, in.Id, replaced)
+		return writeText(e.b, typ, id, replaced)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -609,11 +613,11 @@ func replaceUnique(text, old, new string, all bool) (string, int, error) {
 
 func (m *Manager) writeText(_ context.Context, _ *mcp.CallToolRequest, in writeIn) (*mcp.CallToolResult, any, error) {
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		return writeText(e.b, typ, in.Id, in.Text)
+		return writeText(e.b, typ, id, in.Text)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -629,13 +633,13 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 		return nil, nil, errors.New("name is empty")
 	}
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
 		switch typ {
 		case "note":
-			n, err := e.b.GetNote(in.Id)
+			n, err := e.b.GetNote(id)
 			if err != nil {
 				return err
 			}
@@ -651,7 +655,7 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			_, err = e.b.EditNote(n, "")
 			return err
 		case "diagram":
-			d, err := e.b.GetDiagram(in.Id)
+			d, err := e.b.GetDiagram(id)
 			if err != nil {
 				return err
 			}
@@ -670,7 +674,7 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			if in.Private != nil {
 				return errors.New("a template has no private flag")
 			}
-			t, err := e.b.GetTemplate(in.Id)
+			t, err := e.b.GetTemplate(id)
 			if err != nil {
 				return err
 			}
@@ -683,7 +687,7 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			_, err = e.b.EditTemplate(t)
 			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes, diagrams and templates can be changed", in.Id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams and templates can be changed", id, typ)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -751,23 +755,23 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 		return nil, nil, errors.New("index is the root and cannot be deleted")
 	}
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
 		switch typ {
 		case "note":
-			_, err = e.b.RemoveNote(in.Id, false)
+			_, err = e.b.RemoveNote(id, false)
 			if errors.Is(err, binder.ErrNoteHasChildren) {
 				return errors.New("the note has children. Move or delete them first")
 			}
 			return err
 		case "diagram":
-			_, err = e.b.RemoveDiagram(in.Id)
+			_, err = e.b.RemoveDiagram(id)
 			return err
 		case "asset":
 			// 画面と同じく、レイヤーを持つアセットは消さない（子を持つノートと同じ）
-			_, err = e.b.RemoveAsset(in.Id)
+			_, err = e.b.RemoveAsset(id)
 			if errors.Is(err, binder.ErrAssetHasLayers) {
 				return errors.New("the asset has layers. Delete them in Binder first")
 			}
@@ -776,7 +780,7 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 		if typ == "template" {
 			return errors.New("templates cannot be deleted with these tools. Ask the user to delete it in Binder")
 		}
-		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", in.Id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", id, typ)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -786,20 +790,32 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 
 // --- 共通 ---
 
-// typeOf は ID の種類（note / diagram / asset / layer / template）を返す。
-// テンプレートはツリー（structures）に載らないので、無ければテンプレートを探す。
-func typeOf(b *binder.Binder, id string) (string, error) {
-	if strings.TrimSpace(id) == "" {
-		return "", errors.New("id is empty")
+// templatePrefix は、テンプレートの ID の頭に付けて渡す印。
+// テンプレートはツリー（structures）に載らず、ID がノートと同じこともある（blog のプリセットはノートもテンプレートも index）。
+// 印が無い ID はツリーを先に探すので、そのときはテンプレートを指せない。get_tree・read はテンプレートの ID を印付きで出す。
+const templatePrefix = "template:"
+
+// typeOf は ID の種類（note / diagram / asset / layer / template）と、印を外した ID を返す。
+// template: で始まればテンプレートだけを探す。印が無ければツリーを探し、無ければテンプレートを探す。
+func typeOf(b *binder.Binder, id string) (string, string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", "", errors.New("id is empty")
+	}
+	if tid, ok := strings.CutPrefix(id, templatePrefix); ok {
+		if t, err := b.GetTemplate(tid); err == nil && t != nil {
+			return "template", tid, nil
+		}
+		return "", "", fmt.Errorf("no template with ID %s (get_tree shows the IDs)", id)
 	}
 	s, err := b.GetStructure(id)
 	if err == nil && s != nil {
-		return s.Typ, nil
+		return s.Typ, id, nil
 	}
 	if t, err := b.GetTemplate(id); err == nil && t != nil {
-		return "template", nil
+		return "template", id, nil
 	}
-	return "", fmt.Errorf("no note, diagram or template with ID %s (get_tree shows the IDs)", id)
+	return "", "", fmt.Errorf("no note, diagram or template with ID %s (get_tree shows the IDs)", id)
 }
 
 func readText(b *binder.Binder, typ, id string) (string, error) {
@@ -846,7 +862,7 @@ func parentNote(b *binder.Binder, id string) (string, error) {
 	if strings.TrimSpace(id) == "" {
 		return indexId, nil
 	}
-	typ, err := typeOf(b, id)
+	typ, id, err := typeOf(b, id)
 	if err != nil {
 		return "", err
 	}

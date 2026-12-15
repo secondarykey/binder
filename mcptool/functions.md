@@ -11,7 +11,7 @@ Note text and templates are Go templates. Binder runs `{{...}}` first, then show
 
 ## Templates
 
-Templates decide how published pages look. get_tree lists them after the tree. read and search work on them, and so do replace_text and write_text. Each note uses one layout template and one content template. read shows a note's `layout_template` and `content_template`. A change to a template changes every page that uses it.
+Templates decide how published pages look. get_tree lists them after the tree. Their IDs start with `template:` (such as `template:index`), because a template can have the same ID as a note. Give the ID with `template:` to the tools. read and search work on them, and so do replace_text and write_text. Each note uses one layout template and one content template. read shows a note's `layout_template` and `content_template`. A change to a template changes every page that uses it.
 
 | Type | What it is | Rules |
 |---|---|---|
