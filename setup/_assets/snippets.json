@@ -92,7 +92,7 @@
     {
       "id": "019ccb69-1f9e-7df6-bdc7-c509f47be6fd",
       "name": "Latest Notes",
-      "body": "{{latestNotes \"\" 10}}"
+      "body": "{{ range latestNotes 10 }}\n\u003ca href=\"{{ .Link }}\"\u003e{{ .Name }}\u003c/a\u003e\n{{ end }}"
     },
     {
       "id": "cacbc7fc-c51a-4f6d-8284-84996422fb98",
