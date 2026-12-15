@@ -511,7 +511,7 @@ func (m *Manager) createNote(_ context.Context, _ *mcp.CallToolRequest, in creat
 		if err != nil {
 			return err
 		}
-		n, err := e.b.EditNote(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private}, "")
+		n, err := e.b.EditNoteLast(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private}, "")
 		if err != nil {
 			return xerrors.Errorf("EditNote() error: %w", err)
 		}
@@ -521,6 +521,7 @@ func (m *Manager) createNote(_ context.Context, _ *mcp.CallToolRequest, in creat
 				return xerrors.Errorf("SaveNote() error: %w", err)
 			}
 		}
+		// 位置の指定が無ければ最後（EditNoteLast / EditDiagramLast で作ったまま）
 		if in.Position != nil {
 			return place(e.b, id, parent, *in.Position)
 		}
@@ -546,7 +547,7 @@ func (m *Manager) createDiagram(_ context.Context, _ *mcp.CallToolRequest, in cr
 		if err != nil {
 			return err
 		}
-		d, err := e.b.EditDiagram(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private})
+		d, err := e.b.EditDiagramLast(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private})
 		if err != nil {
 			return xerrors.Errorf("EditDiagram() error: %w", err)
 		}
@@ -556,6 +557,7 @@ func (m *Manager) createDiagram(_ context.Context, _ *mcp.CallToolRequest, in cr
 				return xerrors.Errorf("SaveDiagram() error: %w", err)
 			}
 		}
+		// 位置の指定が無ければ最後（EditNoteLast / EditDiagramLast で作ったまま）
 		if in.Position != nil {
 			return place(e.b, id, parent, *in.Position)
 		}

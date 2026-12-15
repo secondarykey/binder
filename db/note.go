@@ -42,20 +42,18 @@ func (inst *Instance) FindPublishNotes(id string, limit int, offset int) ([]*mod
 	return inst.findStructureNotes(publishedNoteWhere(id), order, limit, offset)
 }
 
-// FindSeqNotes は非公開でないノートをツリーの順で返す（プレビュー用）。
-func (inst *Instance) FindSeqNotes(id string, limit int, offset int) ([]*model.Note, error) {
+// FindOrderedNotes は非公開でないノートを order の順で返す（プレビュー用）。
+func (inst *Instance) FindOrderedNotes(id string, order NoteOrder, limit int, offset int) ([]*model.Note, error) {
 	where := "type = 'note' and private = false" + excludeErrorPage
 	if id != "" {
 		where += fmt.Sprintf(" and parent_id = '%s'", id)
 	}
-	order := "seq"
-	return inst.findStructureNotes(where, order, limit, offset)
+	return inst.findStructureNotes(where, order.sql(), limit, offset)
 }
 
-// FindPublishSeqNotes は公開中のノートをツリーの順で返す（公開用）。
-func (inst *Instance) FindPublishSeqNotes(id string, limit int, offset int) ([]*model.Note, error) {
-	order := "seq"
-	return inst.findStructureNotes(publishedNoteWhere(id), order, limit, offset)
+// FindPublishOrderedNotes は公開中のノートを order の順で返す（公開用）。
+func (inst *Instance) FindPublishOrderedNotes(id string, order NoteOrder, limit int, offset int) ([]*model.Note, error) {
+	return inst.findStructureNotes(publishedNoteWhere(id), order.sql(), limit, offset)
 }
 
 // excludeErrorPage は 404 ページのノート（alias "/404"）を一覧から外す条件。

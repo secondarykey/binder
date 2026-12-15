@@ -164,8 +164,8 @@ func equalIds(a, b []string) bool {
 	return true
 }
 
-// FindSeqNotes はノートの更新日時ではなく、ツリーの順（seq）で返す
-func TestFindSeqNotesOrder(t *testing.T) {
+// FindOrderedNotes はノートの更新日時ではなく、ツリーの順（seq）で返す
+func TestFindOrderedNotesOrder(t *testing.T) {
 	inst := open()
 	defer inst.Close()
 
@@ -173,21 +173,21 @@ func TestFindSeqNotesOrder(t *testing.T) {
 	// 作成順は seq 1,2,3。更新日時の新しい順だと 3,2,1 になる
 	ids := insertChildNotes(t, inst, parent.String(), 1, 2, 3)
 
-	notes, err := inst.FindSeqNotes(parent.String(), -1, -1)
+	notes, err := inst.FindOrderedNotes(parent.String(), db.SeqOrder, -1, -1)
 	if err != nil {
-		t.Fatalf("FindSeqNotes() error:%v", err)
+		t.Fatalf("FindOrderedNotes() error:%v", err)
 	}
 	if got := noteIds(notes); !equalIds(got, ids) {
-		t.Errorf("FindSeqNotes() order\n got:%v\nwant:%v", got, ids)
+		t.Errorf("FindOrderedNotes() order\n got:%v\nwant:%v", got, ids)
 	}
 
 	// 件数指定も seq の先頭から取る
-	notes, err = inst.FindSeqNotes(parent.String(), 2, -1)
+	notes, err = inst.FindOrderedNotes(parent.String(), db.SeqOrder, 2, -1)
 	if err != nil {
-		t.Fatalf("FindSeqNotes(limit) error:%v", err)
+		t.Fatalf("FindOrderedNotes(limit) error:%v", err)
 	}
 	if got := noteIds(notes); !equalIds(got, ids[:2]) {
-		t.Errorf("FindSeqNotes(limit) order\n got:%v\nwant:%v", got, ids[:2])
+		t.Errorf("FindOrderedNotes(limit) order\n got:%v\nwant:%v", got, ids[:2])
 	}
 }
 
@@ -216,7 +216,7 @@ func TestFindPublishNotesOrder(t *testing.T) {
 	}
 }
 
-// FindPublishNotes / FindPublishSeqNotes は公開を取り下げたノートと未公開のノートを返さない
+// FindPublishNotes / FindPublishOrderedNotes は公開を取り下げたノートと未公開のノートを返さない
 func TestFindPublishNotesExcludesUnpublished(t *testing.T) {
 	inst := open()
 	defer inst.Close()
@@ -243,12 +243,12 @@ func TestFindPublishNotesExcludesUnpublished(t *testing.T) {
 		t.Errorf("FindPublishNotes()\n got:%v\nwant:%v", got, want)
 	}
 
-	notes, err = inst.FindPublishSeqNotes(parent.String(), -1, -1)
+	notes, err = inst.FindPublishOrderedNotes(parent.String(), db.SeqOrder, -1, -1)
 	if err != nil {
-		t.Fatalf("FindPublishSeqNotes() error:%v", err)
+		t.Fatalf("FindPublishOrderedNotes() error:%v", err)
 	}
 	if got := noteIds(notes); !equalIds(got, want) {
-		t.Errorf("FindPublishSeqNotes()\n got:%v\nwant:%v", got, want)
+		t.Errorf("FindPublishOrderedNotes()\n got:%v\nwant:%v", got, want)
 	}
 }
 
@@ -289,10 +289,14 @@ func TestFindNotesExcludesErrorPage(t *testing.T) {
 
 	want := []string{ids[1]}
 	for name, find := range map[string]func(string, int, int) ([]*model.Note, error){
-		"FindUpdatedNotes":    inst.FindUpdatedNotes,
-		"FindPublishNotes":    inst.FindPublishNotes,
-		"FindSeqNotes":        inst.FindSeqNotes,
-		"FindPublishSeqNotes": inst.FindPublishSeqNotes,
+		"FindUpdatedNotes": inst.FindUpdatedNotes,
+		"FindPublishNotes": inst.FindPublishNotes,
+		"FindOrderedNotes": func(id string, limit, offset int) ([]*model.Note, error) {
+			return inst.FindOrderedNotes(id, db.SeqOrder, limit, offset)
+		},
+		"FindPublishOrderedNotes": func(id string, limit, offset int) ([]*model.Note, error) {
+			return inst.FindPublishOrderedNotes(id, db.SeqOrder, limit, offset)
+		},
 	} {
 		notes, err := find(parent.String(), -1, -1)
 		if err != nil {

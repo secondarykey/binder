@@ -63,14 +63,14 @@ These are the fields of `.Note`, and of the notes that `childNotes`, `latestNote
 
 ### Lists of notes
 
-- `{{childNotes [count] ["noteID"] ["seq"]}}`: the child notes of the note with that ID, or of the current note when the ID is left out or is `""`. A count of -1, or no count, gives all of them. By default the newest come first. Use `"seq"` for the order of the tree. When a page is published, only published notes are listed. Private notes and the 404 page are never listed.
+- `{{childNotes [count] ["noteID"] ["order"]}}`: the child notes of the note with that ID, or of the current note when the ID is left out or is `""`. A count of -1, or no count, gives all of them. By default they are in the order of the tree (a new note is put at the top of its siblings). An order is `"column"` or `"column desc"` (or `asc`); the column is one of `seq` (the tree), `name`, `publish_date`, `republish_date`, `updated_date` and `created_date`. Notes with the same value keep the tree order. The ID and the order can each be left out, and their order does not matter: `childNotes 5 "publish_date desc"`. When a page is published, only published notes are listed. Private notes and the 404 page are never listed.
 - `{{childrenNotes ...}}`: the same as `childNotes`.
 - `{{latestNotes count}}`: the newest notes of the whole binder.
 - `{{breadcrumb}}`: the notes from `index` to the current note, in that order.
-- `{{prevNote ["noteID"]}}` / `{{nextNote ["noteID"]}}`: the note before or after the current one, in the order of the tree. A parent comes before its children, and children are in tree order. With an ID, only that note and the notes below it count. Each gives nil when there is none, so put it in `with`.
+- `{{prevNote ["noteID"] ["order"]}}` / `{{nextNote ["noteID"] ["order"]}}`: the note before or after the current one, in the order of the tree. A parent comes before its children, and children are in tree order. With an ID, only that note and the notes below it count. An order is written as for `childNotes` and sorts the children of each parent; it does not follow the order given to `childNotes`, so give both the same order to make "next" match the list. Both arguments can be left out, and their order does not matter. Each gives nil when there is none, so put it in `with`.
 
 ```
-{{range childNotes -1 "" "seq"}}
+{{range childNotes}}
 <a href="{{.Link}}">{{.Name}}</a> {{formatDate .Publish "2006-01-02"}}
 {{end}}
 {{with nextNote}}<a href="{{.Link}}">Next: {{.Name}}</a>{{end}}

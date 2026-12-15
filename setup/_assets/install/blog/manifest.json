@@ -44,16 +44,6 @@
       "file": "posts.md"
     },
     {
-      "id": "019e397e-6b35-7060-9e7d-9944bce01534",
-      "name": "First Post",
-      "detail": "You can set a short description here and publish it with the post.",
-      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
-      "layoutTemplate": "layout",
-      "contentTemplate": "content",
-      "file": "first_post.md",
-      "metaFile": "first_post_meta.webp"
-    },
-    {
       "id": "01a27715-d4ef-78a8-93f2-4e7bd1e4f3c3",
       "name": "Second Post",
       "detail": "A second sample post for the top page list.",
@@ -62,6 +52,16 @@
       "contentTemplate": "content",
       "file": "second_post.md",
       "metaFile": "second_post_meta.webp"
+    },
+    {
+      "id": "019e397e-6b35-7060-9e7d-9944bce01534",
+      "name": "First Post",
+      "detail": "You can set a short description here and publish it with the post.",
+      "parentId": "01a27640-22b5-7539-ac16-7bda7b982b6b",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "first_post.md",
+      "metaFile": "first_post_meta.webp"
     },
     {
       "id": "01a27640-26d4-7062-b094-a2eb3dfbb18f",

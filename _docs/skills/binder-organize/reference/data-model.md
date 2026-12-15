@@ -33,7 +33,7 @@ id,parent_id,seq,type,name,detail,alias,publish_date,republish_date,private,crea
 |---|---|
 | `id` | UUID v7。`index` のみ固定文字列 |
 | `parent_id` | 親の id。`index` 行だけが空文字 |
-| `seq` | 同じ親の中での並び順。1 始まり |
+| `seq` | 同じ親の中での並び順（小さいほど上）。アプリの画面で作ると兄弟の先頭に入れるため一番小さい値より 1 小さくなり、0 や負の数もある |
 | `type` | `note` / `diagram` / `asset` / `layer` |
 | `name` | ツリーに出る表示名。**要エスケープ** |
 | `detail` | 説明文。**要エスケープ** |
