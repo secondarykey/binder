@@ -107,7 +107,7 @@
     {
       "id": "c4d98799-cb5f-411a-9d96-94ab519c6236",
       "name": "Breadcrumb",
-      "body": "{{ breadcrumb }}"
+      "body": "{{ range breadcrumb }}\n\u003ca href=\"{{ .Link }}\"\u003e{{ .Name }}\u003c/a\u003e\n{{ end }}"
     },
     {
       "id": "b4ab5f63-6a00-4b72-ac6a-d16cdfa9d512",
