@@ -172,13 +172,13 @@ func TestInstallBlog(t *testing.T) {
 		t.Errorf("templates: want 4, got %d", len(tmpls))
 	}
 
-	// ノート3件（Index, First Post, 作業用）
+	// ノート7件（Index, Posts, First Post, Second Post, Assets, Private, Work）
 	notes, err := inst.FindNotes()
 	if err != nil {
 		t.Fatalf("FindNotes error: %v", err)
 	}
-	if len(notes) != 3 {
-		t.Errorf("notes: want 3, got %d", len(notes))
+	if len(notes) != 7 {
+		t.Errorf("notes: want 7, got %d", len(notes))
 	}
 
 	// ダイアグラム0件
@@ -204,16 +204,26 @@ func TestInstallBlog(t *testing.T) {
 		}
 	}
 
-	// 「作業用」が非公開であること
+	// 階層: 記事は Posts の下、CSS は Assets の下、Work は Private の下。Private と Work は非公開
 	structures, err := inst.FindStructures()
 	if err != nil {
 		t.Fatalf("FindStructures error: %v", err)
 	}
+	byName := make(map[string]string)
 	for _, s := range structures {
-		if s.Name == "作業用" {
-			if !s.Private {
-				t.Errorf("「作業用」should be private")
-			}
+		byName[s.Name] = s.Id
+	}
+	wantParent := map[string]string{
+		"Posts": "index", "Assets": "index", "Private": "index",
+		"First Post": byName["Posts"], "Second Post": byName["Posts"],
+		"StyleSheet": byName["Assets"], "Work": byName["Private"],
+	}
+	for _, s := range structures {
+		if want, ok := wantParent[s.Name]; ok && s.ParentId != want {
+			t.Errorf("%s parent: want %q, got %q", s.Name, want, s.ParentId)
+		}
+		if (s.Name == "Private" || s.Name == "Work") && !s.Private {
+			t.Errorf("%s should be private", s.Name)
 		}
 	}
 
@@ -226,18 +236,19 @@ func TestInstallBlog(t *testing.T) {
 		}
 	}
 
-	// メタ画像の存在確認
-	metaFile := filepath.Join(dir, "assets", "meta", "019e397e-6b35-7060-9e7d-9944bce01534")
-	data, err := os.ReadFile(metaFile)
-	if err != nil {
-		t.Errorf("ReadFile(meta) error: %v", err)
-	} else if len(data) == 0 {
-		t.Errorf("meta image content is empty")
+	// メタ画像の存在確認（First Post・Second Post）
+	for _, id := range []string{"019e397e-6b35-7060-9e7d-9944bce01534", byName["Second Post"]} {
+		data, err := os.ReadFile(filepath.Join(dir, "assets", "meta", id))
+		if err != nil {
+			t.Errorf("ReadFile(meta %s) error: %v", id, err)
+		} else if len(data) == 0 {
+			t.Errorf("meta image %s is empty", id)
+		}
 	}
 
 	// First Post ノートファイルが空でないこと
 	postNote := filepath.Join(dir, "notes", "019e397e-6b35-7060-9e7d-9944bce01534.md")
-	data, err = os.ReadFile(postNote)
+	data, err := os.ReadFile(postNote)
 	if err != nil {
 		t.Errorf("ReadFile(first_post) error: %v", err)
 	} else if len(data) == 0 {
