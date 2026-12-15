@@ -51,7 +51,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 ## ビルド・開発コマンド
 
 ### 前提条件
-- Go 1.26+（ルート・`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` の go.mod はすべて 1.26.0。CI が使う版は `.github/variables` の `GO_VERSION`）
+- Go 1.26+（ルート・`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` の go.mod はすべて 1.26.0。CI が使う版は `.github/variables` の `GO_VERSION`）
 - Node.js + npm
 - Wails v3 CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`)
 - Task (`go install github.com/go-task/task/v3/cmd/task@latest`)
@@ -84,6 +84,9 @@ cd _cmd/binder && wails3 task common:generate:bindings
 # DAO再生成（db/model/*.go 変更時、リポジトリルートから実行）
 go run ./_cmd/gen/main.go
 
+# バインダーを新規作成のテンプレートとして書き出す（リポジトリルートから。詳細は _cmd/README.md）
+go run ./_cmd/preset/main.go -from <バインダー> -builtin blog
+
 # バージョン変更（詳細・注意点は _docs/skills/binder-version-up/SKILL.md）
 go run ./_cmd/version.go 0.0.0
 ```
@@ -91,9 +94,10 @@ go run ./_cmd/version.go 0.0.0
 `_cmd/` の中身（各ディレクトリ・スクリプトが何か）は `_cmd/README.md` に一覧がある。足したり消したりしたらそこも直す。
 `_cmd/` 直下の `*.go`（`version.go`・`install.go`）は、
 それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
-（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
+（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
 それぞれ別モジュール（`module main` + `replace binder`）で、ルートの `go test ./...` の対象には入らない。
-ルートの go.mod で依存を上げたら、`_cmd/gen` でも `go mod tidy` を掛けて揃える
+`_cmd/gen`・`_cmd/preset` はルートから `go run ./_cmd/<名前>/main.go` とファイルを指定して動かす（`go run ./_cmd/<名前>` は別モジュールなので通らない）。
+ルートの go.mod で依存を上げたら、`_cmd/gen`・`_cmd/preset` でも `go mod tidy` を掛けて揃える
 （`_cmd` 直下のスクリプトは今は標準ライブラリだけを使う。binder のパッケージを import するものを足したら `_cmd` でも掛ける）。
 
 ### ローカルデプロイ（個人用・任意）
