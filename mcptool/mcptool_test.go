@@ -322,7 +322,7 @@ func TestUpdateInfoAndDelete(t *testing.T) {
 	if tree := s.ok("get_tree", nil); strings.Contains(tree, p) {
 		t.Fatalf("消えていない:\n%s", tree)
 	}
-	s.fails("read", map[string]any{"id": p}, "no note or diagram")
+	s.fails("read", map[string]any{"id": p}, "no note, diagram or template")
 }
 
 // アセットも消せる。レイヤーを持つアセットは消さない。消すと記録され、ツリーから消える
@@ -492,4 +492,99 @@ func TestNeedsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fails("get_tree", nil, "needs migration")
+}
+
+// functions は {{...}} で使える関数をすべて説明している（関数を足して説明を書き忘れると落ちる）
+func TestFunctions(t *testing.T) {
+	s := newSession(t, "mcp_functions", time.Hour)
+	out := s.ok("functions", nil)
+	for _, name := range binder.TemplateFuncNames() {
+		if !strings.Contains(out, "{{"+name) {
+			t.Errorf("functions に %s の説明が無い", name)
+		}
+	}
+	if !strings.Contains(mcptool.Instructions, "call functions") {
+		t.Errorf("instructions が functions を案内していない")
+	}
+}
+
+var templateRe = regexp.MustCompile(`- template (layout|content|diagram): .+ \(([^)]+)\)`)
+
+// テンプレートを get_tree で見つけ、読み、直して記録する。構文の誤りは保存しない。消すのは断る
+func TestTemplate(t *testing.T) {
+	s := newSession(t, "mcp_template", time.Hour)
+
+	tree := s.ok("get_tree", nil)
+	ids := map[string]string{}
+	for _, m := range templateRe.FindAllStringSubmatch(tree, -1) {
+		if ids[m[1]] == "" {
+			ids[m[1]] = m[2]
+		}
+	}
+	layout, content := ids["layout"], ids["content"]
+	if layout == "" || content == "" || ids["diagram"] == "" {
+		t.Fatalf("get_tree にテンプレートが無い:\n%s", tree)
+	}
+	// 根を指定したときは出さない
+	if sub := s.ok("get_tree", map[string]any{"root_id": "index"}); strings.Contains(sub, "- template ") {
+		t.Fatalf("root_id を指定してもテンプレートが出ている:\n%s", sub)
+	}
+
+	// ノートは使っているテンプレートを見せる
+	if read := s.ok("read", map[string]any{"id": "index"}); !strings.Contains(read, "layout_template: ") || !strings.Contains(read, "("+layout+")") {
+		t.Fatalf("read(index) = %s", read)
+	}
+
+	read := s.ok("read", map[string]any{"id": layout})
+	if !strings.Contains(read, "type: template") || !strings.Contains(read, "template_type: layout") || !strings.Contains(read, `{{ template "Content" . }}`) {
+		t.Fatalf("read(layout) = %s", read)
+	}
+	s.ok("search", map[string]any{"query": "template \"Content\""})
+
+	// 知らない関数・閉じていない {{ は保存しない
+	file := filepath.Join(s.dir, fs.TemplateFile(layout))
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.fails("replace_text", map[string]any{"id": layout, "old_text": "<body>", "new_text": "<body>{{ noSuchFunc }}"}, "syntax error")
+	s.fails("write_text", map[string]any{"id": content, "text": "{{ .Marked "}, "syntax error")
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Fatalf("構文の誤りで書き換わった:\n%s", after)
+	}
+
+	s.ok("replace_text", map[string]any{"id": layout, "old_text": "<body>", "new_text": "<body>\n<nav>{{ range breadcrumb }}<a href=\"{{ .Link }}\">{{ .Name }}</a>{{ end }}</nav>"})
+	if after, _ := os.ReadFile(file); !strings.Contains(string(after), "range breadcrumb") {
+		t.Fatalf("書き換わっていない:\n%s", after)
+	}
+
+	s.ok("update_info", map[string]any{"id": layout, "name": "新しいレイアウト", "detail": "パンくずを足した"})
+	if read := s.ok("read", map[string]any{"id": layout}); !strings.Contains(read, "name: 新しいレイアウト") || !strings.Contains(read, "detail: パンくずを足した") {
+		t.Fatalf("read = %s", read)
+	}
+	s.fails("update_info", map[string]any{"id": layout, "private": true}, "no private flag")
+	s.fails("delete", map[string]any{"id": layout}, "cannot be deleted")
+
+	s.ok("record", map[string]any{"message": "レイアウトにパンくずを足した"})
+	msg, _ := headMessage(t, s.dir)
+	if !strings.HasPrefix(msg, "レイアウトにパンくずを足した") || !strings.Contains(msg, "Template:") {
+		t.Fatalf("記録のメッセージ = %q", msg)
+	}
+	repo, err := git.PlainOpen(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := w.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, fst := range st {
+		if strings.HasPrefix(p, "templates/") && (fst.Worktree != git.Unmodified || fst.Staging != git.Unmodified) {
+			t.Fatalf("記録されていない: %s", p)
+		}
+	}
 }

@@ -66,7 +66,7 @@ aibow は `args` の `${workdir}` を会話の作業フォルダに置き換え�
 - 作業フォルダの外のバインダーも、モデルがパスを渡せば扱える（`list_binders` にも出る）
 - ツールの名前は aibow では `binder__get_tree` のように頭に `binder__` が付く
 - 足したばかりのサーバーは「選べば使える」なので、会話の入力欄の上のレンチから `binder` を選ぶ（いつも使うならプロファイルで「最初から使う」）
-- aibow は MCP のツールを全部、実行する前に確認する。読むだけのツール（`list_binders`・`get_tree`・`read`・`search`・`history`）は「確認しない」にしておくと楽。
+- aibow は MCP のツールを全部、実行する前に確認する。読むだけのツール（`list_binders`・`get_tree`・`read`・`search`・`functions`・`history`）は「確認しない」にしておくと楽。
   書くツールは確認を残しておくと、何をしようとしているかが見える
 
 ### サーバの説明（instructions）が渡っているか

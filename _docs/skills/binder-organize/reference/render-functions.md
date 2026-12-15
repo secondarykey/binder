@@ -124,7 +124,8 @@ text/template を先に実行してから結果を Markdown へ渡しており�
 | `{{lf2sp .Detail}}` | 改行を半角空白に |
 | `{{lf2comma .Detail}}` | 改行をカンマに |
 | `{{replace .Detail "旧" "新"}}` | 文字列置換 |
-| `{{safe .X}}` / `{{lit .X}}` / `{{litURL .X}}` | HTML エスケープを回避して生出力 |
+| `{{lit .X}}` / `{{litURL .X}}` | HTML エスケープを回避して生出力（`lit` は HTML、`litURL` は URL として） |
+| `{{safe .X}}` | 文字列をそのまま返す。名前に反してエスケープは回避しない（回避したいなら `lit`） |
 
 ## 書くときの注意
 
