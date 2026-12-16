@@ -58,15 +58,12 @@ func TestRemoveNote(t *testing.T) {
 	b := test.CreateBinder(t, "remove_note")
 	defer b.Close()
 
-	tree, err := b.GetBinderTree()
+	// テンプレートのノートには子があり消せないので、子の無いノートを作って消す
+	n, err := b.EditNote(&json.Note{Name: "Removed", ParentId: "index"}, "")
 	if err != nil {
-		t.Fatalf("GetBinderTree() error: %v", err)
+		t.Fatalf("EditNote() error: %v", err)
 	}
-	leaf := findNonIndexNote(tree.Data)
-	if leaf == nil {
-		t.Fatal("no non-index note found in binder tree")
-	}
-	id := leaf.Id
+	id := n.Id
 
 	_, err = b.RemoveNote(id, false)
 	if err != nil {

@@ -70,9 +70,13 @@ func TestExportPresetRoundTrip(t *testing.T) {
 			if m.Name != "My "+typ || m.Description != "desc" {
 				t.Errorf("name/description = %q/%q", m.Name, m.Description)
 			}
-			// 種類が混ざっていなければ seq は書かない（作るときの順で元どおりになる）
-			if strings.Contains(string(data), `"seq"`) {
-				t.Errorf("manifest has seq though no siblings are mixed")
+			// seq は種類の混ざった兄弟にだけ書くので、書き出した組み込みの manifest と同じく、有るか無いかがそろう
+			builtin, err := os.ReadFile(filepath.Join("_assets", "install", typ, "manifest.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want, got := strings.Contains(string(builtin), `"seq"`), strings.Contains(string(data), `"seq"`); got != want {
+				t.Errorf("manifest has seq = %v, want %v (as the built-in manifest)", got, want)
 			}
 			// 組み込みの共有スタイルと同じダイアグラムのスタイルは、写さずに共有のものを指す
 			for _, tm := range m.Templates {

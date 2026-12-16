@@ -213,13 +213,19 @@ func TestSaveDiagram(t *testing.T) {
 func TestGetUnpublishedDiagrams(t *testing.T) {
 	b := test.CreateBinder(t, "publish_diagrams")
 
+	// 作ったばかりのバインダーにあるダイアグラム（テンプレートの分）も未公開に数える
+	before, err := b.GetUnpublishedDiagrams()
+	if err != nil {
+		t.Fatalf("GetUnpublishedDiagrams() error: %v", err)
+	}
+
 	// ダイアグラムを作成
 	d := &json.Diagram{
 		ParentId:      "index",
 		Name:          "TestDiagram",
 		StyleTemplate: "diagram_style",
 	}
-	_, err := b.EditDiagram(d)
+	_, err = b.EditDiagram(d)
 	if err != nil {
 		t.Fatalf("EditDiagram() error: %v", err)
 	}
@@ -227,8 +233,8 @@ func TestGetUnpublishedDiagrams(t *testing.T) {
 	all, err := b.GetUnpublishedDiagrams()
 	if err != nil {
 		t.Errorf("GetUnpublishedDiagrams() error: %v", err)
-	} else if len(all) != 1 {
-		t.Errorf("GetUnpublishedDiagrams() length want 1 got %d", len(all))
+	} else if len(all) != len(before)+1 {
+		t.Errorf("GetUnpublishedDiagrams() length want %d got %d", len(before)+1, len(all))
 	}
 
 	//公開する
