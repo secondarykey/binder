@@ -1,35 +1,162 @@
 {
   "templates": [
-    {"id": "layout",  "type": "layout",  "name": "Layout",  "file": "layout.tmpl"},
-    {"id": "content", "type": "content", "name": "Content", "file": "content.tmpl"},
-    {"id": "diagram_style", "type": "diagram", "name": "Base Theme", "file": "shared/diagram_style.tmpl"}
+    {
+      "id": "layout",
+      "type": "layout",
+      "name": "Layout",
+      "file": "layout.tmpl"
+    },
+    {
+      "id": "content",
+      "type": "content",
+      "name": "Content",
+      "file": "content.tmpl"
+    },
+    {
+      "id": "diagram_style",
+      "type": "diagram",
+      "name": "Base Theme",
+      "file": "shared/diagram_style.tmpl"
+    }
   ],
   "notes": [
     {
-      "id": "index", "alias": "index", "name": "Index",
-      "parentId": "", "layoutTemplate": "layout", "contentTemplate": "content",
+      "id": "index",
+      "name": "Index",
+      "parentId": "",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
       "file": "index.md"
     },
     {
-      "id": "019e389d-3c37-775d-a9bd-34623dd39f2a", "name": "Chapter 1", "parentId": "index",
-      "layoutTemplate": "layout", "contentTemplate": "content",
-      "file": "chapter1.md"
+      "id": "019e389d-3c44-76dc-9e8c-1523d3e2332a",
+      "name": "Chapter 1",
+      "detail": "Notes: the pages of a binder",
+      "parentId": "index",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_1.md"
     },
     {
-      "id": "019e389d-3c44-76dc-9e8c-1523d3e2332a", "name": "Chapter 2", "parentId": "index",
-      "layoutTemplate": "layout", "contentTemplate": "content",
-      "file": "chapter2.md"
+      "id": "01a2761a-3ea5-7649-9c95-9c0b452fb303",
+      "name": "Chapter 1-1",
+      "detail": "Writing notes in Markdown",
+      "parentId": "019e389d-3c44-76dc-9e8c-1523d3e2332a",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_1-1.md"
     },
     {
-      "name": "Chapter 2-1", "parentId": "019e389d-3c44-76dc-9e8c-1523d3e2332a",
-      "layoutTemplate": "layout", "contentTemplate": "content",
-      "file": "chapter2-1.md"
+      "id": "01a27bda-7011-761c-b01d-bac92ca4b87a",
+      "name": "Chapter 1-2",
+      "detail": "Linking notes to each other",
+      "parentId": "019e389d-3c44-76dc-9e8c-1523d3e2332a",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_1-2.md"
+    },
+    {
+      "id": "01a27bda-836c-7040-916e-0d34a81480c1",
+      "name": "Chapter 1-3",
+      "detail": "The order of notes and lists of notes",
+      "parentId": "019e389d-3c44-76dc-9e8c-1523d3e2332a",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_1-3.md"
+    },
+    {
+      "id": "019e389d-3c37-775d-a9bd-34623dd39f2a",
+      "name": "Chapter 2",
+      "detail": "Diagrams: charts written in Mermaid",
+      "parentId": "index",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_2.md"
+    },
+    {
+      "id": "01a27bda-50ec-7698-aea0-4ecd5d6fca1d",
+      "name": "Chapter 2-1",
+      "detail": "Writing diagrams in Mermaid",
+      "parentId": "019e389d-3c37-775d-a9bd-34623dd39f2a",
+      "seq": 2,
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_2-1.md"
+    },
+    {
+      "id": "01a27bda-5fb5-755f-ba1e-454ed2d7dadb",
+      "name": "Chapter 2-2",
+      "detail": "Changing the look of diagrams",
+      "parentId": "019e389d-3c37-775d-a9bd-34623dd39f2a",
+      "seq": 3,
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_2-2.md"
+    },
+    {
+      "id": "01a27bda-87f1-7312-a154-2a5745f8de12",
+      "name": "Chapter 3",
+      "detail": "Assets: images and files used by pages",
+      "parentId": "index",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_3.md"
+    },
+    {
+      "id": "01a27bda-a2ac-75e3-ad51-586627e799ef",
+      "name": "Chapter 3-1",
+      "detail": "Showing images",
+      "parentId": "01a27bda-87f1-7312-a154-2a5745f8de12",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_3-1.md"
+    },
+    {
+      "id": "01a27bda-b06c-71e3-8988-c9f2f237b280",
+      "name": "Chapter 3-2",
+      "detail": "Stylesheets and the layout template",
+      "parentId": "01a27bda-87f1-7312-a154-2a5745f8de12",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_3-2.md"
+    },
+    {
+      "id": "01a27bda-c06e-70b6-a687-fe9ad3bc448c",
+      "name": "Chapter 3-3",
+      "detail": "Putting the text of an asset into a note with embed",
+      "parentId": "01a27bda-87f1-7312-a154-2a5745f8de12",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
+      "file": "chapter_3-3.md"
     }
   ],
   "diagrams": [
-    {"id": "019e389d-3c67-7f1b-8a2a-9d26dde896eb", "name": "Diagram", "parentId": "019e389d-3c37-775d-a9bd-34623dd39f2a", "styleTemplate": "diagram_style", "file": "diagram.md"}
+    {
+      "id": "019e389d-3c67-7f1b-8a2a-9d26dde896eb",
+      "name": "Diagram",
+      "parentId": "019e389d-3c37-775d-a9bd-34623dd39f2a",
+      "seq": 1,
+      "styleTemplate": "diagram_style",
+      "file": "diagram.md"
+    },
+    {
+      "id": "01a27bda-925a-743b-99ca-75b91eef5446",
+      "name": "Writing Flow",
+      "detail": "From writing to publishing",
+      "parentId": "01a27bda-50ec-7698-aea0-4ecd5d6fca1d",
+      "styleTemplate": "diagram_style",
+      "file": "writing_flow.md"
+    }
   ],
   "assets": [
-    {"id": "019e38a8-26ab-737e-892a-2607ca76b639", "name": "StyleSheet", "alias": "019e38a8-26ab-737e-892a-2607ca76b639.txt", "parentId": "index", "binary": false, "mime": "text/css", "file": "style.css"}
+    {
+      "id": "019e38a8-26ab-737e-892a-2607ca76b639",
+      "name": "StyleSheet",
+      "alias": "019e38a8-26ab-737e-892a-2607ca76b639.txt",
+      "parentId": "index",
+      "binary": false,
+      "mime": "text/css",
+      "file": "stylesheet.txt"
+    }
   ]
 }

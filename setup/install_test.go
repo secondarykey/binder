@@ -73,22 +73,22 @@ func TestInstallDocument(t *testing.T) {
 		t.Errorf("templates: want 3, got %d", len(tmpls))
 	}
 
-	// ノート4件（Index, Chapter1, Chapter2, Chapter2-1）
+	// ノート12件（Index と、Chapter 1〜3 とそれぞれの節が3件ずつ。Chapter 2 だけ節が2件）
 	notes, err := inst.FindNotes()
 	if err != nil {
 		t.Fatalf("FindNotes error: %v", err)
 	}
-	if len(notes) != 4 {
-		t.Errorf("notes: want 4, got %d", len(notes))
+	if len(notes) != 12 {
+		t.Errorf("notes: want 12, got %d", len(notes))
 	}
 
-	// ダイアグラム1件
+	// ダイアグラム2件（Diagram, Writing Flow）
 	diagrams, err := inst.FindDiagrams()
 	if err != nil {
 		t.Fatalf("FindDiagrams error: %v", err)
 	}
-	if len(diagrams) != 1 {
-		t.Errorf("diagrams: want 1, got %d", len(diagrams))
+	if len(diagrams) != 2 {
+		t.Errorf("diagrams: want 2, got %d", len(diagrams))
 	}
 
 	// アセット1件
@@ -105,19 +105,39 @@ func TestInstallDocument(t *testing.T) {
 		}
 	}
 
-	// Chapter2-1 の親がChapter2であること確認
+	// 階層: 章は Index の下、節は章の下、Writing Flow は Chapter 2-1 の下
 	structures, err := inst.FindStructures()
 	if err != nil {
 		t.Fatalf("FindStructures error: %v", err)
 	}
-	var ch21ParentId string
+	byName := make(map[string]string)
 	for _, s := range structures {
-		if s.Name == "Chapter 2-1" {
-			ch21ParentId = s.ParentId
+		byName[s.Name] = s.Id
+	}
+	wantParent := map[string]string{
+		"Chapter 1": "index", "Chapter 2": "index", "Chapter 3": "index", "StyleSheet": "index",
+		"Chapter 1-1": byName["Chapter 1"], "Chapter 1-2": byName["Chapter 1"], "Chapter 1-3": byName["Chapter 1"],
+		"Diagram": byName["Chapter 2"], "Chapter 2-1": byName["Chapter 2"], "Chapter 2-2": byName["Chapter 2"],
+		"Chapter 3-1": byName["Chapter 3"], "Chapter 3-2": byName["Chapter 3"], "Chapter 3-3": byName["Chapter 3"],
+		"Writing Flow": byName["Chapter 2-1"],
+	}
+	for _, s := range structures {
+		if want, ok := wantParent[s.Name]; ok && s.ParentId != want {
+			t.Errorf("%s parent: want %q, got %q", s.Name, want, s.ParentId)
 		}
 	}
-	if ch21ParentId != "019e389d-3c44-76dc-9e8c-1523d3e2332a" {
-		t.Errorf("Chapter 2-1 parentId: want 019e389d-3c44-76dc-9e8c-1523d3e2332a, got %s", ch21ParentId)
+
+	// Chapter 2 の下は、ダイアグラムが節より先に並ぶこと
+	children, err := inst.FindStructuresByParent(byName["Chapter 2"])
+	if err != nil {
+		t.Fatalf("FindStructuresByParent error: %v", err)
+	}
+	var order []string
+	for _, c := range children {
+		order = append(order, c.Name)
+	}
+	if strings.Join(order, ",") != "Diagram,Chapter 2-1,Chapter 2-2" {
+		t.Errorf("Chapter 2 children: want Diagram,Chapter 2-1,Chapter 2-2, got %v", order)
 	}
 
 	// ノートファイルの内容が空でないこと
