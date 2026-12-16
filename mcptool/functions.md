@@ -20,7 +20,7 @@ Templates decide how published pages look. get_tree lists them after the tree. T
 | diagram | Mermaid settings for a diagram, such as `{'theme':'base'}`. Binder puts it in `%%{init:...}%%` at the start of the diagram. | Not a Go template: no `{{...}}`. |
 
 - Do not write `{{ define "..." }}` or the closing `{{ end }}` around a whole template. Binder adds them.
-- CSS is a text asset that the layout loads with `<link rel="stylesheet" href="{{assets "ID"}}">`. These tools cannot change assets. If a change needs new CSS, put it in a `<style>` element in the layout, or tell the user what to change.
+- CSS is a text asset that the layout loads with `<link rel="stylesheet" href="{{assets "ID"}}">`. Read and change it with read, replace_text and write_text like a template; a change applies to every page that loads it.
 - Binder checks the syntax of layout and content templates before it saves them. A template that does not parse is not saved.
 
 ## Data

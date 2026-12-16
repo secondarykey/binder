@@ -21,7 +21,7 @@ In note text you can use these functions (the ID must exist, or the note fails t
 - {{embed "ID"}} embeds the text of a text asset.
 Write {{ in normal text as {{"{{"}}. For the other functions, their arguments, the data you can use, and the rules of templates, call functions. You do not need Binder's source code.
 
-Templates are listed at the end of get_tree with IDs that start with "template:" (a template can have the same ID as a note, such as index). Give that ID to read, replace_text and write_text. A change to a template changes every page that uses it, so change templates only when the user asks.
+Templates are listed at the end of get_tree with IDs that start with "template:" (a template can have the same ID as a note, such as index). Give that ID to read, replace_text and write_text. A change to a template changes every page that uses it, so change templates only when the user asks. The same goes for text assets that pages load, such as CSS and JavaScript: read, replace_text and write_text work on text assets too.
 
 Mark places you cannot finish yourself (a screenshot to add, a fact to check) with a line that contains "TODO:", for example:
 > TODO: add a screenshot of the settings tab

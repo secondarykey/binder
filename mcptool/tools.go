@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/xerrors"
@@ -47,8 +48,8 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "read",
-		Description: "Read a note (Markdown), a diagram (Mermaid) or a template: its name, description, parent and text with line numbers (`N<TAB>line`; the number and tab are not part of the text). " +
-			"For a note it also shows the templates the note uses. " +
+		Description: "Read a note (Markdown), a diagram (Mermaid), a text asset (such as CSS, JavaScript or plain text) or a template: its name, description, parent and text with line numbers (`N<TAB>line`; the number and tab are not part of the text). " +
+			"For a note it also shows the templates the note uses; for an asset, its alias (file name) and MIME type. Binary assets (images and so on) cannot be read. " +
 			"Use start_line / end_line for a part of a long text.",
 		Annotations: ro,
 	}, m.read)
@@ -88,7 +89,7 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "replace_text",
-		Description: "Replace a part of the text of a note, diagram or template. old_text must match exactly once (include enough surrounding text); " +
+		Description: "Replace a part of the text of a note, diagram, text asset or template. old_text must match exactly once (include enough surrounding text); " +
 			"set replace_all to replace every match. Prefer this to write_text for small changes. Left unrecorded until `record`. " +
 			"A template is not saved if its syntax is wrong.",
 		Annotations: destructive,
@@ -96,12 +97,12 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "write_text",
-		Description: "Replace the whole text of a note, diagram or template. Left unrecorded until `record`. A template is not saved if its syntax is wrong.",
+		Description: "Replace the whole text of a note, diagram, text asset or template. Left unrecorded until `record`. A template is not saved if its syntax is wrong.",
 		Annotations: destructive,
 	}, m.writeText)
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "update_info",
+		Name: "update_info",
 		Description: "Change the name, description (detail) or private flag of a note, diagram or asset, or the name or description of a template. " +
 			"For an asset, alias (its file name, also its path in the published site) can be changed too; notes refer to the asset by ID, so they keep working. Omitted fields are kept.",
 		Annotations: destructive,
@@ -155,7 +156,7 @@ type getTreeIn struct {
 
 type readIn struct {
 	binderArg
-	Id        string `json:"id" jsonschema:"ID of the note, diagram or template"`
+	Id        string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	StartLine int    `json:"start_line,omitempty" jsonschema:"first line to show, from 1"`
 	EndLine   int    `json:"end_line,omitempty" jsonschema:"last line to show"`
 }
@@ -181,7 +182,7 @@ type createIn struct {
 
 type replaceIn struct {
 	binderArg
-	Id         string `json:"id" jsonschema:"ID of the note, diagram or template"`
+	Id         string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	OldText    string `json:"old_text" jsonschema:"exact text to replace"`
 	NewText    string `json:"new_text" jsonschema:"text to put in its place (empty deletes old_text)"`
 	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"replace every match instead of exactly one"`
@@ -189,7 +190,7 @@ type replaceIn struct {
 
 type writeIn struct {
 	binderArg
-	Id   string `json:"id" jsonschema:"ID of the note, diagram or template"`
+	Id   string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	Text string `json:"text" jsonschema:"the whole new text"`
 }
 
@@ -425,6 +426,13 @@ func writeHeader(sb *strings.Builder, b *binder.Binder, typ, id string) error {
 			return xerrors.Errorf("GetDiagram(%s) error: %w", id, err)
 		}
 		writeTemplateRef(sb, b, "style_template", d.StyleTemplate)
+	case "asset":
+		// 公開先のパスと、何の中身か（CSS・JS など）が分かるように
+		a, err := b.GetAsset(id)
+		if err != nil {
+			return xerrors.Errorf("GetAsset(%s) error: %w", id, err)
+		}
+		fmt.Fprintf(sb, "alias: %s\nmime: %s\n", a.Alias, a.Mime)
 	}
 	return nil
 }
@@ -862,8 +870,10 @@ func readText(b *binder.Binder, typ, id string) (string, error) {
 		err = b.ReadDiagram(&buf, id)
 	case "template":
 		err = b.ReadTemplate(&buf, id)
+	case "asset":
+		return readAssetText(b, id)
 	default:
-		return "", fmt.Errorf("%s is a %s; only notes, diagrams and templates have text here", id, typ)
+		return "", fmt.Errorf("%s is a %s; only notes, diagrams, text assets and templates have text here", id, typ)
 	}
 	if err != nil {
 		return "", xerrors.Errorf("read %s error: %w", id, err)
@@ -887,8 +897,27 @@ func writeText(b *binder.Binder, typ, id, text string) error {
 			return fmt.Errorf("not saved: the template has a syntax error (`functions` shows the functions and rules): %v", err)
 		}
 		return b.SaveTemplate(id, []byte(text))
+	case "asset":
+		// 画面のテキストアセットの編集と同じく SaveAssetContent で書く（record まで未記録）。バイナリは断る
+		if _, err := readAssetText(b, id); err != nil {
+			return err
+		}
+		return b.SaveAssetContent(id, []byte(text))
 	}
-	return fmt.Errorf("%s is a %s; only notes, diagrams and templates can be written", id, typ)
+	return fmt.Errorf("%s is a %s; only notes, diagrams, text assets and templates can be written", id, typ)
+}
+
+// readAssetText はテキストのアセットの中身を返す。バイナリ（画像など）と、UTF-8 でない中身は断る
+// （文字列として置き換えて書き戻すと壊れるため）。
+func readAssetText(b *binder.Binder, id string) (string, error) {
+	data, a, err := b.ReadAssetBytes(id)
+	if err != nil {
+		return "", xerrors.Errorf("ReadAssetBytes(%s) error: %w", id, err)
+	}
+	if a.Binary || !utf8.Valid(data) {
+		return "", fmt.Errorf("%s is a binary asset (%s); only text assets can be read or written here", id, a.Mime)
+	}
+	return string(data), nil
 }
 
 // parentNote は親に指定された ID が note か確かめる。空なら index。

@@ -2,6 +2,7 @@ package mcptool_test
 
 import (
 	"binder"
+	"binder/api/json"
 	"binder/entity"
 	"binder/fs"
 	"binder/mcptool"
@@ -9,6 +10,7 @@ import (
 	"binder/test"
 
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -176,7 +178,7 @@ func headMessage(t *testing.T, dir string) (string, bool) {
 	}
 	clean := true
 	for p, fst := range st {
-		if strings.HasPrefix(p, "notes/") || strings.HasPrefix(p, "diagrams/") || strings.HasPrefix(p, "db/") {
+		if strings.HasPrefix(p, "notes/") || strings.HasPrefix(p, "diagrams/") || strings.HasPrefix(p, "assets/") || strings.HasPrefix(p, "db/") {
 			if fst.Worktree != git.Unmodified || fst.Staging != git.Unmodified {
 				clean = false
 			}
@@ -258,7 +260,7 @@ func TestCreateInheritsPrivate(t *testing.T) {
 
 	tree := s.ok("get_tree", nil)
 	line := func(id string) string {
-		for _, l := range strings.Split(tree, "\n") {
+		for l := range strings.SplitSeq(tree, "\n") {
 			if strings.Contains(l, "("+id+")") {
 				return l
 			}
@@ -411,6 +413,73 @@ func TestUpdateAssetInfo(t *testing.T) {
 	}
 	if a.Name != "新しい名前" || a.Detail != "説明" || !a.Private || a.Alias != "renamed.txt" || a.Mime != "text/plain" {
 		t.Fatalf("asset = %+v", a)
+	}
+}
+
+// テキストのアセット（CSS など）は read・replace_text・write_text で読み書きでき、record まで未記録。
+// バイナリのアセットは読みも書きもせずに断る
+func TestTextAsset(t *testing.T) {
+	var css, bin string
+	s := newSessionWith(t, "mcp_text_asset", time.Hour, func(b *binder.Binder) {
+		a, err := b.DropAsset(&json.Asset{ParentId: "index"}, "style.css",
+			base64.StdEncoding.EncodeToString([]byte("body {\n  color: red;\n}\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		css = a.Id
+		a2, err := b.DropAsset(&json.Asset{ParentId: "index"}, "data.bin",
+			base64.StdEncoding.EncodeToString([]byte{0x00, 0x01, 0xff, 0xfe, 0x00, 0x10}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !a2.Binary {
+			t.Fatalf("data.bin がバイナリにならない: %+v", a2)
+		}
+		bin = a2.Id
+	})
+
+	read := s.ok("read", map[string]any{"id": css})
+	if !strings.Contains(read, "type: asset") || !strings.Contains(read, "alias: style.css") || !strings.Contains(read, "mime: text/css") ||
+		!strings.Contains(read, "2\t  color: red;") {
+		t.Fatalf("read = %s", read)
+	}
+
+	s.ok("replace_text", map[string]any{"id": css, "old_text": "color: red;", "new_text": "color: blue;"})
+	if _, clean := headMessage(t, s.dir); clean {
+		t.Fatal("record の前に記録された")
+	}
+	if read := s.ok("read", map[string]any{"id": css}); !strings.Contains(read, "2\t  color: blue;") {
+		t.Fatalf("read = %s", read)
+	}
+	s.ok("write_text", map[string]any{"id": css, "text": "h1 { margin: 0; }\n"})
+	s.ok("record", map[string]any{"message": "CSS を直した"})
+	if msg, clean := headMessage(t, s.dir); !strings.HasPrefix(msg, "CSS を直した") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+
+	s.fails("read", map[string]any{"id": bin}, "binary asset")
+	s.fails("write_text", map[string]any{"id": bin, "text": "x"}, "binary asset")
+	s.fails("replace_text", map[string]any{"id": bin, "old_text": "x", "new_text": "y"}, "binary asset")
+
+	s.m.Close()
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	data, _, err := b.ReadAssetBytes(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "h1 { margin: 0; }\n" {
+		t.Fatalf("css = %q", data)
+	}
+	data, _, err = b.ReadAssetBytes(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 6 || data[2] != 0xff {
+		t.Fatalf("バイナリが書き換わった: %v", data)
 	}
 }
 
