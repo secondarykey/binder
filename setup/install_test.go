@@ -6,6 +6,7 @@ import (
 	"binder/test"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -190,18 +191,26 @@ func TestInstallBlog(t *testing.T) {
 		t.Errorf("diagrams: want 0, got %d", len(diagrams))
 	}
 
-	// アセット1件（CSS）
+	// アセット11件（CSS 1件と、記事の中の画像 10件）
 	assets, err := inst.FindAssets()
 	if err != nil {
 		t.Fatalf("FindAssets error: %v", err)
 	}
-	if len(assets) != 1 {
-		t.Errorf("assets: want 1, got %d", len(assets))
+	if len(assets) != 11 {
+		t.Errorf("assets: want 11, got %d", len(assets))
 	}
-	if len(assets) > 0 {
-		if assets[0].Mime != "text/css" {
-			t.Errorf("asset mime: want text/css, got %s", assets[0].Mime)
+	css := 0
+	for _, a := range assets {
+		switch a.Mime {
+		case "text/css":
+			css++
+		case "image/webp":
+		default:
+			t.Errorf("asset %s mime: want text/css or image/webp, got %s", a.Id, a.Mime)
 		}
+	}
+	if css != 1 {
+		t.Errorf("css assets: want 1, got %d", css)
 	}
 
 	// 階層: 記事は Posts の下、CSS は Assets の下、Work は Private の下。Private と Work は非公開
@@ -218,13 +227,22 @@ func TestInstallBlog(t *testing.T) {
 		"First Post": byName["Posts"], "Second Post": byName["Posts"],
 		"StyleSheet": byName["Assets"], "Work": byName["Private"],
 	}
+	images := map[string]int{}
 	for _, s := range structures {
 		if want, ok := wantParent[s.Name]; ok && s.ParentId != want {
 			t.Errorf("%s parent: want %q, got %q", s.Name, want, s.ParentId)
 		}
+		if strings.HasSuffix(s.Name, ".webp") {
+			images[s.ParentId]++
+		}
 		if (s.Name == "Private" || s.Name == "Work") && !s.Private {
 			t.Errorf("%s should be private", s.Name)
 		}
+	}
+
+	// 記事の中の画像は、その記事の下に置かれていること
+	if images[byName["First Post"]] != 4 || images[byName["Second Post"]] != 6 || len(images) != 2 {
+		t.Errorf("post images by parent: want First Post 4, Second Post 6, got %v", images)
 	}
 
 	// First Post の detail が設定されていること
