@@ -1,23 +1,61 @@
 {
   "templates": [
-    {"id": "layout",  "type": "layout",  "name": "Layout",  "file": "layout.tmpl"},
-    {"id": "content", "type": "content", "name": "Content", "file": "content.tmpl"},
-    {"id": "diagram_style", "type": "diagram", "name": "Base Theme", "file": "shared/diagram_style.tmpl"}
+    {
+      "id": "layout",
+      "type": "layout",
+      "name": "Layout",
+      "file": "layout.tmpl"
+    },
+    {
+      "id": "content",
+      "type": "content",
+      "name": "Content",
+      "file": "content.tmpl"
+    },
+    {
+      "id": "diagram_style",
+      "type": "diagram",
+      "name": "Base Theme",
+      "file": "shared/diagram_style.tmpl"
+    }
   ],
   "notes": [
     {
-      "id": "index", "alias": "index", "name": "Index",
-      "parentId": "", "layoutTemplate": "layout", "contentTemplate": "content",
+      "id": "index",
+      "name": "Index",
+      "parentId": "",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
       "file": "index.md"
     },
     {
-      "name": "Content", "parentId": "index",
-      "layoutTemplate": "layout", "contentTemplate": "content",
+      "id": "01a27619-65a2-7e57-b35f-b0300b715c2f",
+      "name": "Content",
+      "parentId": "index",
+      "layoutTemplate": "layout",
+      "contentTemplate": "content",
       "file": "content.md"
     }
   ],
-  "diagrams": [],
+  "diagrams": [
+    {
+      "id": "01a27cad-6cab-7b69-a4ba-67b2136fad19",
+      "name": "Sample Diagram",
+      "detail": "A sample Mermaid diagram",
+      "parentId": "01a27619-65a2-7e57-b35f-b0300b715c2f",
+      "styleTemplate": "diagram_style",
+      "file": "sample_diagram.md"
+    }
+  ],
   "assets": [
-    {"id": "019e3875-316c-70f4-a71d-32ea4f964ce0", "name": "StyleSheet", "alias": "DataAsset", "parentId": "index", "binary": false, "mime": "text/css", "file": "style.css"}
+    {
+      "id": "019e3875-316c-70f4-a71d-32ea4f964ce0",
+      "name": "StyleSheet",
+      "alias": "DataAsset",
+      "parentId": "index",
+      "binary": false,
+      "mime": "text/css",
+      "file": "dataasset"
+    }
   ]
 }

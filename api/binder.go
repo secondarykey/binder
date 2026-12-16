@@ -228,46 +228,36 @@ func (a *App) holdOpen(dir string) func() {
 	return func() { fs.ReleaseOpen(dir) }
 }
 
-func (a *App) CreateBinder(dir string, name string, installType string) (string, error) {
+// CreateBinder は dir に新しいバインダーを作る。開くのはフロントの役目
+// （ほかのバインダーと同じく CheckCompat → LoadBinder を通し、画面の状態を切り替えて Index へ移る）。
+func (a *App) CreateBinder(dir string, name string, installType string) error {
 
 	defer log.PrintTrace(log.Func("CreateBinder()"))
 
 	err := setup.Install(dir, a.version, name, installType)
 	if err != nil {
 		log.PrintStackTrace(err)
-		return "", userError(err)
+		return userError(err)
 	}
-
-	address, err := a.LoadBinder(dir)
-	if err != nil {
-		log.PrintStackTrace(err)
-		return "", userError(err)
-	}
-
-	return address, nil
+	return nil
 }
 
 func (a *App) GetInstallPresets() []setup.InstallPreset {
 	return setup.GetInstallPresets()
 }
 
-func (a *App) CreateRemoteBinder(url, dir, branch, workBranch string, info *json.UserInfo, save bool) (string, error) {
+// CreateRemoteBinder はリモートを dir に取ってきてバインダーを作る。開くのはフロントの役目（CreateBinder と同じ）。
+// 取ってきたバインダーが古い版のこともあるので、開くときの CheckCompat で移行を確かめる。
+func (a *App) CreateRemoteBinder(url, dir, branch, workBranch string, info *json.UserInfo, save bool) error {
 
 	defer log.PrintTrace(log.Func("CreateRemoteBinder()"))
 
 	err := binder.CreateRemote(url, dir, branch, workBranch, info, save, a.version)
 	if err != nil {
 		log.PrintStackTrace(err)
-		return "", userError(err)
+		return userError(err)
 	}
-
-	address, err := a.LoadBinder(dir)
-	if err != nil {
-		log.PrintStackTrace(err)
-		return "", userError(err)
-	}
-
-	return address, nil
+	return nil
 }
 
 // Generate は指定エンティティを公開する。

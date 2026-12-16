@@ -4,7 +4,7 @@ import { GetBinderTree } from "../../../bindings/binder/api/app";
 import Mermaid from "./engines/Mermaid.jsx";
 import { goTemplateCandidates, dotTopLevelCandidates, dotThisNoteFields, dotThisDiagramFields, dotHomeFields, dotNoteFields, dotDiagramFields } from "@shared/editor/go-template-candidates";
 import { buildMermaidCandidates, buildMermaidSyntaxMap, buildMermaidDirections, mermaidKnownKeywords, mermaidDirectionTypes } from "@shared/editor/mermaid-candidates";
-import { detectTemplateFunc } from "@shared/editor/template-detect";
+import { detectTemplateFunc, isInsideQuote } from "@shared/editor/template-detect";
 import { flattenStructures, sortIdCandidates } from "./tree-flatten";
 import { Mode } from "../../mode";
 
@@ -113,6 +113,8 @@ export function useEditorCandidates({ mode, id, autoComplete, t }) {
     if (!textarea) return [];
     const text = textarea.value;
     const cursorPos = textarea.selectionStart;
+    // 閉じ引用符の直後（"aaaa" の後ろの空白を消したときなど）は ID を打つところではない
+    if (!isInsideQuote(text, cursorPos)) return [];
     const result = detectTemplateFunc(text, cursorPos);
     if (!result || result.argIndex < 0) return [];
     let candidate = goTemplateCandidates.find(c => c.label === result.name);

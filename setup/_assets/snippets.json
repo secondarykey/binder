@@ -92,7 +92,7 @@
     {
       "id": "019ccb69-1f9e-7df6-bdc7-c509f47be6fd",
       "name": "Latest Notes",
-      "body": "{{latestNotes \"\" 10}}"
+      "body": "{{ range latestNotes 10 }}\n\u003ca href=\"{{ .Link }}\"\u003e{{ .Name }}\u003c/a\u003e\n{{ end }}"
     },
     {
       "id": "cacbc7fc-c51a-4f6d-8284-84996422fb98",
@@ -107,12 +107,12 @@
     {
       "id": "c4d98799-cb5f-411a-9d96-94ab519c6236",
       "name": "Breadcrumb",
-      "body": "{{ breadcrumb }}"
+      "body": "{{ range breadcrumb }}\n\u003ca href=\"{{ .Link }}\"\u003e{{ .Name }}\u003c/a\u003e\n{{ end }}"
     },
     {
       "id": "b4ab5f63-6a00-4b72-ac6a-d16cdfa9d512",
       "name": "Child Notes",
-      "body": "{{ childNotes 10 }}"
+      "body": "{{ range childNotes 10 }}\n\u003ca href=\"{{ .Link }}\"\u003e{{ .Name }}\u003c/a\u003e\n{{ end }}"
     }
   ]
 }

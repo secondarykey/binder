@@ -23,7 +23,8 @@ import { Mode } from "../../mode";
  *
  * @param {{
  *   mode: string, id: string, name: string, text: string,
- *   idRef: { current: string },          // いま開いている ID（変換している間に別のものを開いたら結果を捨てる）
+ *   modeRef: { current: string },        // いま開いている種類
+ *   idRef: { current: string },          // いま開いている ID（変換している間に別のものを開いたら結果を捨てる。種類も比べる）
  *   cursorLineRef: { current: number },  // カーソル行。HTML と同時にプレビューへ渡す
  *   setCursorLine: (line: number) => void,
  *   setAlertsAvailable: (v: boolean) => void,
@@ -34,7 +35,7 @@ import { Mode } from "../../mode";
  * }} p
  */
 export function useEditorPreview({
-  mode, id, name, text, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+  mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
   styleTemplateId, templateType, previewNoteId, previewOtherTemplateId, previewDiagramId,
   evt, t,
 }) {
@@ -151,7 +152,7 @@ export function useEditorPreview({
     var result = await createMarked(id, txt, true, true);
     const noteResult = await CreateNoteHTML(id, true, result.html);
     // 変換している間に別のものを開いていたら、前のノートの結果で表示を書き換えない
-    if (idRef.current !== id) return;
+    if (modeRef.current !== mode || idRef.current !== id) return;
     const allWarnings = [...(result.warnings || []), ...(noteResult.warnings || [])];
     if (noteResult.error) {
       setParseStatus({ status: "error", err: noteResult.error, warnings: allWarnings });
@@ -189,7 +190,7 @@ export function useEditorPreview({
     Mermaid.parse(parsedTxt, styleTemplateId).then((data) => {
 
       // 描いている間に別のものを開いていたら、前の図で表示を書き換えない
-      if (idRef.current !== id) return;
+      if (modeRef.current !== mode || idRef.current !== id) return;
       var elm = document.querySelector('#mermaidViewer');
       if (!elm) return;
       elm.innerHTML = data.svg;

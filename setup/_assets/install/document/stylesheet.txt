@@ -31,3 +31,22 @@ hr {
 footer {
   border-top: 2px solid #555555;
 }
+
+pre {
+  background-color: #262626;
+  border: 1px solid #444444;
+  border-radius: 5px;
+  padding: 16px 12px;
+  overflow-x: auto;
+}
+
+code {
+  background-color: #2a2a2a;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+pre code {
+  background-color: transparent;
+  padding: 0;
+}

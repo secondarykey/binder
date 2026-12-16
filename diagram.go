@@ -10,7 +10,17 @@ import (
 	"golang.org/x/xerrors"
 )
 
+// EditDiagram はダイアグラムを作るか更新する（Id が空なら作る）。作ったものは兄弟の先頭に置く。
 func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
+	return b.editDiagram(d, false)
+}
+
+// EditDiagramLast は EditDiagram と同じだが、作ったものを兄弟の最後に置く（EditNoteLast と同じ理由）。
+func (b *Binder) EditDiagramLast(d *json.Diagram) (*json.Diagram, error) {
+	return b.editDiagram(d, true)
+}
+
+func (b *Binder) editDiagram(d *json.Diagram, last bool) (*json.Diagram, error) {
 
 	if b == nil {
 		return nil, EmptyError
@@ -52,7 +62,7 @@ func (b *Binder) EditDiagram(d *json.Diagram) (*json.Diagram, error) {
 		}
 
 		// Structure作成
-		err = b.createStructure(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias, d.Private)
+		err = b.createStructureAt(d.Id, d.ParentId, "diagram", d.Name, d.Detail, d.Alias, d.Private, last)
 		if err != nil {
 			b.undoCreate("diagram", d.Id, f)
 			return nil, xerrors.Errorf("createStructure() error: %w", err)

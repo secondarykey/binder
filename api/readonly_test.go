@@ -86,6 +86,8 @@ var readOnlyAppMethods = []string{
 	// （書くのは起動した CLI の binder-mcp）
 	"GetAgents", "SaveAgents", "GetBinderAgentID", "SaveBinderAgentID", "GetBinderAgent",
 	"RunAgent", "StopAgent", "GetAgentDirs", "SaveAgentDirs", "GetAgentConversation", "EndAgentConversation",
+	// 添付は会話の記録の横（~/.binder/conversations）に写すので、バインダーは書かない（agent_files.go）
+	"AttachAgentFiles", "AttachAgentData", "RemoveAgentFile",
 }
 
 // readOnlyLifecycleMethods はバインダーを開く・閉じる・作るもの。このテストでは呼ばない。

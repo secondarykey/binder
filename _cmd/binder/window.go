@@ -96,6 +96,26 @@ func (r *Window) SelectFolder(defaultDir string) (string, error) {
 	return result, nil
 }
 
+// SelectFiles はファイルを幾つでも選べるダイアログを出す（AI アシスタントに渡すファイル）。取り消しは空の一覧。
+func (r *Window) SelectFiles() ([]string, error) {
+	result, err := r.runtime.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		SetTitle(settings.T("go.dialog.selectFile")).
+		PromptForMultipleSelection()
+	// 取り消しは空の一覧（Windows だけエラーで返るのを揃える。dialog.Path と同じ）
+	if filedialog.IsCancelled(err) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("SelectFiles() error\n%+v", err)
+	}
+	if result == nil {
+		result = []string{}
+	}
+	return result, nil
+}
+
 func (r *Window) OpenFilePicker(name, ptn string) (string, error) {
 	// 取り消しは空文字（Windows だけエラーで返るのを揃える）
 	result, err := filedialog.Path(r.runtime.Dialog.OpenFile().
@@ -649,6 +669,8 @@ func (r *Window) OpenAgentWindow() error {
 		BackgroundColour: application.NewRGBA(27, 38, 54, 255),
 		URL:              "/?agent=1",
 		Screen:           r.mainScreen(),
+		// 会話のウィンドウに落としたファイルを AI アシスタントに渡す（data-file-drop-target の上に落としたものだけ）
+		EnableFileDrop: true,
 	})
 
 	r.agentWindow = w
@@ -658,6 +680,15 @@ func (r *Window) OpenAgentWindow() error {
 	// メインウィンドウのエディタが反応しないよう、別の名前で送る
 	w.OnWindowEvent(events.Windows.WindowSetFocus, func(event *application.WindowEvent) {
 		r.runtime.Event.Emit("binder:agent:focus")
+	})
+
+	// 落としたファイルのパスを会話の画面へ送る。写すのは画面が AttachAgentFiles で行う（送る前に外せるように、画面が並べて持つ）
+	w.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		files := event.Context().DroppedFiles()
+		if len(files) == 0 {
+			return
+		}
+		r.runtime.Event.Emit("binder:agent:files", files)
 	})
 
 	w.OnWindowEvent(events.Common.WindowClosing, func(event *application.WindowEvent) {

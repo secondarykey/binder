@@ -38,15 +38,15 @@ func TestInitialize(t *testing.T) {
 		t.Fatalf("GetBinderTree() error: %v", err)
 	}
 
-	// simpleテンプレート: ノート2件、ダイアグラム0件、アセット1件
+	// simpleテンプレート: ノート2件、ダイアグラム1件、アセット1件
 	var noteCount, diagramCount, assetCount int
 	countLeaves(tree.Data, &noteCount, &diagramCount, &assetCount)
 
 	if noteCount != 2 {
 		t.Errorf("notes count: want 2, got %d", noteCount)
 	}
-	if diagramCount != 0 {
-		t.Errorf("diagrams count: want 0, got %d", diagramCount)
+	if diagramCount != 1 {
+		t.Errorf("diagrams count: want 1, got %d", diagramCount)
 	}
 	if assetCount != 1 {
 		t.Errorf("assets count: want 1, got %d", assetCount)

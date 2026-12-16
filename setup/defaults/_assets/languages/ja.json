@@ -785,6 +785,10 @@
         "stop" : "止める",
         "running" : "実行中 {{time}}",
         "stopped" : "止めました",
+        "attach" : "ファイルを添付",
+        "copy" : "コピー",
+        "copied" : "コピーしました",
+        "copyFailed" : "コピーできませんでした",
         "failed" : "失敗しました（終了コード {{code}}）"
     },
     "readOnly" : {
@@ -856,6 +860,7 @@
             "agentRunning" : "AI アシスタントが動いています",
             "agentNotHandedOver" : "バインダーを編集できる形で開いたままなので、AI アシスタントに渡せません",
             "agentStart" : "AI アシスタントのプログラムを起動できません。アプリ設定を確かめてください",
+            "agentAttachDir" : "フォルダは添付できません。「フォルダを足す」で読ませてください",
             "uncommitted" : "未記録の変更があります。先に記録してください",
             "noUpdates" : "記録する変更がありません",
             "mergeSourceTooOld" : "マージ元のデータ形式が古すぎるため移行できません。以前のバージョンのアプリで開いて移行してください"
@@ -967,11 +972,11 @@
         "drawLayer"    : "レイヤーを描画",
         "assets"       : "アセットURLを取得",
         "assetsImage"  : "アセット画像タグを生成",
-        "childNotes"   : "子ノート一覧を取得",
+        "childNotes"   : "子ノート一覧を取得（既定はツリーの順）",
         "latestNotes"  : "最新ノート一覧を取得",
         "breadcrumb"   : "パンくずリストを取得",
-        "prevNote"     : "ツリーの順で前のノートを取得",
-        "nextNote"     : "ツリーの順で次のノートを取得",
+        "prevNote"     : "ツリーの順で前のノートを取得（childNotes の並び順には追随しない）",
+        "nextNote"     : "ツリーの順で次のノートを取得（childNotes の並び順には追随しない）",
         "safe"         : "エスケープ無効化",
         "lit"          : "HTML リテラル出力",
         "litURL"       : "URL リテラル出力",

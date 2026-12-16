@@ -132,10 +132,12 @@ func (a *App) GetBinderAgent() *settings.Agent {
 // 開いているバインダーを読み取り専用にしてから呼ぶ（ErrAgentNotHandedOver）。
 // StopAgent で止めたときも、エラーではなく Stopped を立てた結果を返す。
 // 引数に ${mcpConfig} があれば、起動の前にアプリの中の MCP を立て、そこへつなぐ設定を渡す。CLI が終わったら止める。
-func (a *App) RunAgent(prompt, mode, id, selection string, continued bool) (*json.AgentResult, error) {
+// files はこの 1 通に添付したファイル（AttachAgentFiles・AttachAgentData で写したもののパス）。前置きに並べ、
+// 写したフォルダを ${dir} に足す（前の 1 通に添付したものも続けて読めるように、フォルダに何かあれば毎回足す）。
+func (a *App) RunAgent(prompt, mode, id, selection string, continued bool, files []string) (*json.AgentResult, error) {
 	defer log.PrintTrace(log.Func("RunAgent()"))
 
-	res, err := a.runAgent(prompt, mode, id, selection, continued)
+	res, err := a.runAgent(prompt, mode, id, selection, continued, files)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, agentError(err)
@@ -143,7 +145,7 @@ func (a *App) RunAgent(prompt, mode, id, selection string, continued bool) (*jso
 	return res, nil
 }
 
-func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*json.AgentResult, error) {
+func (a *App) runAgent(prompt, mode, id, selection string, continued bool, files []string) (*json.AgentResult, error) {
 
 	if a.current == nil || a.current.Dir() == "" {
 		return nil, xerrors.Errorf("binder is not opened")
@@ -173,8 +175,12 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 		log.Info("RunAgent: 続けている会話の記録が無いか、使うエージェントが替わったので、新しい会話で起動します", "agent", cfg.ID)
 		continued = false
 	}
+	filesDir := settings.AgentFilesDirPath(key)
+	files = agentFiles(filesDir, files)
 	if !continued {
 		conv = &settings.AgentConversation{AgentID: cfg.ID}
+		// 前の会話の添付は、新しい会話の CLI には読ませない（この 1 通の添付だけを残す）
+		pruneAgentFiles(filesDir, files)
 	}
 
 	argsStr := cfg.Args
@@ -217,14 +223,18 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 	}
 
 	dirs := existingDirs(settings.GetAgentDirs(dir))
+	dirPaths := agentDirPaths(dirs)
+	if hasEntries(filesDir) {
+		dirPaths = append(dirPaths, filesDir)
+	}
 
 	args := agentArgs(tokens, agentValues{
-		prompt:    agentPrompt(prompt, dir, mode, id, selection, dirs),
+		prompt:    agentPrompt(prompt, dir, mode, id, selection, dirs, files...),
 		binder:    dir,
 		note:      id,
 		selection: selection,
 		mcpConfig: mcpConfig,
-		dirs:      agentDirPaths(dirs),
+		dirs:      dirPaths,
 	})
 
 	cmd := exec.Command(cfg.Program, args...)
@@ -279,7 +289,7 @@ func (a *App) runAgent(prompt, mode, id, selection string, continued bool) (*jso
 	// CLI は頼んだ文を受け取ったので、止めた・失敗したときも記録に足す（CLI の会話にも残っている）。
 	// 記録できなくても、CLI がしたことは返す
 	conv.Messages = append(conv.Messages,
-		&settings.AgentMessage{Role: settings.AgentRoleUser, Text: prompt, Time: sent},
+		&settings.AgentMessage{Role: settings.AgentRoleUser, Text: prompt, Files: files, Time: sent},
 		&settings.AgentMessage{Role: settings.AgentRoleAgent, Text: res.Output, ErrorOutput: res.ErrorOutput,
 			ExitCode: res.ExitCode, Stopped: res.Stopped, Time: time.Now()},
 	)
@@ -474,7 +484,8 @@ func (a *App) agentBinderKey() (string, error) {
 // agentPrompt は、頼んだ文の前に、どのバインダーのどこを見ているかを足す。
 // 外のチャット欄と違い、画面で開いているノートや選んでいる範囲を「このノート」「ここ」で指せるようにする。
 // モデルが読むので英語で書く（返事はモデルがユーザの言葉でする）。
-func agentPrompt(prompt, dir, mode, id, selection string, dirs []settings.AgentDir) string {
+// files はこの 1 通に添付したファイル（写したもののパス）。
+func agentPrompt(prompt, dir, mode, id, selection string, dirs []settings.AgentDir, files ...string) string {
 	var b strings.Builder
 	// Binder は頼む前に読み取り専用で開き直してロックを外している。書いてよいことを伝えないと、
 	// サーバの説明（Binder で開いていたら閉じてもらう）から、ツールを呼ぶ前に閉じてくれと頼んでしまう
@@ -510,6 +521,13 @@ func agentPrompt(prompt, dir, mode, id, selection string, dirs []settings.AgentD
 			b.WriteString("The text after a folder is the user's description of what it contains.\n")
 		}
 		b.WriteString("They are only for reference: unless the user says otherwise, questions are about the binder's content (its notes, diagrams and assets).\n")
+	}
+	// 添付したファイル。Binder が写したもので、読むツールで読む（画像・PDF も、読めるかは CLI による）
+	if len(files) > 0 {
+		b.WriteString("The user attached these files to this message (copies made by Binder; read them with your file tools):\n")
+		for _, f := range files {
+			fmt.Fprintf(&b, "- %s\n", f)
+		}
 	}
 	b.WriteString("\nRequest:\n")
 	b.WriteString(prompt)

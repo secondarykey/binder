@@ -3,6 +3,7 @@ package mcptool
 import (
 	"binder"
 	bjson "binder/api/json"
+	"binder/db"
 	"binder/fs"
 	"binder/settings"
 
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/xerrors"
@@ -39,13 +41,15 @@ func Register(s *mcp.Server, m *Manager) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "get_tree",
 		Description: "Show the tree of a binder as an outline: type (note / diagram / asset), name, ID and flags. " +
-			"`index` is the root note. Use the IDs with the other tools and in `{{...}}` functions in note text.",
+			"`index` is the root note. Use the IDs with the other tools and in `{{...}}` functions in note text. " +
+			"The templates (how published pages look) are listed after the tree when root_id is omitted.",
 		Annotations: ro,
 	}, m.getTree)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "read",
-		Description: "Read a note (Markdown) or a diagram (Mermaid): its name, description, parent and text with line numbers (`N<TAB>line`; the number and tab are not part of the text). " +
+		Description: "Read a note (Markdown), a diagram (Mermaid), a text asset (such as CSS, JavaScript or plain text) or a template: its name, description, parent and text with line numbers (`N<TAB>line`; the number and tab are not part of the text). " +
+			"For a note it also shows the templates the note uses; for an asset, its alias (file name) and MIME type. Binary assets (images and so on) cannot be read. " +
 			"Use start_line / end_line for a part of a long text.",
 		Annotations: ro,
 	}, m.read)
@@ -55,6 +59,13 @@ func Register(s *mcp.Server, m *Manager) {
 		Description: "Search the text of the notes, diagrams, text assets and templates of a binder (case-insensitive, line by line).",
 		Annotations: ro,
 	}, m.search)
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "functions",
+		Description: "Show the functions and data you can use in `{{...}}` in note text and templates (arguments, fields of notes), " +
+			"and the rules of templates. Read it before you write `{{...}}` other than the common ones, or change a template.",
+		Annotations: ro,
+	}, m.functions)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "history",
@@ -78,20 +89,22 @@ func Register(s *mcp.Server, m *Manager) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "replace_text",
-		Description: "Replace a part of the text of a note or diagram. old_text must match exactly once (include enough surrounding text); " +
-			"set replace_all to replace every match. Prefer this to write_text for small changes. Left unrecorded until `record`.",
+		Description: "Replace a part of the text of a note, diagram, text asset or template. old_text must match exactly once (include enough surrounding text); " +
+			"set replace_all to replace every match. Prefer this to write_text for small changes. Left unrecorded until `record`. " +
+			"A template is not saved if its syntax is wrong.",
 		Annotations: destructive,
 	}, m.replaceText)
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "write_text",
-		Description: "Replace the whole text of a note or diagram. Left unrecorded until `record`.",
+		Description: "Replace the whole text of a note, diagram, text asset or template. Left unrecorded until `record`. A template is not saved if its syntax is wrong.",
 		Annotations: destructive,
 	}, m.writeText)
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "update_info",
-		Description: "Change the name, description (detail) or private flag of a note or diagram. Omitted fields are kept.",
+		Name: "update_info",
+		Description: "Change the name, description (detail) or private flag of a note, diagram or asset, or the name or description of a template. " +
+			"For an asset, alias (its file name, also its path in the published site) can be changed too; notes refer to the asset by ID, so they keep working. Omitted fields are kept.",
 		Annotations: destructive,
 	}, m.updateInfo)
 
@@ -143,7 +156,7 @@ type getTreeIn struct {
 
 type readIn struct {
 	binderArg
-	Id        string `json:"id" jsonschema:"ID of the note or diagram"`
+	Id        string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	StartLine int    `json:"start_line,omitempty" jsonschema:"first line to show, from 1"`
 	EndLine   int    `json:"end_line,omitempty" jsonschema:"last line to show"`
 }
@@ -169,7 +182,7 @@ type createIn struct {
 
 type replaceIn struct {
 	binderArg
-	Id         string `json:"id" jsonschema:"ID of the note or diagram"`
+	Id         string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	OldText    string `json:"old_text" jsonschema:"exact text to replace"`
 	NewText    string `json:"new_text" jsonschema:"text to put in its place (empty deletes old_text)"`
 	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"replace every match instead of exactly one"`
@@ -177,16 +190,17 @@ type replaceIn struct {
 
 type writeIn struct {
 	binderArg
-	Id   string `json:"id" jsonschema:"ID of the note or diagram"`
+	Id   string `json:"id" jsonschema:"ID of the note, diagram, text asset or template"`
 	Text string `json:"text" jsonschema:"the whole new text"`
 }
 
 type updateInfoIn struct {
 	binderArg
-	Id      string  `json:"id" jsonschema:"ID of the note or diagram"`
+	Id      string  `json:"id" jsonschema:"ID of the note, diagram, asset or template"`
 	Name    *string `json:"name,omitempty" jsonschema:"new name"`
 	Detail  *string `json:"detail,omitempty" jsonschema:"new description"`
 	Private *bool   `json:"private,omitempty" jsonschema:"true to keep it out of the published site"`
+	Alias   *string `json:"alias,omitempty" jsonschema:"assets only: new file name (e.g. photo.webp), also its path in the published site"`
 }
 
 type moveIn struct {
@@ -254,6 +268,11 @@ func (m *Manager) getTree(_ context.Context, _ *mcp.CallToolRequest, in getTreeI
 			sb.WriteString("(read-only: the binder is open in Binder)\n")
 		}
 		writeOutline(&sb, roots, 0, in.Depth)
+		if in.RootId == "" {
+			if err := writeTemplates(&sb, e.b); err != nil {
+				return err
+			}
+		}
 		out = sb.String()
 		return nil
 	})
@@ -285,6 +304,29 @@ func writeOutline(sb *strings.Builder, leaves []*bjson.Leaf, level, depth int) {
 	}
 }
 
+// writeTemplates はテンプレートを種類ごとに並べる。テンプレートはツリー（structures）に載らないので、ツリーの後ろに足す。
+// 各種類の先頭（seq が最小）が、新しく作るノート・図の既定。
+func writeTemplates(sb *strings.Builder, b *binder.Binder) error {
+	layouts, contents, diagrams, err := b.GetHTMLTemplates()
+	if err != nil {
+		return xerrors.Errorf("GetHTMLTemplates() error: %w", err)
+	}
+	if len(layouts)+len(contents)+len(diagrams) == 0 {
+		return nil
+	}
+	sb.WriteString("\nTemplates (how published pages look; see `functions` before changing one):\n")
+	for _, list := range [][]*bjson.Template{layouts, contents, diagrams} {
+		for i, t := range list {
+			f := ""
+			if i == 0 {
+				f = " [default]"
+			}
+			fmt.Fprintf(sb, "- template %s: %s (%s%s)%s\n", t.Typ, t.Name, templatePrefix, t.Id, f)
+		}
+	}
+	return nil
+}
+
 func sortedLeaves(leaves []*bjson.Leaf) []*bjson.Leaf {
 	rtn := append([]*bjson.Leaf(nil), leaves...)
 	sort.SliceStable(rtn, func(i, j int) bool { return rtn[i].Seq < rtn[j].Seq })
@@ -306,26 +348,17 @@ func findLeaf(leaves []*bjson.Leaf, id string) *bjson.Leaf {
 func (m *Manager) read(_ context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
 	var out string
 	err := m.with(in.Binder, false, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		text, err := readText(e.b, typ, in.Id)
-		if err != nil {
-			return err
-		}
-		s, err := e.b.GetStructure(in.Id)
+		text, err := readText(e.b, typ, id)
 		if err != nil {
 			return err
 		}
 		var sb strings.Builder
-		fmt.Fprintf(&sb, "type: %s\nname: %s\n", typ, s.Name)
-		if s.Detail != "" {
-			fmt.Fprintf(&sb, "detail: %s\n", s.Detail)
-		}
-		fmt.Fprintf(&sb, "parent: %s\n", s.ParentId)
-		if s.Private {
-			sb.WriteString("private: true\n")
+		if err := writeHeader(&sb, e.b, typ, id); err != nil {
+			return err
 		}
 		lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 		if len(lines) > 0 && lines[len(lines)-1] == "" {
@@ -351,6 +384,70 @@ func (m *Manager) read(_ context.Context, _ *mcp.CallToolRequest, in readIn) (*m
 	return textResult(out), nil, nil
 }
 
+// writeHeader は read の本文の前に出す、名前・説明・親など。
+func writeHeader(sb *strings.Builder, b *binder.Binder, typ, id string) error {
+	if typ == "template" {
+		t, err := b.GetTemplate(id)
+		if err != nil {
+			return xerrors.Errorf("GetTemplate(%s) error: %w", id, err)
+		}
+		fmt.Fprintf(sb, "type: template\nid: %s%s\ntemplate_type: %s\nname: %s\n", templatePrefix, t.Id, t.Typ, t.Name)
+		if t.Detail != "" {
+			fmt.Fprintf(sb, "detail: %s\n", t.Detail)
+		}
+		return nil
+	}
+
+	s, err := b.GetStructure(id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(sb, "type: %s\nname: %s\n", typ, s.Name)
+	if s.Detail != "" {
+		fmt.Fprintf(sb, "detail: %s\n", s.Detail)
+	}
+	fmt.Fprintf(sb, "parent: %s\n", s.ParentId)
+	if s.Private {
+		sb.WriteString("private: true\n")
+	}
+
+	// 使っているテンプレート（ページの見た目を直す頼みで、どれを直せばよいか分かるように）
+	switch typ {
+	case "note":
+		n, err := b.GetNote(id)
+		if err != nil {
+			return xerrors.Errorf("GetNote(%s) error: %w", id, err)
+		}
+		writeTemplateRef(sb, b, "layout_template", n.LayoutTemplate)
+		writeTemplateRef(sb, b, "content_template", n.ContentTemplate)
+	case "diagram":
+		d, err := b.GetDiagram(id)
+		if err != nil {
+			return xerrors.Errorf("GetDiagram(%s) error: %w", id, err)
+		}
+		writeTemplateRef(sb, b, "style_template", d.StyleTemplate)
+	case "asset":
+		// 公開先のパスと、何の中身か（CSS・JS など）が分かるように
+		a, err := b.GetAsset(id)
+		if err != nil {
+			return xerrors.Errorf("GetAsset(%s) error: %w", id, err)
+		}
+		fmt.Fprintf(sb, "alias: %s\nmime: %s\n", a.Alias, a.Mime)
+	}
+	return nil
+}
+
+func writeTemplateRef(sb *strings.Builder, b *binder.Binder, label, id string) {
+	if id == "" {
+		return
+	}
+	name := "(not found)"
+	if t, err := b.GetTemplate(id); err == nil {
+		name = t.Name
+	}
+	fmt.Fprintf(sb, "%s: %s (%s%s)\n", label, name, templatePrefix, id)
+}
+
 func (m *Manager) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, any, error) {
 	if strings.TrimSpace(in.Query) == "" {
 		return nil, nil, errors.New("query is empty")
@@ -360,7 +457,11 @@ func (m *Manager) search(ctx context.Context, _ *mcp.CallToolRequest, in searchI
 	err := m.with(in.Binder, false, func(e *entry) error {
 		e.b.Search(ctx, in.Query, func(r binder.SearchResult) {
 			count++
-			fmt.Fprintf(&sb, "- %s: %s (%s)\n", r.Typ, r.Name, r.Id)
+			id := r.Id
+			if r.Typ == "template" {
+				id = templatePrefix + id
+			}
+			fmt.Fprintf(&sb, "- %s: %s (%s)\n", r.Typ, r.Name, id)
 			for _, mt := range r.Matches {
 				fmt.Fprintf(&sb, "  %d\t%s\n", mt.Line, strings.TrimSpace(mt.Content))
 			}
@@ -418,7 +519,7 @@ func (m *Manager) createNote(_ context.Context, _ *mcp.CallToolRequest, in creat
 		if err != nil {
 			return err
 		}
-		n, err := e.b.EditNote(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private}, "")
+		n, err := e.b.EditNoteLast(&bjson.Note{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private}, "")
 		if err != nil {
 			return xerrors.Errorf("EditNote() error: %w", err)
 		}
@@ -428,6 +529,7 @@ func (m *Manager) createNote(_ context.Context, _ *mcp.CallToolRequest, in creat
 				return xerrors.Errorf("SaveNote() error: %w", err)
 			}
 		}
+		// 位置の指定が無ければ最後（EditNoteLast / EditDiagramLast で作ったまま）
 		if in.Position != nil {
 			return place(e.b, id, parent, *in.Position)
 		}
@@ -453,7 +555,7 @@ func (m *Manager) createDiagram(_ context.Context, _ *mcp.CallToolRequest, in cr
 		if err != nil {
 			return err
 		}
-		d, err := e.b.EditDiagram(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private})
+		d, err := e.b.EditDiagramLast(&bjson.Diagram{ParentId: parent, Name: in.Name, Detail: in.Detail, Private: private})
 		if err != nil {
 			return xerrors.Errorf("EditDiagram() error: %w", err)
 		}
@@ -463,6 +565,7 @@ func (m *Manager) createDiagram(_ context.Context, _ *mcp.CallToolRequest, in cr
 				return xerrors.Errorf("SaveDiagram() error: %w", err)
 			}
 		}
+		// 位置の指定が無ければ最後（EditNoteLast / EditDiagramLast で作ったまま）
 		if in.Position != nil {
 			return place(e.b, id, parent, *in.Position)
 		}
@@ -480,11 +583,11 @@ func (m *Manager) replaceText(_ context.Context, _ *mcp.CallToolRequest, in repl
 	}
 	var n int
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		text, err := readText(e.b, typ, in.Id)
+		text, err := readText(e.b, typ, id)
 		if err != nil {
 			return err
 		}
@@ -493,7 +596,7 @@ func (m *Manager) replaceText(_ context.Context, _ *mcp.CallToolRequest, in repl
 			return err
 		}
 		n = count
-		return writeText(e.b, typ, in.Id, replaced)
+		return writeText(e.b, typ, id, replaced)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -523,11 +626,11 @@ func replaceUnique(text, old, new string, all bool) (string, int, error) {
 
 func (m *Manager) writeText(_ context.Context, _ *mcp.CallToolRequest, in writeIn) (*mcp.CallToolResult, any, error) {
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
-		return writeText(e.b, typ, in.Id, in.Text)
+		return writeText(e.b, typ, id, in.Text)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -536,20 +639,26 @@ func (m *Manager) writeText(_ context.Context, _ *mcp.CallToolRequest, in writeI
 }
 
 func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updateInfoIn) (*mcp.CallToolResult, any, error) {
-	if in.Name == nil && in.Detail == nil && in.Private == nil {
-		return nil, nil, errors.New("nothing to change: give name, detail or private")
+	if in.Name == nil && in.Detail == nil && in.Private == nil && in.Alias == nil {
+		return nil, nil, errors.New("nothing to change: give name, detail, private or alias")
 	}
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
 		return nil, nil, errors.New("name is empty")
 	}
+	if in.Alias != nil && strings.TrimSpace(*in.Alias) == "" {
+		return nil, nil, errors.New("alias is empty")
+	}
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
+		if in.Alias != nil && typ != "asset" {
+			return fmt.Errorf("%s is a %s; only an asset has an alias here", id, typ)
+		}
 		switch typ {
 		case "note":
-			n, err := e.b.GetNote(in.Id)
+			n, err := e.b.GetNote(id)
 			if err != nil {
 				return err
 			}
@@ -565,7 +674,7 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			_, err = e.b.EditNote(n, "")
 			return err
 		case "diagram":
-			d, err := e.b.GetDiagram(in.Id)
+			d, err := e.b.GetDiagram(id)
 			if err != nil {
 				return err
 			}
@@ -580,8 +689,47 @@ func (m *Manager) updateInfo(_ context.Context, _ *mcp.CallToolRequest, in updat
 			}
 			_, err = e.b.EditDiagram(d)
 			return err
+		case "asset":
+			// 画面（アセットの情報ダイアログ）と同じく EditAsset で書く。中身は変えない
+			a, err := e.b.GetAsset(id)
+			if err != nil {
+				return err
+			}
+			if in.Name != nil {
+				a.Name = *in.Name
+			}
+			if in.Detail != nil {
+				a.Detail = *in.Detail
+			}
+			if in.Private != nil {
+				a.Private = *in.Private
+			}
+			if in.Alias != nil {
+				a.Alias = strings.TrimSpace(*in.Alias)
+			}
+			_, err = e.b.EditAsset(a, "")
+			if errors.Is(err, db.DuplicateAlias) {
+				return fmt.Errorf("another asset already uses the alias %s. Choose another one", a.Alias)
+			}
+			return err
+		case "template":
+			if in.Private != nil {
+				return errors.New("a template has no private flag")
+			}
+			t, err := e.b.GetTemplate(id)
+			if err != nil {
+				return err
+			}
+			if in.Name != nil {
+				t.Name = *in.Name
+			}
+			if in.Detail != nil {
+				t.Detail = *in.Detail
+			}
+			_, err = e.b.EditTemplate(t)
+			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes and diagrams can be changed", in.Id, typ)
+		return fmt.Errorf("%s is a %s; only notes, diagrams, assets and templates can be changed", id, typ)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -649,29 +797,32 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 		return nil, nil, errors.New("index is the root and cannot be deleted")
 	}
 	err := m.with(in.Binder, true, func(e *entry) error {
-		typ, err := typeOf(e.b, in.Id)
+		typ, id, err := typeOf(e.b, in.Id)
 		if err != nil {
 			return err
 		}
 		switch typ {
 		case "note":
-			_, err = e.b.RemoveNote(in.Id, false)
+			_, err = e.b.RemoveNote(id, false)
 			if errors.Is(err, binder.ErrNoteHasChildren) {
 				return errors.New("the note has children. Move or delete them first")
 			}
 			return err
 		case "diagram":
-			_, err = e.b.RemoveDiagram(in.Id)
+			_, err = e.b.RemoveDiagram(id)
 			return err
 		case "asset":
 			// 画面と同じく、レイヤーを持つアセットは消さない（子を持つノートと同じ）
-			_, err = e.b.RemoveAsset(in.Id)
+			_, err = e.b.RemoveAsset(id)
 			if errors.Is(err, binder.ErrAssetHasLayers) {
 				return errors.New("the asset has layers. Delete them in Binder first")
 			}
 			return err
 		}
-		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", in.Id, typ)
+		if typ == "template" {
+			return errors.New("templates cannot be deleted with these tools. Ask the user to delete it in Binder")
+		}
+		return fmt.Errorf("%s is a %s; only notes, diagrams and assets can be deleted", id, typ)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -681,16 +832,32 @@ func (m *Manager) delete(_ context.Context, _ *mcp.CallToolRequest, in deleteIn)
 
 // --- 共通 ---
 
-// typeOf は ID の種類（note / diagram / asset）を返す。
-func typeOf(b *binder.Binder, id string) (string, error) {
-	if strings.TrimSpace(id) == "" {
-		return "", errors.New("id is empty")
+// templatePrefix は、テンプレートの ID の頭に付けて渡す印。
+// テンプレートはツリー（structures）に載らず、ID がノートと同じこともある（blog のプリセットはノートもテンプレートも index）。
+// 印が無い ID はツリーを先に探すので、そのときはテンプレートを指せない。get_tree・read はテンプレートの ID を印付きで出す。
+const templatePrefix = "template:"
+
+// typeOf は ID の種類（note / diagram / asset / layer / template）と、印を外した ID を返す。
+// template: で始まればテンプレートだけを探す。印が無ければツリーを探し、無ければテンプレートを探す。
+func typeOf(b *binder.Binder, id string) (string, string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", "", errors.New("id is empty")
+	}
+	if tid, ok := strings.CutPrefix(id, templatePrefix); ok {
+		if t, err := b.GetTemplate(tid); err == nil && t != nil {
+			return "template", tid, nil
+		}
+		return "", "", fmt.Errorf("no template with ID %s (get_tree shows the IDs)", id)
 	}
 	s, err := b.GetStructure(id)
-	if err != nil || s == nil {
-		return "", fmt.Errorf("no note or diagram with ID %s (get_tree shows the IDs)", id)
+	if err == nil && s != nil {
+		return s.Typ, id, nil
 	}
-	return s.Typ, nil
+	if t, err := b.GetTemplate(id); err == nil && t != nil {
+		return "template", id, nil
+	}
+	return "", "", fmt.Errorf("no note, diagram or template with ID %s (get_tree shows the IDs)", id)
 }
 
 func readText(b *binder.Binder, typ, id string) (string, error) {
@@ -701,8 +868,12 @@ func readText(b *binder.Binder, typ, id string) (string, error) {
 		err = b.ReadNote(&buf, id)
 	case "diagram":
 		err = b.ReadDiagram(&buf, id)
+	case "template":
+		err = b.ReadTemplate(&buf, id)
+	case "asset":
+		return readAssetText(b, id)
 	default:
-		return "", fmt.Errorf("%s is a %s; only notes and diagrams have text here", id, typ)
+		return "", fmt.Errorf("%s is a %s; only notes, diagrams, text assets and templates have text here", id, typ)
 	}
 	if err != nil {
 		return "", xerrors.Errorf("read %s error: %w", id, err)
@@ -716,8 +887,37 @@ func writeText(b *binder.Binder, typ, id, text string) error {
 		return b.SaveNote(id, []byte(text))
 	case "diagram":
 		return b.SaveDiagram(id, []byte(text))
+	case "template":
+		// 壊れたテンプレートは、それを使うページがすべて描けなくなるので、保存する前に構文を確かめる
+		t, err := b.GetTemplate(id)
+		if err != nil {
+			return xerrors.Errorf("GetTemplate(%s) error: %w", id, err)
+		}
+		if err := binder.CheckTemplate(bjson.TemplateType(t.Typ), text); err != nil {
+			return fmt.Errorf("not saved: the template has a syntax error (`functions` shows the functions and rules): %v", err)
+		}
+		return b.SaveTemplate(id, []byte(text))
+	case "asset":
+		// 画面のテキストアセットの編集と同じく SaveAssetContent で書く（record まで未記録）。バイナリは断る
+		if _, err := readAssetText(b, id); err != nil {
+			return err
+		}
+		return b.SaveAssetContent(id, []byte(text))
 	}
-	return fmt.Errorf("%s is a %s; only notes and diagrams can be written", id, typ)
+	return fmt.Errorf("%s is a %s; only notes, diagrams, text assets and templates can be written", id, typ)
+}
+
+// readAssetText はテキストのアセットの中身を返す。バイナリ（画像など）と、UTF-8 でない中身は断る
+// （文字列として置き換えて書き戻すと壊れるため）。
+func readAssetText(b *binder.Binder, id string) (string, error) {
+	data, a, err := b.ReadAssetBytes(id)
+	if err != nil {
+		return "", xerrors.Errorf("ReadAssetBytes(%s) error: %w", id, err)
+	}
+	if a.Binary || !utf8.Valid(data) {
+		return "", fmt.Errorf("%s is a binary asset (%s); only text assets can be read or written here", id, a.Mime)
+	}
+	return string(data), nil
 }
 
 // parentNote は親に指定された ID が note か確かめる。空なら index。
@@ -725,7 +925,7 @@ func parentNote(b *binder.Binder, id string) (string, error) {
 	if strings.TrimSpace(id) == "" {
 		return indexId, nil
 	}
-	typ, err := typeOf(b, id)
+	typ, id, err := typeOf(b, id)
 	if err != nil {
 		return "", err
 	}

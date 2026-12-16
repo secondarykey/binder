@@ -2,8 +2,8 @@ package mcptool
 
 // Instructions は、MCP のサーバが最初にクライアント（モデル）へ渡す説明（initialize の instructions）。
 // binder-organize スキルの手順書の代わり。長くせず、詳しいことはツールの説明に書く。
-// 本文の関数は binder-organize の reference/render-functions.md から、ノートを書くのに要るものだけ。
-const Instructions = `Binder is a Markdown editor for technical documents. A binder is a folder (with binder.json) that holds a tree of notes (Markdown), diagrams (Mermaid) and assets (images, files). The root note has the ID "index". These tools read and change a binder the same way the Binder app does, so you do not need to touch its files directly.
+// 本文の関数は、ノートを書くのによく使うものだけ。ほかの関数・引数・テンプレートの決まりは functions ツール（functions.md）に書く。
+const Instructions = `Binder is a Markdown editor for technical documents. A binder is a folder (with binder.json) that holds a tree of notes (Markdown), diagrams (Mermaid) and assets (images, files). The root note has the ID "index". Templates decide how the published pages look. These tools read and change a binder the same way the Binder app does, so you do not need to touch its files directly.
 
 How to work:
 - Find the binder with list_binders, then look at the tree with get_tree. Tools use IDs; names are for people.
@@ -19,7 +19,9 @@ In note text you can use these functions (the ID must exist, or the note fails t
 - {{assetsImage "ID"}} shows an image asset.
 - {{link "ID"}} is a link to another note; {{url "ID"}} is only its URL.
 - {{embed "ID"}} embeds the text of a text asset.
-Write {{ in normal text as {{"{{"}}.
+Write {{ in normal text as {{"{{"}}. For the other functions, their arguments, the data you can use, and the rules of templates, call functions. You do not need Binder's source code.
+
+Templates are listed at the end of get_tree with IDs that start with "template:" (a template can have the same ID as a note, such as index). Give that ID to read, replace_text and write_text. A change to a template changes every page that uses it, so change templates only when the user asks. The same goes for text assets that pages load, such as CSS and JavaScript: read, replace_text and write_text work on text assets too.
 
 Mark places you cannot finish yourself (a screenshot to add, a fact to check) with a line that contains "TODO:", for example:
 > TODO: add a screenshot of the settings tab

@@ -2,12 +2,15 @@ package mcptool_test
 
 import (
 	"binder"
+	"binder/api/json"
 	"binder/entity"
 	"binder/fs"
 	"binder/mcptool"
+	"binder/setup"
 	"binder/test"
 
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,7 +58,19 @@ func newSession(t *testing.T, work string, idle time.Duration) *session {
 // newSessionWith は newSession と同じ。閉じる前に prepare でバインダーに足せる（アセットなど、ツールでは作れないもの）。
 func newSessionWith(t *testing.T, work string, idle time.Duration, prepare func(b *binder.Binder)) *session {
 	t.Helper()
-	b := test.CreateBinder(t, work)
+	return newSessionPreset(t, work, "", idle, prepare)
+}
+
+// newSessionPreset は newSessionWith と同じ。バインダーを preset（setup/_assets/install の名前。空なら simple）で作る。
+func newSessionPreset(t *testing.T, work, preset string, idle time.Duration, prepare func(b *binder.Binder)) *session {
+	t.Helper()
+	if err := setup.Install(filepath.Join(test.Dir, work), test.LatestVersion, "simple", preset); err != nil {
+		t.Fatalf("setup.Install error: %v", err)
+	}
+	b, err := binder.Load(filepath.Join(test.Dir, work))
+	if err != nil {
+		t.Fatalf("binder.Load() error: %v", err)
+	}
 	if prepare != nil {
 		prepare(b)
 	}
@@ -163,7 +178,7 @@ func headMessage(t *testing.T, dir string) (string, bool) {
 	}
 	clean := true
 	for p, fst := range st {
-		if strings.HasPrefix(p, "notes/") || strings.HasPrefix(p, "diagrams/") || strings.HasPrefix(p, "db/") {
+		if strings.HasPrefix(p, "notes/") || strings.HasPrefix(p, "diagrams/") || strings.HasPrefix(p, "assets/") || strings.HasPrefix(p, "db/") {
 			if fst.Worktree != git.Unmodified || fst.Staging != git.Unmodified {
 				clean = false
 			}
@@ -245,7 +260,7 @@ func TestCreateInheritsPrivate(t *testing.T) {
 
 	tree := s.ok("get_tree", nil)
 	line := func(id string) string {
-		for _, l := range strings.Split(tree, "\n") {
+		for l := range strings.SplitSeq(tree, "\n") {
 			if strings.Contains(l, "("+id+")") {
 				return l
 			}
@@ -322,7 +337,7 @@ func TestUpdateInfoAndDelete(t *testing.T) {
 	if tree := s.ok("get_tree", nil); strings.Contains(tree, p) {
 		t.Fatalf("消えていない:\n%s", tree)
 	}
-	s.fails("read", map[string]any{"id": p}, "no note or diagram")
+	s.fails("read", map[string]any{"id": p}, "no note, diagram or template")
 }
 
 // アセットも消せる。レイヤーを持つアセットは消さない。消すと記録され、ツリーから消える
@@ -351,6 +366,120 @@ func TestDeleteAsset(t *testing.T) {
 	}
 	if msg, clean := headMessage(t, s.dir); !strings.Contains(msg, "Remove Asset") || !clean {
 		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+}
+
+// アセットの名前・説明・非公開・alias を変えられる。その場で記録する。
+// alias がほかのアセットと重なれば、何も書かずに断る
+func TestUpdateAssetInfo(t *testing.T) {
+	var asset, other string
+	s := newSessionWith(t, "mcp_update_asset", time.Hour, func(b *binder.Binder) {
+		a, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asset = a.Id
+		a2, err := b.AddTextAsset("index", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other = a2.Id
+	})
+
+	s.ok("update_info", map[string]any{"id": asset, "name": "新しい名前", "detail": "説明", "private": true, "alias": "renamed.txt"})
+	if msg, clean := headMessage(t, s.dir); !strings.Contains(msg, "Updated Asset") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+	if tree := s.ok("get_tree", nil); !strings.Contains(tree, "新しい名前") {
+		t.Fatalf("名前が変わっていない:\n%s", tree)
+	}
+
+	s.fails("update_info", map[string]any{"id": other, "alias": "renamed.txt"}, "already uses the alias renamed.txt")
+	if _, clean := headMessage(t, s.dir); !clean {
+		t.Fatal("断ったのに書きかけが残った")
+	}
+	s.fails("update_info", map[string]any{"id": other, "alias": " "}, "alias is empty")
+	s.fails("update_info", map[string]any{"id": "index", "alias": "x.txt"}, "only an asset has an alias")
+
+	s.m.Close()
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	a, err := b.GetAsset(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Name != "新しい名前" || a.Detail != "説明" || !a.Private || a.Alias != "renamed.txt" || a.Mime != "text/plain" {
+		t.Fatalf("asset = %+v", a)
+	}
+}
+
+// テキストのアセット（CSS など）は read・replace_text・write_text で読み書きでき、record まで未記録。
+// バイナリのアセットは読みも書きもせずに断る
+func TestTextAsset(t *testing.T) {
+	var css, bin string
+	s := newSessionWith(t, "mcp_text_asset", time.Hour, func(b *binder.Binder) {
+		a, err := b.DropAsset(&json.Asset{ParentId: "index"}, "style.css",
+			base64.StdEncoding.EncodeToString([]byte("body {\n  color: red;\n}\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		css = a.Id
+		a2, err := b.DropAsset(&json.Asset{ParentId: "index"}, "data.bin",
+			base64.StdEncoding.EncodeToString([]byte{0x00, 0x01, 0xff, 0xfe, 0x00, 0x10}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !a2.Binary {
+			t.Fatalf("data.bin がバイナリにならない: %+v", a2)
+		}
+		bin = a2.Id
+	})
+
+	read := s.ok("read", map[string]any{"id": css})
+	if !strings.Contains(read, "type: asset") || !strings.Contains(read, "alias: style.css") || !strings.Contains(read, "mime: text/css") ||
+		!strings.Contains(read, "2\t  color: red;") {
+		t.Fatalf("read = %s", read)
+	}
+
+	s.ok("replace_text", map[string]any{"id": css, "old_text": "color: red;", "new_text": "color: blue;"})
+	if _, clean := headMessage(t, s.dir); clean {
+		t.Fatal("record の前に記録された")
+	}
+	if read := s.ok("read", map[string]any{"id": css}); !strings.Contains(read, "2\t  color: blue;") {
+		t.Fatalf("read = %s", read)
+	}
+	s.ok("write_text", map[string]any{"id": css, "text": "h1 { margin: 0; }\n"})
+	s.ok("record", map[string]any{"message": "CSS を直した"})
+	if msg, clean := headMessage(t, s.dir); !strings.HasPrefix(msg, "CSS を直した") || !clean {
+		t.Fatalf("記録 = %q, clean = %v", msg, clean)
+	}
+
+	s.fails("read", map[string]any{"id": bin}, "binary asset")
+	s.fails("write_text", map[string]any{"id": bin, "text": "x"}, "binary asset")
+	s.fails("replace_text", map[string]any{"id": bin, "old_text": "x", "new_text": "y"}, "binary asset")
+
+	s.m.Close()
+	b, err := binder.Load(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	data, _, err := b.ReadAssetBytes(css)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "h1 { margin: 0; }\n" {
+		t.Fatalf("css = %q", data)
+	}
+	data, _, err = b.ReadAssetBytes(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 6 || data[2] != 0xff {
+		t.Fatalf("バイナリが書き換わった: %v", data)
 	}
 }
 
@@ -492,4 +621,136 @@ func TestNeedsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fails("get_tree", nil, "needs migration")
+}
+
+// functions は {{...}} で使える関数をすべて説明している（関数を足して説明を書き忘れると落ちる）
+func TestFunctions(t *testing.T) {
+	s := newSession(t, "mcp_functions", time.Hour)
+	out := s.ok("functions", nil)
+	for _, name := range binder.TemplateFuncNames() {
+		if !strings.Contains(out, "{{"+name) {
+			t.Errorf("functions に %s の説明が無い", name)
+		}
+	}
+	if !strings.Contains(mcptool.Instructions, "call functions") {
+		t.Errorf("instructions が functions を案内していない")
+	}
+}
+
+var templateRe = regexp.MustCompile(`- template (layout|content|diagram): .+ \(([^)]+)\)`)
+
+// テンプレートを get_tree で見つけ、読み、直して記録する。構文の誤りは保存しない。消すのは断る
+func TestTemplate(t *testing.T) {
+	s := newSession(t, "mcp_template", time.Hour)
+
+	tree := s.ok("get_tree", nil)
+	ids := map[string]string{}
+	for _, m := range templateRe.FindAllStringSubmatch(tree, -1) {
+		if ids[m[1]] == "" {
+			ids[m[1]] = m[2]
+		}
+	}
+	layout, content := ids["layout"], ids["content"]
+	if layout == "" || content == "" || ids["diagram"] == "" {
+		t.Fatalf("get_tree にテンプレートが無い:\n%s", tree)
+	}
+	// 根を指定したときは出さない
+	if sub := s.ok("get_tree", map[string]any{"root_id": "index"}); strings.Contains(sub, "- template ") {
+		t.Fatalf("root_id を指定してもテンプレートが出ている:\n%s", sub)
+	}
+
+	// ノートは使っているテンプレートを見せる
+	if read := s.ok("read", map[string]any{"id": "index"}); !strings.Contains(read, "layout_template: ") || !strings.Contains(read, "("+layout+")") {
+		t.Fatalf("read(index) = %s", read)
+	}
+
+	read := s.ok("read", map[string]any{"id": layout})
+	if !strings.Contains(read, "type: template") || !strings.Contains(read, "template_type: layout") || !strings.Contains(read, `{{ template "Content" . }}`) {
+		t.Fatalf("read(layout) = %s", read)
+	}
+	s.ok("search", map[string]any{"query": "template \"Content\""})
+
+	// 知らない関数・閉じていない {{ は保存しない
+	file := filepath.Join(s.dir, fs.TemplateFile(strings.TrimPrefix(layout, "template:")))
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.fails("replace_text", map[string]any{"id": layout, "old_text": "<body>", "new_text": "<body>{{ noSuchFunc }}"}, "syntax error")
+	s.fails("write_text", map[string]any{"id": content, "text": "{{ .Marked "}, "syntax error")
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Fatalf("構文の誤りで書き換わった:\n%s", after)
+	}
+
+	s.ok("replace_text", map[string]any{"id": layout, "old_text": "<body>", "new_text": "<body>\n<nav>{{ range breadcrumb }}<a href=\"{{ .Link }}\">{{ .Name }}</a>{{ end }}</nav>"})
+	if after, _ := os.ReadFile(file); !strings.Contains(string(after), "range breadcrumb") {
+		t.Fatalf("書き換わっていない:\n%s", after)
+	}
+
+	s.ok("update_info", map[string]any{"id": layout, "name": "新しいレイアウト", "detail": "パンくずを足した"})
+	if read := s.ok("read", map[string]any{"id": layout}); !strings.Contains(read, "name: 新しいレイアウト") || !strings.Contains(read, "detail: パンくずを足した") {
+		t.Fatalf("read = %s", read)
+	}
+	s.fails("update_info", map[string]any{"id": layout, "private": true}, "no private flag")
+	s.fails("delete", map[string]any{"id": layout}, "cannot be deleted")
+
+	s.ok("record", map[string]any{"message": "レイアウトにパンくずを足した"})
+	msg, _ := headMessage(t, s.dir)
+	if !strings.HasPrefix(msg, "レイアウトにパンくずを足した") || !strings.Contains(msg, "Template:") {
+		t.Fatalf("記録のメッセージ = %q", msg)
+	}
+	repo, err := git.PlainOpen(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := w.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for p, fst := range st {
+		if strings.HasPrefix(p, "templates/") && (fst.Worktree != git.Unmodified || fst.Staging != git.Unmodified) {
+			t.Fatalf("記録されていない: %s", p)
+		}
+	}
+}
+
+// ノートとテンプレートの ID が同じ（blog のプリセットはどちらも index）でも、template: を付ければテンプレートを指せる。
+// 付けなければ今までどおりノート
+func TestTemplateSameIdAsNote(t *testing.T) {
+	s := newSessionPreset(t, "mcp_template_index", "blog", time.Hour, nil)
+
+	tree := s.ok("get_tree", nil)
+	if !strings.Contains(tree, "- template content: Index (template:index)") {
+		t.Fatalf("get_tree にテンプレートの index が無い:\n%s", tree)
+	}
+	if read := s.ok("read", map[string]any{"id": "index"}); !strings.Contains(read, "type: note") || !strings.Contains(read, "content_template: Index (template:index)") {
+		t.Fatalf("read(index) = %s", read)
+	}
+	read := s.ok("read", map[string]any{"id": "template:index"})
+	if !strings.Contains(read, "type: template") || !strings.Contains(read, "id: template:index") || !strings.Contains(read, "childNotes 4") {
+		t.Fatalf("read(template:index) = %s", read)
+	}
+	if out := s.ok("search", map[string]any{"query": "childNotes 4"}); !strings.Contains(out, "(template:index)") {
+		t.Fatalf("search = %s", out)
+	}
+
+	s.ok("replace_text", map[string]any{"id": "template:index", "old_text": "childNotes 4", "new_text": "childNotes 6"})
+	data, err := os.ReadFile(filepath.Join(s.dir, fs.TemplateFile("index")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "childNotes 6") {
+		t.Fatalf("テンプレートが書き換わっていない:\n%s", data)
+	}
+	// ノートの本文は変わっていない
+	if read := s.ok("read", map[string]any{"id": "index"}); strings.Contains(read, "childNotes 6") {
+		t.Fatalf("ノートが書き換わった: %s", read)
+	}
+	s.ok("update_info", map[string]any{"id": "template:index", "detail": "トップページ"})
+	s.fails("read", map[string]any{"id": "template:nothing"}, "no template with ID template:nothing")
+	s.fails("delete", map[string]any{"id": "template:index"}, "cannot be deleted")
 }

@@ -173,7 +173,8 @@ function EditorPane({ viewKey, text, onChange, wordWrap, onWordWrapToggle, showL
   const handleCursorMove = useCallback((e) => {
     reportCursorLine(e.target);
     recordViewState(e.target);
-  }, [reportCursorLine, recordViewState]);
+    ac.handleCursorMove();
+  }, [reportCursorLine, recordViewState, ac.handleCursorMove]);
 
   const handleChange = useCallback((e) => {
     onChange(e.target.value);

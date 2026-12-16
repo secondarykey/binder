@@ -2,6 +2,7 @@ package binder
 
 import (
 	"binder/api/json"
+	"binder/db"
 	"binder/db/model"
 	"binder/fs"
 	"binder/internal"
@@ -312,6 +313,16 @@ func (b *Binder) stageAsset(a *json.Asset, data []byte) ([]string, string, error
 		oldS, err := b.db.GetStructure(a.Id)
 		if err != nil {
 			return nil, "", xerrors.Errorf("db.GetStructure() error: %w", err)
+		}
+		// 重なる alias は updateStructure でも断るが、そこまでに公開済みファイルの改名と実体テーブルの書き換えが済んでしまう。何かを書く前に断る
+		if oldS.Alias != a.Alias && a.Alias != "" {
+			exists, err := b.db.ExistsStructureAlias(a.Alias, "asset", a.Id)
+			if err != nil {
+				return nil, "", xerrors.Errorf("db.ExistsStructureAlias() error: %w", err)
+			}
+			if exists {
+				return nil, "", db.DuplicateAlias
+			}
 		}
 		willPrivatize := a.Private && !oldS.Publish.IsZero()
 		if willPrivatize {

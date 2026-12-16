@@ -12,14 +12,24 @@ vi.mock('../../bindings/binder/api/app', () => ({
   SaveBinderAgentID: vi.fn(() => Promise.resolve()),
   GetAgentConversation: vi.fn(() => Promise.resolve(null)),
   EndAgentConversation: vi.fn(() => Promise.resolve()),
+  AttachAgentFiles: vi.fn((paths) => Promise.resolve(paths.map((p) => ({ path: `F:/files/${p.split('/').pop()}`, name: p.split('/').pop(), size: 10 })))),
+  AttachAgentData: vi.fn((name) => Promise.resolve({ path: `F:/files/${name}`, name, size: 4 })),
+  RemoveAgentFile: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../../bindings/main/window', () => ({
   SelectFolder: vi.fn(() => Promise.resolve('')),
+  SelectFiles: vi.fn(() => Promise.resolve([])),
 }));
-// Markdown は、太字だけを <b> にする簡単な変換で代える（本物の変換は agentMarkdown.test.js）
+// Markdown は、太字だけを <b> にする簡単な変換で代える（本物の変換は agentMarkdown.test.js）。
+// コードブロック（```）は、本物と同じ形でコピーのボタンを置く
 vi.mock('../agentMarkdown', () => ({
   loadMarked: vi.fn(() => Promise.resolve({})),
-  createMarkdown: () => (text) => text.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>'),
+  createMarkdown: () => (text) => text.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>')
+    .replace(/```\n([\s\S]*?)```/g, '<div class="agentCode"><button type="button" class="agentCodeCopy" aria-label="code-copy"></button><pre><code>$1</code></pre></div>'),
+  agentCodeText: (b) => b.closest('.agentCode').querySelector('code').textContent.replace(/\n$/, ''),
+}));
+vi.mock('../clipboard', () => ({
+  copyClipboard: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('../agentBridge', () => ({
   request: vi.fn(),
@@ -30,11 +40,14 @@ vi.mock('../agentBridge', () => ({
 
 import {
   RunAgent, StopAgent, GetAgentDirs, SaveAgentDirs, GetAgents, GetBinderAgentID, SaveBinderAgentID,
-  GetAgentConversation, EndAgentConversation,
+  GetAgentConversation, EndAgentConversation, AttachAgentFiles, AttachAgentData, RemoveAgentFile,
 } from '../../bindings/binder/api/app';
-import { SelectFolder } from '../../bindings/main/window';
+import { SelectFolder, SelectFiles } from '../../bindings/main/window';
 import { request } from '../agentBridge';
-import AgentApp, { formatElapsed, dirLabel, agentMessage, conversationMessages, parseTime, formatTime, replyMeta } from '../app/AgentApp';
+import { copyClipboard } from '../clipboard';
+import AgentApp, {
+  formatElapsed, dirLabel, agentMessage, conversationMessages, parseTime, formatTime, replyMeta, formatSize, pastedName,
+} from '../app/AgentApp';
 
 const send = (text) => {
   fireEvent.change(screen.getByLabelText('agent.prompt'), { target: { value: text } });
@@ -61,12 +74,12 @@ describe('AgentApp', () => {
     send('どう分ける？');
     await screen.findByText('案は 3 つです');
     expect(request).toHaveBeenCalledWith('binder:agent:handover');
-    expect(RunAgent).toHaveBeenLastCalledWith('どう分ける？', 'note', 'n1', 'sel', false);
+    expect(RunAgent).toHaveBeenLastCalledWith('どう分ける？', 'note', 'n1', 'sel', false, []);
     expect(Events.Emit).toHaveBeenCalledWith('binder:agent:reload');
 
     send('2 番で');
     await screen.findByText('2 番で直しました');
-    expect(RunAgent).toHaveBeenLastCalledWith('2 番で', 'note', 'n1', 'sel', true);
+    expect(RunAgent).toHaveBeenLastCalledWith('2 番で', 'note', 'n1', 'sel', true, []);
 
     const roles = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.dataset.role);
     expect(roles).toEqual(['user', 'agent', 'user', 'agent']);
@@ -84,11 +97,16 @@ describe('AgentApp', () => {
     await screen.findByText('ok');
     const names = [...list.querySelectorAll('.agentNameText')].map((e) => e.textContent);
     expect(names).toEqual(['Claude']);
-    // 自分の言葉の下に送った時刻、返事の名前の横に返ってきた時刻とかかった時間
+    // 自分の言葉の下に送った時刻、返事の下に返ってきた時刻とかかった時間とコピー（名前は頭のまま、横には出さない）
     const times = [...list.querySelectorAll('.agentTime')].map((e) => e.textContent);
     expect(times).toHaveLength(2);
     expect(times[0]).toMatch(/^\d{1,2}:\d{2}$/);
     expect(times[1]).toMatch(/^\d{1,2}:\d{2} · \d+:\d{2}$/);
+    const turn = list.querySelector('.agentTurn');
+    expect(turn.querySelector('.agentName .agentTime')).toBeNull();
+    expect(turn.lastElementChild).toHaveClass('agentReplyMeta');
+    expect(turn.lastElementChild.querySelector('.agentTime')).toHaveTextContent(times[1]);
+    expect(within(turn.lastElementChild).getByRole('button', { name: 'copy' })).toBeInTheDocument();
   });
 
   it('前の会話の記録の時刻を、自分の言葉と返事に出す', async () => {
@@ -180,7 +198,7 @@ describe('AgentApp', () => {
 
     send('b');
     await screen.findByText('ok');
-    expect(RunAgent).toHaveBeenLastCalledWith('b', 'note', 'n1', 'sel', false);
+    expect(RunAgent).toHaveBeenLastCalledWith('b', 'note', 'n1', 'sel', false, []);
     // 記録も消す
     expect(EndAgentConversation).toHaveBeenCalledTimes(1);
   });
@@ -220,7 +238,7 @@ describe('AgentApp', () => {
 
     send('続けて');
     await screen.findByText('続きの返事');
-    expect(RunAgent).toHaveBeenLastCalledWith('続けて', 'note', 'n1', 'sel', true);
+    expect(RunAgent).toHaveBeenLastCalledWith('続けて', 'note', 'n1', 'sel', true, []);
     const roles = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.dataset.role);
     expect(roles).toEqual(['user', 'agent', 'user', 'agent', 'user', 'agent']);
   });
@@ -234,7 +252,7 @@ describe('AgentApp', () => {
     send('すぐ送る');
     await act(async () => resolve({ agentId: 'a', messages: [{ role: 'user', text: '前' }, { role: 'agent', text: '前の返事' }] }));
     await screen.findByText('新しい返事');
-    expect(RunAgent).toHaveBeenLastCalledWith('すぐ送る', 'note', 'n1', 'sel', true);
+    expect(RunAgent).toHaveBeenLastCalledWith('すぐ送る', 'note', 'n1', 'sel', true, []);
     const texts = [...screen.getByTestId('agent-messages').querySelectorAll('[data-role]')].map((e) => e.textContent);
     expect(texts).toEqual(['前', '前の返事', 'すぐ送る', '新しい返事']);
   });
@@ -245,7 +263,7 @@ describe('AgentApp', () => {
     render(<AgentApp />);
     send('a');
     await screen.findByText('ok');
-    expect(RunAgent).toHaveBeenLastCalledWith('a', 'note', 'n1', 'sel', false);
+    expect(RunAgent).toHaveBeenLastCalledWith('a', 'note', 'n1', 'sel', false, []);
   });
 
   it('agentMessage は止めた・失敗したときだけ標準エラーを足す', () => {
@@ -469,5 +487,108 @@ describe('AgentApp', () => {
     await waitFor(() => expect(GetBinderAgentID).toHaveBeenCalled());
     expect(screen.queryByRole('combobox', { name: 'agent.select' })).toBeNull();
   });
-});
+  // ファイルを渡す（_docs/ai-editing.md の「ファイルを渡す」）
 
+  const dropFiles = async (paths) => {
+    const call = Events.On.mock.calls.find((c) => c[0] === 'binder:agent:files');
+    expect(call).toBeTruthy();
+    await act(async () => call[1]({ data: paths }));
+  };
+
+  it('選んだファイルを添付し、送ると RunAgent に渡して自分の言葉の下に札を出す。送ったら添付の段は消える', async () => {
+    SelectFiles.mockResolvedValueOnce(['C:/docs/spec.md', 'C:/docs/fig.png']);
+    RunAgent.mockResolvedValueOnce({ output: '読みました', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'attach' }));
+    await waitFor(() => expect(AttachAgentFiles).toHaveBeenCalledWith(['C:/docs/spec.md', 'C:/docs/fig.png']));
+    const pending = await screen.findByTestId('agent-files');
+    expect(within(pending).getByLabelText('spec.md')).toBeInTheDocument();
+    expect(within(pending).getByLabelText('fig.png')).toBeInTheDocument();
+
+    send('読んで');
+    await screen.findByText('読みました');
+    expect(RunAgent).toHaveBeenLastCalledWith('読んで', 'note', 'n1', 'sel', false, ['F:/files/spec.md', 'F:/files/fig.png']);
+    expect(screen.queryByTestId('agent-files')).toBeNull();
+    const user = screen.getByTestId('agent-messages').querySelector('.agentUserTurn');
+    expect(within(user).getByLabelText('spec.md')).toBeInTheDocument();
+  });
+
+  it('落としたファイルを添付し、× で外すと消してもらう', async () => {
+    render(<AgentApp />);
+    await dropFiles(['C:/docs/a.txt']);
+    const pending = await screen.findByTestId('agent-files');
+    const chip = within(pending).getByLabelText('a.txt');
+    fireEvent.click(chip.querySelector('.MuiChip-deleteIcon'));
+    expect(RemoveAgentFile).toHaveBeenCalledWith('F:/files/a.txt');
+    await waitFor(() => expect(screen.queryByTestId('agent-files')).toBeNull());
+  });
+
+  it('添付のエラー（フォルダを落としたなど）は添付の段に出す', async () => {
+    AttachAgentFiles.mockRejectedValueOnce(new Error('folder'));
+    render(<AgentApp />);
+    await dropFiles(['C:/docs']);
+    expect(await within(screen.getByTestId('agent-files')).findByText('folder')).toBeInTheDocument();
+  });
+
+  it('切り替えられなくて CLI に渡らなかった添付は、次に送る分へ戻す', async () => {
+    request.mockResolvedValueOnce({ ok: false });
+    render(<AgentApp />);
+    await dropFiles(['C:/docs/a.txt']);
+    await screen.findByTestId('agent-files');
+    send('a');
+    await screen.findByText('agent.handoverFailed');
+    expect(RunAgent).not.toHaveBeenCalled();
+    expect(within(screen.getByTestId('agent-files')).getByLabelText('a.txt')).toBeInTheDocument();
+  });
+
+  it('入力欄に貼り付けた画像を書いてもらう。文字も一緒なら、いつもの貼り付けにする', async () => {
+    render(<AgentApp />);
+    const input = screen.getByLabelText('agent.prompt');
+    const img = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+    fireEvent.paste(input, { clipboardData: { files: [img], getData: () => 'text' } });
+    expect(AttachAgentData).not.toHaveBeenCalled();
+
+    fireEvent.paste(input, { clipboardData: { files: [img], getData: () => '' } });
+    await waitFor(() => expect(AttachAgentData).toHaveBeenCalledWith(expect.stringMatching(/^pasted-\d{8}-\d{6}\.png$/), 'AQID'));
+    expect(await screen.findByTestId('agent-files')).toBeInTheDocument();
+  });
+
+  it('記録の添付は、自分の言葉の下に名前で並べる', () => {
+    const list = conversationMessages({ messages: [{ role: 'user', text: 'a', files: ['F:\\files\\spec.md'] }] }, (k) => k);
+    expect(list[0].files).toEqual([{ path: 'F:\\files\\spec.md', name: 'spec.md' }]);
+  });
+
+  it('formatSize・pastedName', () => {
+    expect(formatSize(10)).toBe('10 B');
+    expect(formatSize(2048)).toBe('2 KB');
+    expect(formatSize(3 * 1024 * 1024)).toBe('3.0 MB');
+    const now = new Date(2026, 11, 14, 9, 5, 7);
+    expect(pastedName({ name: 'image.png', type: 'image/jpeg' }, now)).toBe('pasted-20261214-090507.jpg');
+    expect(pastedName({ name: 'memo.txt', type: 'text/plain' }, now)).toBe('memo.txt');
+  });
+
+  // コピー
+
+  it('発言のコピーは元の文（返事は Markdown のまま）を写す', async () => {
+    RunAgent.mockResolvedValueOnce({ output: '**太字**です', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('頼む');
+    await screen.findByText('太字');
+    const [userCopy, agentCopy] = screen.getAllByRole('button', { name: 'copy' });
+    fireEvent.click(agentCopy);
+    expect(copyClipboard).toHaveBeenLastCalledWith('**太字**です');
+    fireEvent.click(userCopy);
+    expect(copyClipboard).toHaveBeenLastCalledWith('頼む');
+  });
+
+  it('コードブロックのコピーは中身だけを写す', async () => {
+    RunAgent.mockResolvedValueOnce({ output: '例です\n```\n# 見出し\n本文\n```\nどうぞ', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('書いて');
+    const btn = await screen.findByRole('button', { name: 'code-copy' });
+    fireEvent.click(btn);
+    expect(copyClipboard).toHaveBeenLastCalledWith('# 見出し\n本文');
+    await waitFor(() => expect(btn).toHaveClass('copied'));
+  });
+});

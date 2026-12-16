@@ -2,7 +2,8 @@ import { Events } from '@wailsio/runtime';
 
 /**
  * エディタ専用の閲覧履歴スタック（MRU方式）。
- * 同一IDは古い方を除去し、各IDが最大1回だけ存在する。
+ * 同じもの（種類と ID の組）は古い方を除去し、各々が最大1回だけ存在する。
+ * 種類も見るのは、テンプレートとノートで同じ ID がありうるため（blog のプリセットはどちらも index）。
  * コンポーネント外で保持するためリマウントでリセットされない。
  */
 const editorHistory = {
@@ -15,8 +16,8 @@ const editorHistory = {
     if (this.cursor >= 0 && this.cursor < this.stack.length - 1) {
       this.stack = this.stack.slice(0, this.cursor + 1);
     }
-    // 重複除去: 古い同一IDを削除
-    this.stack = this.stack.filter((e) => e.id !== id);
+    // 重複除去: 古い同じもの（種類と ID）を削除
+    this.stack = this.stack.filter((e) => e.mode !== mode || e.id !== id);
     this.stack.push({ mode, id });
     this.cursor = this.stack.length - 1;
   },

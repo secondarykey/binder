@@ -28,7 +28,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
 | mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
 | 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
-| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題（作業の印 Binder-Work と履歴で畳む見せ方・人の取り込みもまとめる）・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由・AI アシスタントを幾つも持ってバインダーで選ぶ・会話のウィンドウを閉じても続ける（やり取りの記録）・ほかの CLI（Codex・Copilot・Gemini）に対応する案） | `_docs/ai-editing.md` |
+| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題（作業の印 Binder-Work と履歴で畳む見せ方・人の取り込みもまとめる）・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由・AI アシスタントを幾つも持ってバインダーで選ぶ・会話のウィンドウを閉じても続ける（やり取りの記録）・ファイルを渡す（写して渡す・${dir}）と発言・コードブロックのコピー・テンプレートを MCP で読み書きし関数の説明を `functions` で引く・ほかの CLI（Codex・Copilot・Gemini）に対応する案） | `_docs/ai-editing.md` |
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
 | 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
 | 操作の途中で失敗したときに戻す案（CSV・実体ファイル・git のずれ・DB のトランザクション・ブランチに載せない仮コミットで戻す「ブランチトランザクション」。考え方だけで未実装） | `_docs/binder-transaction.md` |
@@ -51,7 +51,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 ## ビルド・開発コマンド
 
 ### 前提条件
-- Go 1.26+（ルート・`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` の go.mod はすべて 1.26.0。CI が使う版は `.github/variables` の `GO_VERSION`）
+- Go 1.26+（ルート・`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` の go.mod はすべて 1.26.0。CI が使う版は `.github/variables` の `GO_VERSION`）
 - Node.js + npm
 - Wails v3 CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`)
 - Task (`go install github.com/go-task/task/v3/cmd/task@latest`)
@@ -84,6 +84,9 @@ cd _cmd/binder && wails3 task common:generate:bindings
 # DAO再生成（db/model/*.go 変更時、リポジトリルートから実行）
 go run ./_cmd/gen/main.go
 
+# バインダーを新規作成のテンプレートとして書き出す（リポジトリルートから。詳細は _cmd/README.md）
+go run ./_cmd/preset/main.go -from <バインダー> -builtin blog
+
 # バージョン変更（詳細・注意点は _docs/skills/binder-version-up/SKILL.md）
 go run ./_cmd/version.go 0.0.0
 ```
@@ -91,9 +94,10 @@ go run ./_cmd/version.go 0.0.0
 `_cmd/` の中身（各ディレクトリ・スクリプトが何か）は `_cmd/README.md` に一覧がある。足したり消したりしたらそこも直す。
 `_cmd/` 直下の `*.go`（`version.go`・`install.go`）は、
 それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
-（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
+（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
 それぞれ別モジュール（`module main` + `replace binder`）で、ルートの `go test ./...` の対象には入らない。
-ルートの go.mod で依存を上げたら、`_cmd/gen` でも `go mod tidy` を掛けて揃える
+`_cmd/gen`・`_cmd/preset` はルートから `go run ./_cmd/<名前>/main.go` とファイルを指定して動かす（`go run ./_cmd/<名前>` は別モジュールなので通らない）。
+ルートの go.mod で依存を上げたら、`_cmd/gen`・`_cmd/preset` でも `go mod tidy` を掛けて揃える
 （`_cmd` 直下のスクリプトは今は標準ライブラリだけを使う。binder のパッケージを import するものを足したら `_cmd` でも掛ける）。
 
 ### ローカルデプロイ（個人用・任意）

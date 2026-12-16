@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"binder/api/json"
+	"binder/db"
 	"binder/db/model"
 	"binder/fs"
 	"binder/log"
@@ -159,28 +160,50 @@ func (w *wrapper) assetsImage(v ...any) template.HTML {
 	return template.HTML(fmt.Sprintf(`<img src="%s" class="%s">`, src, classAttr))
 }
 
+// childNotes は子ノートを返す。引数はどれも省略できる: childNotes [件数] [ID] [並び順]。
+// ID を省略するか "" なら現在のノートの子。並び順を省略するとツリーの順（prevNote / nextNote と同じ順）。
+// ID と並び順は順番を問わない（noteListArgs）。
 func (w *wrapper) childNotes(v ...any) []*tempNote {
 	//件数
 	n := Arg[int](v, 0).Default(-1)
-	//指定ノートId（ダイアグラムコンテキストでは w.note が nil のため空文字をデフォルトとする）
-	defaultId := ""
-	if w.note != nil {
-		defaultId = w.note.Id
+	var rest []any
+	if len(v) > 1 {
+		rest = v[1:]
 	}
-	id := Arg[string](v, 1).Default(defaultId)
+	id, order := w.noteListArgs("childNotes", rest)
+	//指定ノートId（ダイアグラムコンテキストでは w.note が nil のため子は無い）
+	if id == "" && w.note != nil {
+		id = w.note.Id
+	}
 	if id == "" {
 		return nil
 	}
-	// 順序指定: "seq" でツリー順、省略時は従来動作（publish_date/updated_date）
-	order := Arg[string](v, 2).Default("")
-	if order == "seq" {
-		return w.getSeqNotes(id, n)
-	}
-	return w.children(id, n, -1)
+	return w.getOrderedNotes(id, order, n)
 }
 
-func (w *wrapper) children(id string, n int, offset int) []*tempNote {
-	return w.getNotes(id, n, -1)
+// noteListArgs は childNotes・prevNote・nextNote の文字列の引数（ID と並び順）を読む。
+// どちらも省略でき、順番も問わない。空白を含むか、最初の語が並べられる列の名前なら並び順、
+// そうでなければ ID とみなす（ノートの ID は列の名前にならず、空白も含まない）。
+// 読めない並び順は警告を出してツリーの順にする。
+func (w *wrapper) noteListArgs(fn string, args []any) (id string, order db.NoteOrder) {
+	order = db.SeqOrder
+	for _, a := range args {
+		s, ok := a.(string)
+		if !ok {
+			w.addWarning(fmt.Sprintf("%s: %v is not an ID or an order", fn, a))
+			continue
+		}
+		if strings.ContainsAny(strings.TrimSpace(s), " \t") || db.IsNoteOrder(s) {
+			o, err := db.ParseNoteOrder(s)
+			if err != nil {
+				w.addWarning(fmt.Sprintf("%s: %v", fn, err))
+			}
+			order = o
+			continue
+		}
+		id = s
+	}
+	return id, order
 }
 
 func (w *wrapper) latestNotes(n int) []*tempNote {
@@ -198,7 +221,7 @@ func (w *wrapper) getNotes(id string, limit int, offset int) []*tempNote {
 	}
 
 	if err != nil {
-		w.addWarning(fmt.Sprintf("childNotes(%s): %v", id, err))
+		w.addWarning(fmt.Sprintf("latestNotes: %v", err))
 		return nil
 	}
 
@@ -221,17 +244,17 @@ func (w *wrapper) getNotes(id string, limit int, offset int) []*tempNote {
 	return rtn
 }
 
-func (w *wrapper) getSeqNotes(id string, limit int) []*tempNote {
+func (w *wrapper) getOrderedNotes(id string, order db.NoteOrder, limit int) []*tempNote {
 
 	var err error
 	var notes []*model.Note
 	if w.Local {
-		notes, err = w.owner.db.FindSeqNotes(id, limit, -1)
+		notes, err = w.owner.db.FindOrderedNotes(id, order, limit, -1)
 	} else {
-		notes, err = w.owner.db.FindPublishSeqNotes(id, limit, -1)
+		notes, err = w.owner.db.FindPublishOrderedNotes(id, order, limit, -1)
 	}
 	if err != nil {
-		w.addWarning(fmt.Sprintf("childNotes(%s, seq): %v", id, err))
+		w.addWarning(fmt.Sprintf("childNotes(%s): %v", id, err))
 		return nil
 	}
 
@@ -285,7 +308,7 @@ func (w *wrapper) breadcrumb() []*tempNote {
 }
 
 // prevNote は、ツリーの順で現在のノートの前のノートを返す。無ければ nil。
-// 「前へ」「次へ」を作るためのもの。順番と引数は neighborNote を参照。
+// 「前へ」「次へ」を作るためのもの。順番と引数（prevNote [起点の ID] [並び順]）は neighborNote を参照。
 func (w *wrapper) prevNote(v ...any) *tempNote {
 	return w.neighborNote("prevNote", -1, v...)
 }
@@ -297,8 +320,10 @@ func (w *wrapper) nextNote(v ...any) *tempNote {
 
 // neighborNote は、ツリーの順で現在のノートから step だけ離れたノートを返す。
 //
-// 順番は、起点のノートから深さ優先でたどった順（親の次に子、同じ親の中は seq 順）。
-// 第1引数で起点のノートの ID を指定できる（省略時は "index" = バインダー全体）。起点のノート自身も順番に含む。
+// 順番は、起点のノートから深さ優先でたどった順（親の次に子、同じ親の中は並び順。既定は seq 順）。
+// 起点のノートの ID と並び順を渡せる（どちらも省略でき、順番も問わない。noteListArgs）。
+// 起点を省略するか "" なら "index" = バインダー全体。起点のノート自身も順番に含む。
+// 並び順は childNotes と同じ書き方で、childNotes と同じ並び順を渡せば、子が 1 段の一覧と前後が揃う。
 // ノート以外（ダイアグラム等）は数えないが、その下にあるノートはたどる。
 // 非公開のノートは数えず、公開時は公開中のノートだけを数える（現在のノートは常に含める）。
 // 現在のノートが起点の外にあるときは nil を返す。
@@ -306,9 +331,12 @@ func (w *wrapper) neighborNote(fn string, step int, v ...any) *tempNote {
 	if w.note == nil {
 		return nil
 	}
-	root := Arg[string](v, 0).Default("index")
+	root, by := w.noteListArgs(fn, v)
+	if root == "" {
+		root = "index"
+	}
 
-	order, err := w.noteOrder(root)
+	order, err := w.noteOrder(root, by)
 	if err != nil {
 		w.addWarning(fmt.Sprintf("%s(%s): %v", fn, root, err))
 		return nil
@@ -327,7 +355,8 @@ func (w *wrapper) neighborNote(fn string, step int, v ...any) *tempNote {
 }
 
 // noteOrder は root から深さ優先でたどったノートの並びを返す（neighborNote の順番）。
-func (w *wrapper) noteOrder(root string) ([]*model.Structure, error) {
+// 同じ親の子は by の順に並べる。
+func (w *wrapper) noteOrder(root string, by db.NoteOrder) ([]*model.Structure, error) {
 	all, err := w.owner.db.FindStructures()
 	if err != nil {
 		return nil, xerrors.Errorf("FindStructures() error: %w", err)
@@ -340,7 +369,7 @@ func (w *wrapper) noteOrder(root string) ([]*model.Structure, error) {
 		children[s.ParentId] = append(children[s.ParentId], s)
 	}
 	for _, list := range children {
-		sort.SliceStable(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
+		sort.SliceStable(list, func(i, j int) bool { return by.Less(list[i], list[j]) })
 	}
 
 	top, ok := byId[root]
