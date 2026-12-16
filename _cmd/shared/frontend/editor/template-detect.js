@@ -58,6 +58,34 @@ export function detectTemplateFunc(text, cursorPos) {
 }
 
 /**
+ * カーソルが {{ ... }} 内の "..." の中（閉じる前）にあるかを返す。
+ * `"aaaa"` の閉じ引用符の直後は外側として false を返す。
+ *
+ * @param {string} text - テキスト全体
+ * @param {number} cursorPos - カーソル位置（selectionStart）
+ * @returns {boolean}
+ */
+export function isInsideQuote(text, cursorPos) {
+  if (!text || cursorPos < 0) return false;
+  const before = text.substring(0, cursorPos);
+  const openIdx = before.lastIndexOf('{{');
+  if (openIdx === -1) return false;
+  if (before.substring(openIdx + 2).includes('}}')) return false;
+
+  let quoteChar = '';
+  for (let i = openIdx + 2; i < before.length; i++) {
+    const ch = before[i];
+    if (quoteChar) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quoteChar) quoteChar = '';
+      continue;
+    }
+    if (ch === '"' || ch === '`') quoteChar = ch;
+  }
+  return quoteChar === '"';
+}
+
+/**
  * スペース区切りのトークン文字列を配列として返す（引用符を考慮）。
  */
 function parseTokens(text) {

@@ -20,6 +20,8 @@ export function useAutocomplete({ triggers = [], textareaSelector = '#editor', c
   const triggerInfoRef = useRef(null);
   const justSelectedRef = useRef(false);
   const flippedRef = useRef(false);
+  // 最後に入力を見たときのカーソル位置。入力以外でここから動いたら閉じる
+  const inputPosRef = useRef(null);
 
   const getTextarea = useCallback(() => {
     return document.querySelector(textareaSelector);
@@ -148,6 +150,7 @@ export function useAutocomplete({ triggers = [], textareaSelector = '#editor', c
 
     const value = textarea.value;
     const cursorPos = textarea.selectionStart;
+    inputPosRef.current = cursorPos;
     const textBeforeCursor = value.substring(0, cursorPos);
 
     let bestMatch = null;
@@ -189,6 +192,8 @@ export function useAutocomplete({ triggers = [], textareaSelector = '#editor', c
       if (candidates instanceof Promise) {
         candidates.then((resolved) => {
           if (justSelectedRef.current) return;
+          // 候補を待つ間にカーソルを動かしたら出さない
+          if (inputPosRef.current !== cursorPos || textarea.selectionStart !== cursorPos) return;
           const filtered = filterCandidates(resolved, effectiveFilterText);
           if (filtered.length > 0) {
             triggerInfoRef.current = { trigger: t, startPos: absoluteTriggerIdx, candidates: resolved };
@@ -218,6 +223,19 @@ export function useAutocomplete({ triggers = [], textareaSelector = '#editor', c
     }
   }, [triggers, getTextarea, composingRef, isOpen, dismiss, openPopup, filterCandidates, computePosition]);
 
+  /**
+   * クリック・矢印キーなどでカーソルが動いたときに呼び出す。
+   * 入力以外でカーソルが動いたら（範囲を選んだときも）閉じる。
+   */
+  const handleCursorMove = useCallback(() => {
+    const textarea = getTextarea();
+    if (!textarea) return;
+    const { selectionStart, selectionEnd } = textarea;
+    if (selectionStart === inputPosRef.current && selectionEnd === selectionStart) return;
+    inputPosRef.current = null;
+    if (isOpen) dismiss();
+  }, [getTextarea, isOpen, dismiss]);
+
   return {
     isOpen,
     items,
@@ -225,6 +243,7 @@ export function useAutocomplete({ triggers = [], textareaSelector = '#editor', c
     position,
     handleKeyDown,
     handleInput,
+    handleCursorMove,
     dismiss,
     selectItem,
   };

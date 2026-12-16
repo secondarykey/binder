@@ -205,13 +205,15 @@ Binder はノートごと（`undoKey` = `種類:ID`）、Lite はタブごと（
 - `useAutocomplete.js` — 汎用オートコンプリートフック。2種類のトリガーをサポート:
   - **文字列トリガー**: `{ trigger: '{{', candidates }` — 特定文字列の入力で発火（Goテンプレート用）
   - **行頭トリガー**: `{ trigger: '', lineStart: true, candidates }` — 行頭からの入力全体でフィルタ（Mermaid用）
+  - 開いた候補は、入力以外でカーソルが動いたら（クリック・矢印キー・範囲選択）閉じる。使う側はカーソル移動（`onClick` / `onKeyUp`）で `handleCursorMove()` を呼ぶ。
+    入力で開いた直後の keyup では位置が同じなので閉じない
 - `mermaid-candidates.js` — Mermaidオートコンプリートのデータ定義。`buildMermaidCandidates(types, t)`, `buildMermaidSyntaxMap(t)`, `buildMermaidDirections(t)` をエクスポート
 - 候補関数が `{ items, filterKey }` を返すと、`filterKey` でサブトークン置換を行う（例: `flowchart L` → `LR` のみ置換）
 
 **Goテンプレート補完** (`Component.jsx`):
 - `{{` トリガー: キーワード・制御構文・アクション・比較・カスタム関数の候補
 - `.` トリガー: ドット記法のプロパティ候補
-- `"` トリガー: ID補助。`goTemplateCandidates` の `args[argIndex].idType` で厳密に位置判定し、該当引数のみでID一覧を表示。`needsEnd` 付きブロックキーワード（`range` 等）の内側関数も検出
+- `"` トリガー: ID補助。開き引用符の中だけで出す（`isInsideQuote`。`"aaaa"` の閉じ引用符の直後では出さない）。`goTemplateCandidates` の `args[argIndex].idType` で厳密に位置判定し、該当引数のみでID一覧を表示。`needsEnd` 付きブロックキーワード（`range` 等）の内側関数も検出
 - `autoClose`: `if`/`range`/`with`/`block` 選択時に `{{end}}` を自動挿入
 - `funcHint`: カーソル位置の関数に応じて引数ヒントを表示
 

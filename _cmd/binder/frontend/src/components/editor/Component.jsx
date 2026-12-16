@@ -745,7 +745,8 @@ function Editor(props) {
     detectIdAtCursor(textarea.value, pos);
     detectFuncHint(textarea.value, pos);
     handleSelectionChange(e);
-  }, [detectIdAtCursor]);
+    ac.handleCursorMove();
+  }, [detectIdAtCursor, ac.handleCursorMove]);
 
   /**
    * 選んでいる範囲の文字数を数え直す
