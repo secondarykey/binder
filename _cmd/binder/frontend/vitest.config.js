@@ -37,6 +37,9 @@ export default defineConfig({
     globals: true,
     pool: 'vmThreads',
     setupFiles: ['./src/__tests__/setup.js'],
+    // CSS は既定で空として読まれ、?raw の中身も消える。
+    // 数式（shared/frontend/editor/engines/Tex.js）が文字列として使う Temml の CSS だけは中身を読む
+    css: { include: [/Temml-Local\.css/] },
     server: {
       deps: {
         inline: ['@mui/icons-material'],
