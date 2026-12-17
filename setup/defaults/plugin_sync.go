@@ -74,8 +74,6 @@ var shippedPluginHashes = map[string][]string{
 	},
 	"subscript.js":   {"1253b01aed774475bae4c93e056b8c3e7e4e839f97f91dafac605b4f3ab5cbf6"},
 	"superscript.js": {"8a132e963a5bcf6574fb8a7739869360626c7551e16c8cd28735af5b2f0fb7b0"},
-	// 0.1.0 が最初の版。更新したら 0.1.0 の sha256 をここへ足す
-	"tex.js": {},
 	"toc.js": {
 		"e065001bfeaab9d2ea025db56eed1d7f69305e9b7a78502c85fd25bf4b6ba239",
 		"ae349624a8e05088f4ef049c17b6ec6f075c557a9400076044341010bc2174b5",

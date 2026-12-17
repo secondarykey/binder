@@ -171,8 +171,7 @@ func TestShippedPluginHashesCoversAllBundled(t *testing.T) {
 			continue
 		}
 		bundled[e.Name()] = true
-		// 新しく足したプラグインは過去の版が無いので空の一覧でよい（キーがあれば追記を忘れない）
-		if _, ok := shippedPluginHashes[e.Name()]; !ok {
+		if len(shippedPluginHashes[e.Name()]) == 0 {
 			t.Errorf("shippedPluginHashes に %s のエントリが無い", e.Name())
 		}
 	}

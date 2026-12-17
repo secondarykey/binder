@@ -49,8 +49,8 @@ describe('bundled marked plugins', () => {
   });
 
   it('all bundled plugins are present', () => {
-    // 16本（この数が変わったらテストのサンプルも見直す）
-    expect(allPlugins.length).toBe(16);
+    // 15本（この数が変わったらテストのサンプルも見直す）
+    expect(allPlugins.length).toBe(15);
   });
 
   // 設定画面がメタ列（表示名 / バージョン / 対応marked）を埋められる状態を保つ。
@@ -225,56 +225,5 @@ describe('github-alerts titles', () => {
 
   it('keeps plain blockquotes', () => {
     expect(renderWith('github-alerts.js', '> just a quote')).toContain('<blockquote>');
-  });
-});
-
-// TeX: ```tex / ```latex / ```math を Temml で MathML にする。ほかの言語のコードブロックは触らない
-describe('tex', () => {
-  const fence = (lang, body) => '```' + lang + '\n' + body + '\n```\n';
-
-  it.each(['tex', 'latex', 'math', 'TeX', 'tex title'])('renders ```%s as MathML', (lang) => {
-    const html = renderWith('tex.js', fence(lang, 'e^{i\\pi} + 1 = 0'));
-    expect(html).toContain('<div class="binder-tex"><math display="block"');
-    expect(html).toContain('<mi>π</mi>');
-    expect(html).not.toContain('<pre>');
-  });
-
-  // 元の TeX は <annotation> に残る。中の < > & はエスケープされる
-  it('keeps the source in annotation with escaping', () => {
-    const html = renderWith('tex.js', fence('tex', 'a < b \\text{<script>\\&}'));
-    expect(html).toContain('<annotation encoding="application/x-tex">');
-    expect(html).not.toContain('<script>');
-    expect(html).toContain('&lt;script&gt;');
-    expect(html).toContain('\\&amp;');
-  });
-
-  it('leaves other code blocks as they are', () => {
-    const html = renderWith('tex.js', fence('js', 'let a = 1 < 2;') + fence('', 'x^2'));
-    expect(html).toContain('<code class="language-js">let a = 1 &lt; 2;');
-    expect(html).toContain('<pre><code>x^2');
-    expect(html).not.toContain('<math');
-  });
-
-  // 書きかけは例外にせず、エラーを出す
-  it('shows an error instead of throwing for broken input', () => {
-    const html = renderWith('tex.js', fence('tex', '\\frac{1}{'));
-    expect(html).toContain('class="temml-error"');
-    expect(html).toContain('ParseError');
-  });
-
-  // 揃えなどの CSS は数式があるときだけ、1 つだけ付ける
-  it('adds the style once only when there is math', () => {
-    const two = renderWith('tex.js', fence('tex', 'a') + fence('math', 'b'));
-    expect(two.match(/<style id="binder-tex-style">/g)).toHaveLength(1);
-    expect(two.indexOf('<style')).toBeLessThan(two.indexOf('binder-tex"'));
-    expect(two).not.toContain('woff');
-
-    expect(renderWith('tex.js', '# a\n\n' + fence('js', 'x'))).not.toContain('<style');
-  });
-
-  // \href などのリンクは trust が無いので出さない（元の文字は annotation に残るだけ）
-  it('does not emit links from \\href', () => {
-    const html = renderWith('tex.js', fence('tex', '\\href{javascript:alert(1)}{x}'));
-    expect(html).not.toMatch(/href\s*=/);
   });
 });
