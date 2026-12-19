@@ -4,7 +4,7 @@ import { ParseNote, CreateNoteHTML, ParseDiagram, OpenDiagram, SaveTemplate } fr
 import { Events } from '@wailsio/runtime';
 
 import Marked from "./engines/Marked.jsx";
-import Mermaid from "./engines/Mermaid.jsx";
+import Mermaid, { withStyleTemplate, mermaidWarnings } from "./engines/Mermaid.jsx";
 import { hasConflictMarkers, buildConflictHTML } from "./conflict-view";
 import { extractMermaidErrorLine, runTemplatePreview } from "./preview-run";
 import { attachDiagramPanZoom } from "./diagram-pan-zoom";
@@ -190,8 +190,9 @@ export function useEditorPreview({
       var elm = document.querySelector('#mermaidViewer');
       if (!elm) return;
       elm.innerHTML = data.svg;
-      if (diagWarnings.length > 0) {
-        setParseStatus({ status: "warning", err: null, warnings: diagWarnings });
+      const warnings = [...diagWarnings, ...mermaidWarnings(data)];
+      if (warnings.length > 0) {
+        setParseStatus({ status: "warning", err: null, warnings });
       } else {
         setParseStatus({ status: "success", err: null, warnings: [], ms: Date.now() - _start });
       }
@@ -220,12 +221,12 @@ export function useEditorPreview({
         return;
       }
       let parsedContent = parsedResult.html;
-      const prefix = `%%{init:${templateText}}%%\n`;
-      const fullTxt = prefix + parsedContent;
+      const fullTxt = withStyleTemplate(parsedContent, templateText);
       Mermaid.parse(fullTxt).then((data) => {
         var elm = document.querySelector('#mermaidViewer');
         if (elm) elm.innerHTML = data.svg;
-        setParseStatus(ws.length > 0 ? { status: "warning", err: null, warnings: ws } : { status: "success", err: null, warnings: [] });
+        const warnings = [...ws, ...mermaidWarnings(data)];
+        setParseStatus(warnings.length > 0 ? { status: "warning", err: null, warnings } : { status: "success", err: null, warnings: [] });
         Events.Emit('binder:preview:update', { typ: 'diagram', id, name, html: fullTxt });
       }).catch((err) => {
         setParseStatus({ status: "error", err, warnings: ws });

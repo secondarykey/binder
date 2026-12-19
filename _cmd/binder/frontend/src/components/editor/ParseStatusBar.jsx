@@ -53,20 +53,31 @@ function ParseStatusBar({ parseStatus, selectionChars, totalChars, saveState, on
   );
 }
 
+// mermaid のエラーは、エラーの位置を ^ で指した行を持つ（12: "-----^"、13: "  |    ^"）
+const codeFrameRe = /^[\s\-|]*\^+\s*$/m;
+
+/** エラーの文面に、位置を ^ で指した行（コード枠）があれば true */
+export function hasCodeFrame(text) {
+  return codeFrameRe.test(text);
+}
+
 /**
  * 変換のエラー・警告の詳細ダイアログ。
  * 開くきっかけはステータスバーのほかにもある（エラー行のダブルクリック）ので、開閉は呼び出し側が持つ。
  */
 function ParseDialogs({ parseStatus, errorOpen, warningOpen, onCloseError, onCloseWarning }) {
   const { t } = useTranslation();
+  const errText = parseStatus.err ? String(parseStatus.err) : "";
+  // mermaid のエラーは複数行のまま等幅で出す（^ が指す位置と、13 の行番号付きの行が揃う）
+  const codeFrame = hasCodeFrame(errText);
 
   return (<>
     {/** パースエラー詳細ダイアログ */}
-    <Dialog open={errorOpen} onClose={onCloseError}>
+    <Dialog open={errorOpen} onClose={onCloseError} maxWidth={codeFrame ? "md" : "sm"}>
       <DialogTitle>Parse Error</DialogTitle>
       <DialogContent>
-        <DialogContentText className="messageTxt">
-          {parseStatus.err ? String(parseStatus.err) : ""}
+        <DialogContentText className={"messageTxt" + (codeFrame ? " codeFrameTxt" : "")}>
+          {errText}
         </DialogContentText>
       </DialogContent>
       <DialogActions>

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	texttemplate "text/template"
@@ -18,6 +19,24 @@ import (
 
 	"golang.org/x/xerrors"
 )
+
+// mermaidFrontmatter は図の先頭の frontmatter（--- で囲んだ部分）。mermaid は先頭にあるものしか読まない
+var mermaidFrontmatter = regexp.MustCompile(`^-{3}[ \t]*\r?\n(?s:.*?)\r?\n-{3}[ \t]*\r?\n`)
+
+// mermaidWithStyle は図の文字列にスタイルテンプレート（%%{init:…}%% の中身の JSON）を付けて返す。
+// frontmatter の後ろに、改行を入れずに 1 行で付ける。前に付けると mermaid 12 は frontmatter を読めず構文エラーになり、
+// 改行を入れると 13 のエラーの行番号がずれる。フロントの withStyleTemplate（Mermaid.jsx）と同じ付け方。
+func mermaidWithStyle(code, style string) string {
+	if style == "" {
+		return code
+	}
+	style = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(style)
+	at := 0
+	if loc := mermaidFrontmatter.FindStringIndex(code); loc != nil {
+		at = loc[1]
+	}
+	return code[:at] + "%%{init:" + style + "}%%" + code[at:]
+}
 
 func templateError(msg string) template.HTML {
 	return template.HTML(fmt.Sprintf(`<div class="binderError" style="color:red;">%s</div>`, template.HTMLEscapeString(msg)))
@@ -465,7 +484,7 @@ func (w *wrapper) drawSVG(v ...any) template.HTML {
 		if diag.StyleTemplate != "" {
 			var sb strings.Builder
 			if err := w.owner.ReadTemplate(&sb, diag.StyleTemplate); err == nil {
-				code = fmt.Sprintf("%%%%{init:%s}%%%%\n%s", sb.String(), code)
+				code = mermaidWithStyle(code, sb.String())
 			}
 		}
 	} else {

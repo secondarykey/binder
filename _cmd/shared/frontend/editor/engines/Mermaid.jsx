@@ -19,26 +19,93 @@ const DefaultOpts = {
   swimlane: { layout: 'swimlane' },
 };
 
-// mermaid 12 のフォント（13 の既定は Arimo 系）
-const Font12 = '"trebuchet ms", verdana, arial, sans-serif';
-
-// mermaid 13 以降に渡す設定。12 の見た目（配色・フォント・線の形）に寄せる。
-// 13 では 12 の default テーマが classic という名前になり、look は廃止（指定すると毎回警告）、
-// dagre は新しいレイアウト layered に置き換わった（'dagre' と書いても layered になる）。
-// flowchart の線は既定が rounded になったので 12 の basis に戻す。
-// フォントはトップレベルと themeVariables の両方に指定しないと 12 のものにならない。そのため図の中で
-// theme に redux-color などを指定してもフォントはこちらになる（図の中で fontFamily を指定すれば効く）。
-// 配置は layered になるため 12 と同じにはならない。バインダー設定の CDN URL で 13 を指定したときに使う
+// mermaid 13 以降に渡す設定。13 の見た目のまま描くので、見た目の設定は渡さない。
+// 前の見た目が欲しい人は、12 の URL を指定するか、図の中（%%{init}%%・frontmatter・
+// スタイルテンプレート）で設定する（13 では 12 の default / dark は classic / classic-dark）。
+// 上の 12 用の設定を渡すと、look は廃止のため毎回警告になり、ほかは 12 に寄せることになる。
+// htmlLabels は 13 では図の中から設定できず、組み込む側しか有効にできないので、ここで有効にする。
+// プラグインの入った mermaid-max ならラベルの <span> などを描く。プラグインの無い 13 では描画は変わらず、
+// 図ごとに CONFIG_REMOVED_KEY の警告が付くだけ（source: initialize なので mermaidWarnings で外す）
 const DefaultOpts13 = {
   startOnLoad: false,
-  theme: 'classic',
-  layout: 'layered',
-  fontFamily: Font12,
-  themeVariables: { fontFamily: Font12 },
-  flowchart: { minNodeWidth: 0, wrappingWidth: 200, curve: 'basis' },
-  state: { minNodeWidth: 0, wrappingWidth: 200 },
-  swimlane: { layout: 'swimlane' },
+  htmlLabels: true,
 };
+
+// 図の先頭の frontmatter（--- で囲んだ部分）。mermaid は先頭にあるものしか frontmatter として読まない
+const FrontmatterRe = /^-{3}[ \t]*\r?\n[\s\S]*?\r?\n-{3}[ \t]*\r?\n/;
+
+/**
+ * 図の文字列にスタイルテンプレート（%%{init:…}%% の中身の JSON）を付けて返す。
+ * - frontmatter があればその後ろに付ける。前に付けると mermaid 12 は frontmatter を読めず構文エラーになる。
+ * - 改行を入れずに 1 行で、図の 1 行目の頭に付ける。mermaid は %%{…}%% を取り除いてから読むので、
+ *   エラーの行番号が図の行とずれない（改行を入れると 13 は 1 行ずれ、テンプレートが複数行ならその分ずれる）。
+ *   JSON の改行は文字列の外にしか無いので、空白にしても中身は変わらない。
+ * - テンプレートは frontmatter の config より強く、図に書いた %%{init}%% より弱い（12・13 とも同じ）。
+ * Go 側（html_func.go の mermaidWithStyle）も同じ付け方をする。
+ */
+export function withStyleTemplate(txt, template) {
+  if (!template) return txt;
+  const directive = `%%{init:${String(template).replace(/\r?\n|\r/g, ' ')}}%%`;
+  const m = FrontmatterRe.exec(txt);
+  const at = m ? m[0].length : 0;
+  return txt.slice(0, at) + directive + txt.slice(at);
+}
+
+// getRegisteredDiagramsMetadata() の id のうち、図の書き出しのキーワードではないもの
+// （error・---・info は mermaid の中で使う図、flowchart-v2 は flowchart の中の名前）
+const NotDiagramKeywords = new Set(['error', '---', 'info', 'flowchart-v2']);
+
+/**
+ * 補完に出す図の種類のキーワードを選ぶ。
+ * - knownKeywords（Binder が知っているキーワード）のうち、読み込んだ版で書けるもの（detect が id を返すもの）。
+ *   graph と flowchart、C4Context などは同じ図でも書き方が違うので、どれも残す。
+ * - 13 は -beta を外した名前が正式になった（-beta 付きも別名として書ける）ので、`xxx-beta` は
+ *   `xxx` が同じ図になるならそちらを出す。12 は資料が -beta 付きなので、そのまま出す。
+ * - getRegisteredDiagramsMetadata() の id は、Binder が知らない図（新しい版で増えた図）を拾うために足す。
+ *   ただし knownKeywords ですでに出している図と、図の書き出しではない名前は出さない
+ *   （出すと architecture と architecture-beta が並び、error・info なども候補に出る）。
+ * @param {string[]} knownKeywords
+ * @param {string[]} registered getRegisteredDiagramsMetadata() の id
+ * @param {(kw: string) => string|null} detect キーワードの図の id（書けなければ null）
+ * @param {boolean} preferBare 13 以降なら true
+ * @returns {string[]}
+ */
+export function selectDiagramTypes(knownKeywords, registered, detect, preferBare) {
+  const types = [];
+  const covered = new Set();
+  const push = (kw, id) => {
+    covered.add(id);
+    if (!types.includes(kw)) types.push(kw);
+  };
+  for (const kw of knownKeywords) {
+    const id = detect(kw);
+    if (!id) continue;
+    const bare = kw.endsWith('-beta') ? kw.slice(0, -'-beta'.length) : null;
+    push(preferBare && bare && detect(bare) === id ? bare : kw, id);
+  }
+  for (const kw of registered) {
+    if (NotDiagramKeywords.has(kw)) continue;
+    const id = detect(kw);
+    if (!id || covered.has(id)) continue;
+    push(kw, id);
+  }
+  return types;
+}
+
+/**
+ * render() の結果の警告（13 から。12 には無い）を、プレビューの警告に出す文字列にして返す。
+ * 13 は描けなかった部分（プラグインの要る HTML・数式・アイコン・ELK など）や、図の中で効かない設定を
+ * 警告で知らせる（例: HTML_NOT_RENDERED、CONFIG_SECURE_KEY）。
+ * source が initialize の警告は Binder が渡した設定から出たもの（プラグインの無い 13 での htmlLabels）で、
+ * 利用者には直せないので出さない。
+ * @returns {string[]}
+ */
+export function mermaidWarnings(data) {
+  if (!Array.isArray(data?.warnings)) return [];
+  return data.warnings
+    .filter((w) => w && w.source !== 'initialize')
+    .map((w) => (w.code ? `mermaid ${w.code}: ` : 'mermaid: ') + (w.message ?? ''));
+}
 
 /** mermaid 本体らしいもの（initialize と render を持つ）なら true */
 function isMermaid(m) {
@@ -56,6 +123,35 @@ export function isMermaid13(m) {
 /** 読み込んだ mermaid の版に合う initialize の設定を返す */
 export function defaultOptsFor(m) {
   return isMermaid13(m) ? DefaultOpts13 : DefaultOpts;
+}
+
+/**
+ * render() の結果の SVG を、ラベルまで入った XML の文字列にして返す。
+ * プレビュー・公開・ダウンロードはどれもこの文字列を使い、公開では .svg のファイルになって
+ * ノートから <img> で読まれる。<img> の SVG は XML として読まれるので、XML として正しくないと画像ごと出ない。
+ * - mermaid の SVG は HTML の書き方の文字列で、ラベルに <br>・&nbsp;・<img> を書いた図や click のリンクの図は
+ *   XML として読めない（12.1.0・12.4.1 で確認）。画面の外の要素に HTML として入れ、XMLSerializer で書き出し直す。
+ * - 13 の HTML ラベルは render() の文字列に入っておらず、DOM に入れて bindFunctions を呼んだときに入るので、
+ *   書き出す前に呼ぶ。12 の bindFunctions はクリックの処理を付けるだけなので呼ばない
+ */
+export function completeSvg(m, data) {
+  if (typeof data?.svg !== 'string' || typeof document === 'undefined') {
+    return data;
+  }
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;';
+  document.body.appendChild(host);
+  try {
+    host.innerHTML = data.svg;
+    const svg = host.querySelector('svg');
+    if (!svg) return data;
+    if (isMermaid13(m) && typeof data.bindFunctions === 'function') {
+      data.bindFunctions(host);
+    }
+    return { ...data, svg: new XMLSerializer().serializeToString(svg) };
+  } finally {
+    host.remove();
+  }
 }
 
 // ダイアグラムスタイルテンプレートのキャッシュ（テンプレートID → 内容文字列）
@@ -260,11 +356,11 @@ class MermaidScript {
   }
 
   /**
-   * キャッシュからスタイルテンプレート内容を取得し、%%{init:...}%% でラップして返す
+   * キャッシュしたスタイルテンプレートを図の文字列に付けて返す（無ければそのまま）
    */
-  static getStylePrefix(id) {
-    if (!id || !_styleCache[id]) return '';
-    return `%%%%{init:${_styleCache[id]}}%%%%\n`;
+  static applyStyleTemplate(txt, id) {
+    if (!id || !_styleCache[id]) return txt;
+    return withStyleTemplate(txt, _styleCache[id]);
   }
 
   /**
@@ -286,9 +382,8 @@ class MermaidScript {
   }
 
   /**
-   * 有効なダイアグラムキーワード一覧を返す。
-   * knownKeywords と getRegisteredDiagramsMetadata() をマージし、
-   * detectType() で実際に有効なもののみ返す。
+   * 読み込んだ mermaid で書ける図の種類のキーワード（補完候補）を返す。
+   * knownKeywords と getRegisteredDiagramsMetadata() の id を detectType() に通して選ぶ（selectDiagramTypes）。
    * @param {string[]} knownKeywords - 既知のキーワード候補
    * @returns {Promise<string[]>} ダイアグラムキーワードの配列
    */
@@ -298,22 +393,17 @@ class MermaidScript {
     }
     const m = globalThis.mermaid;
     if (!m?.detectType) return [];
-    const candidates = new Set(knownKeywords);
-    if (m.getRegisteredDiagramsMetadata) {
-      for (const o of m.getRegisteredDiagramsMetadata()) {
-        candidates.add(o.id);
-      }
-    }
-    const types = [];
-    for (const id of candidates) {
+    const registered = m.getRegisteredDiagramsMetadata
+      ? m.getRegisteredDiagramsMetadata().map((o) => o.id)
+      : [];
+    const detect = (kw) => {
       try {
-        m.detectType(id);
-        types.push(id);
+        return m.detectType(kw);
       } catch {
-        // detectType が例外を投げる = 無効なキーワード
+        return null; // detectType が例外を投げる = 無効なキーワード
       }
-    }
-    return types;
+    };
+    return selectDiagramTypes(knownKeywords, registered, detect, isMermaid13(m));
   }
 
   /**
@@ -322,8 +412,7 @@ class MermaidScript {
    * @param {string} [styleTemplateId]
    */
   static async parse(txt, styleTemplateId) {
-    const prefix = this.getStylePrefix(styleTemplateId);
-    const fullTxt = prefix ? prefix + txt : txt;
+    const fullTxt = this.applyStyleTemplate(txt, styleTemplateId);
 
     const cacheKey = _generation + ':' + fullTxt;
     const cached = _svgCache.get(cacheKey);
@@ -338,7 +427,8 @@ class MermaidScript {
       const renderId = 'mermaid-render-' + Date.now() + '-' + (++_renderSeq);
       var func = function () {
         mermaid.parse(fullTxt).then(() => {
-          mermaid.render(renderId, fullTxt).then((data) => {
+          mermaid.render(renderId, fullTxt).then((rendered) => {
+            const data = completeSvg(mermaid, rendered);
             _svgCache.set(cacheKey, data);
             if (_svgCache.size > SVG_CACHE_LIMIT) {
               _svgCache.delete(_svgCache.keys().next().value);
