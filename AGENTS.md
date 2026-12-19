@@ -10,36 +10,44 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 
 ## 詳細ドキュメントの場所
 
-このファイルには全体像と必須ルールのみを置く。詳細は以下を参照する（ネストした AGENTS.md は該当ディレクトリのファイルを扱う際に自動で読み込まれるが、計画段階では能動的に Read してよい）。
+このファイルには全体像と、どの作業でも守るルールだけを置く。詳細は以下を参照する。
+ネストした AGENTS.md は該当ディレクトリのファイルを扱う際に自動で読み込まれるが、計画段階では能動的に Read してよい。
+各資料に何が書いてあるか（範囲）は `_docs/README.md` の索引にある。資料を足したら、この表と索引の両方を直す。
 
 | トピック | 参照先 |
 |---|---|
-| DB・ドメインエンティティ・マイグレーション・DAO生成 | `db/AGENTS.md` |
-| fsパッケージ（パス規約・コミット/署名・Status・マージ） | `fs/AGENTS.md` |
-| apiパッケージ（メソッド規約・ファイル別責務） | `api/AGENTS.md` |
-| バインダーレベルマイグレーションの追加方法・各バージョンの移行内容 | `setup/convert/AGENTS.md` |
-| Binderフロントエンド構成・テスト構成 | `_cmd/binder/frontend/AGENTS.md` |
-| Binder Lite（アーキテクチャ・機能・タブ構造） | `_cmd/lite/AGENTS.md` |
+| DB・エンティティ・マイグレーション・DAO生成 | `db/AGENTS.md` |
+| fs（パス規約・コミット/署名・Status・マージ） | `fs/AGENTS.md` |
+| api（メソッド規約・ファイル別責務） | `api/AGENTS.md` |
+| バインダーレベルマイグレーション | `setup/convert/AGENTS.md` |
+| setup / setup/defaults | `setup/AGENTS.md` |
+| mcptool（MCP のツール） | `mcptool/AGENTS.md` |
+| log（書き方・置き場所・crash） | `log/AGENTS.md` |
+| `_cmd` の Go（別モジュール・テスト・`dialog.Path`・OS のビルド依存） | `_cmd/AGENTS.md`・`_cmd/README.md` |
+| Binder フロントエンド（構成・テスト・操作の導線） | `_cmd/binder/frontend/AGENTS.md` |
+| Binder Lite | `_cmd/lite/AGENTS.md` |
 | 共有エディタコンポーネント・オートコンプリート | `_cmd/shared/frontend/AGENTS.md` |
-| ユーザ向けエラー（MessageError / userError / parseError） | `_docs/skills/binder-user-error/SKILL.md` |
-| テーマ・言語・i18n（CSS変数・翻訳キー・settings.T） | `_docs/skills/binder-i18n-theme/SKILL.md` |
+| 主要な型の詳しい説明 | `_docs/architecture.md` |
+| ローカルデプロイ（個人用・任意） | `_docs/local-deploy.md` |
+| ユーザ向けエラー | `_docs/skills/binder-user-error/SKILL.md` |
+| テーマ・言語・i18n | `_docs/skills/binder-i18n-theme/SKILL.md` |
 | バージョン変更手順 | `_docs/skills/binder-version-up/SKILL.md` |
-| プラグイン（marked拡張）・ルートファイル（README等） | `_docs/skills/binder-plugin-rootfile/SKILL.md` |
-| marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
-| mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
-| mermaid 13 移行計画（同梱は 12.4.1。13 は URL の指定で 13 の見た目のまま使う方針・残りの段階・13 の破壊的変更・12.1.0 との描画比較・同梱の形の案・HTML ラベル・公開した .svg を XML にする直し・リリースノートの下書き） | `_docs/mermaid13-migration.md` |
-| 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
-| AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題（作業の印 Binder-Work と履歴で畳む見せ方・人の取り込みもまとめる）・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由・AI アシスタントを幾つも持ってバインダーで選ぶ・会話のウィンドウを閉じても続ける（やり取りの記録）・ファイルを渡す（写して渡す・${dir}）と発言・コードブロックのコピー・テンプレートを MCP で読み書きし関数の説明を `functions` で引く・ほかの CLI（Codex・Copilot・Gemini）に対応する案） | `_docs/ai-editing.md` |
-| binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
-| 構造の改善の残り（エディタ本体の分割など。済んだもの・実機で確かめること・進め方の案） | `_docs/structure-improvements.md` |
-| 操作の途中で失敗したときに戻す案（CSV・実体ファイル・git のずれ・DB のトランザクション・ブランチに載せない仮コミットで戻す「ブランチトランザクション」。考え方だけで未実装） | `_docs/binder-transaction.md` |
-| モバイル版の案（端末で完結するメモ帳で GitHub をつなげば共有できる・入口 2 つ・データは Binder で手触りは Lite・記録を自動にする・取り込めるなら自動で衝突したときだけ自分のブランチへ逃がす同期・Go のコアを端末で動かし画面は WebView・Wails v3 mobile と gomobile・認証・モバイルで外すもの（cgo の要る WebP 変換など）・動作確認の段階と端末向けクロスコンパイルの結果。構想だけで未実装） | `_docs/mobile.md` |
-| フロントエンドの高速化（点滅対策・打鍵時の再描画・バインダーを開くときの mermaid と git status・起動時のフォント名の一覧と要らない呼び出し・ウィンドウの入口の分割（vite の 500kB の警告）で済んだもの・決めたこと・残りの候補・起動の JS より前の内訳（Go の現地時刻・WebView2・Wails の取り消しの準備）・DevTools の `runtime` の見方と起動の内訳を含む測り方） | `_docs/frontend-performance.md` |
-| macOS の署名・notarization（Gatekeeper対策・必要なSecrets・検証手順） | `_docs/macos-signing.md` |
-| 公開HTMLのデザイン構造（layout/content テンプレート・テンプレートに渡るデータ・CSSアセット・プレビューと公開の差） | `_docs/publish-design.md` |
-| 公開サイトの国際化（ja/en の設計案比較・未決定の検討メモ） | `_docs/site-i18n.md` |
-| 公開サイトのルートに置くファイル（robots.txt / .nojekyll / CNAME = alias 先頭 `/` のアセット）と 404 ページ（alias `/404` のノート・URL の基準・プレビューサーバ） | `_docs/site-root-files.md` |
-| 配布するユーザ向けスキル（バインダー＝データディレクトリを編集する。アプリ本体の開発には使わない） | `_docs/skills/binder-organize/SKILL.md` |
+| プラグイン・ルートファイル | `_docs/skills/binder-plugin-rootfile/SKILL.md` |
+| marked の移行 | `_docs/marked-migration.md` |
+| mermaid 12 の移行 | `_docs/mermaid12-migration.md` |
+| mermaid 13 の移行 | `_docs/mermaid13-migration.md` |
+| 読み取り専用で開く | `_docs/readonly-open.md` |
+| AI による編集・binder-mcp・AI アシスタント | `_docs/ai-editing.md` |
+| binder-mcp を試す | `_docs/binder-mcp.md` |
+| 構造の改善の残り | `_docs/structure-improvements.md` |
+| 失敗したときに戻す案（未実装） | `_docs/binder-transaction.md` |
+| モバイル版の案（未実装） | `_docs/mobile.md` |
+| フロントエンドの高速化・測り方 | `_docs/frontend-performance.md` |
+| macOS の署名・notarization | `_docs/macos-signing.md` |
+| 公開HTMLのデザイン構造 | `_docs/publish-design.md` |
+| 公開サイトの国際化（検討中） | `_docs/site-i18n.md` |
+| 公開サイトのルートに置くファイル・404 ページ | `_docs/site-root-files.md` |
+| 配布するユーザ向けスキル（アプリ開発には使わない） | `_docs/skills/binder-organize/SKILL.md` |
 | Wails v3 一般（セットアップ・移行・ログ・Bindings） | Skill: `wails3` |
 
 `_docs/skills/` にはスキル形式の手順書を置く。特定のエージェントに依存しない参考資料として置いており、
@@ -56,20 +64,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 - Node.js + npm
 - Wails v3 CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`)
 - Task (`go install github.com/go-task/task/v3/cmd/task@latest`)
-
-OS固有のビルド依存（Wails v3 は cgo で各OSのネイティブWebViewをリンクする）。
-`wails3 doctor` で不足を確認できる。ユーザ向けの記載は README.md にある。
-
-| OS | ビルドに必要なもの |
-|---|---|
-| Linux | `build-essential` `pkg-config` `libgtk-4-dev` `libwebkitgtk-6.0-dev` `libayatana-appindicator3-dev` `librsvg2-dev`（Ubuntu 24.04 / Debian 13以降。CIと同じ構成 → `.github/workflows/release.yml`） |
-| macOS | macOS 12.0+ と Xcode Command Line Tools（`xcode-select --install`）。署名・notarize には `xcrun notarytool` |
-| Windows | WebView2 ランタイム（Windows 11 はプリインストール） |
-
-実行時（配布物を動かすだけ）に必要なものは別。Linux は `libgtk-4-1` `libwebkitgtk-6.0-4`、
-macOS は 12.0+、Windows は WebView2 ランタイム。
-**リリースzipは `wails3 build` の素のバイナリを固めているだけで deb/rpm ではないため、
-`_cmd/binder/build/linux/nfpm/nfpm.yaml` の `depends` は配布物に効かない**（実行時依存の告知先は README.md のみ）。
+- OS固有のビルド依存は `wails3 doctor` で不足を確認できる。一覧と実行時の依存は `_cmd/AGENTS.md`
 
 ### 開発・ビルド
 ```bash
@@ -92,51 +87,11 @@ go run ./_cmd/preset/main.go -from <バインダー> -builtin blog
 go run ./_cmd/version.go 0.0.0
 ```
 
-`_cmd/` の中身（各ディレクトリ・スクリプトが何か）は `_cmd/README.md` に一覧がある。足したり消したりしたらそこも直す。
-`_cmd/` 直下の `*.go`（`version.go`・`install.go`）は、
-それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
-（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
-それぞれ別モジュール（`module main` + `replace binder`）で、ルートの `go test ./...` の対象には入らない。
-`_cmd/gen`・`_cmd/preset` はルートから `go run ./_cmd/<名前>/main.go` とファイルを指定して動かす（`go run ./_cmd/<名前>` は別モジュールなので通らない）。
-ルートの go.mod で依存を上げたら、`_cmd/gen`・`_cmd/preset` でも `go mod tidy` を掛けて揃える
-（`_cmd` 直下のスクリプトは今は標準ライブラリだけを使う。binder のパッケージを import するものを足したら `_cmd` でも掛ける）。
+`_cmd/` の中身は `_cmd/README.md` に一覧がある（足したり消したりしたらそこも直す）。
+`_cmd` 配下は別モジュールでルートの `go test ./...` に入らない。`_cmd` 直下のスクリプトの動かし方・`go mod tidy` の揃え方は `_cmd/AGENTS.md`。
 
-### ローカルデプロイ（個人用・任意）
-
-手元でビルドしたものを普段使う場所へ入れるタスク。`_cmd/binder/Taskfile.yml`・`_cmd/lite/Taskfile.yml`・`_cmd/mcp/Taskfile.yml` は
-`Taskfile.local.yml` を `optional: true` で読み込むので、置いた人にだけ `local:` のタスクが増える（無くても他のタスクは動く）。
-`Taskfile.local.yml` は git 管理外で、使う人が `_cmd/binder/`・`_cmd/lite/`・`_cmd/mcp/` に置く（中身は同じでよい）。
-binder-mcp は Wails のアプリではないが、`wails3 build` は読み込む側の `build` タスクを呼ぶだけなので（`_cmd/mcp` では `go build`）、同じ中身で動く。
-ひな形はリポジトリに置いていない。wails3 の local-deploy の標準テンプレートを元に、このリポジトリでは次のように変えている:
-
-- `build-info` は版が共通なので両アプリの `update build-assets` を CI（versionup.yml）と同じフラグで行い、nfpm.yaml の homepage を直す（Windows に sed は無いので PowerShell）
-- `version.go` と同じくリポジトリルートで動かし（`dir: ../..`）、コミットの対象は両アプリのビルド情報のファイルと `_cmd/mcp/version`（`version.go` が一緒に書き換える）。アイコン（`icons.icns` / `icon.ico`）は入れない
-- `TAG_VERSION` の既定は `"false"`（タグは CI が打つ）
-- `install`・`deploy` のビルドは `wails3 build LOCAL=true`。リリース済みの版のままなら patch を 1 つ上げた版で、`+Local` とコミットを埋め込む
-  （`version` ファイルは書き換えない。Dev も次の版で動く。仕組みは `_cmd/README.md` の `buildinfo.go`）
-
-```bash
-cd _cmd/binder   # Lite は _cmd/lite、binder-mcp は _cmd/mcp
-wails3 task local:install                       # ビルドしてコピーするだけ（版上げ・コミットはしない）
-wails3 task local:deploy                        # patch の自動 bump → ビルド情報の反映 → ビルド → ビルド情報のコミット → コピー
-wails3 task local:build-info                    # ビルド情報の反映だけ（version.go と両アプリの update build-assets。CI と同じフラグ）
-wails3 task local:install DEPLOY_DEST="D:/tmp"  # コピー先を変える（既定は %LOCALAPPDATA%/Programs/<APP_NAME>）
-
-# Binder・Lite・binder-mcp の local:install を続けて（リポジトリルートから。Binder → Lite → binder-mcp の順）
-go run ./_cmd/install.go
-go run ./_cmd/install.go -only mcp              # 1 つだけ（binder / lite / mcp）
-```
-
-- `_cmd/install.go` は、残りの引数（`KEY=VALUE`）をどの task へもそのまま渡す。1 つが失敗しても、残りは動かしてから結果を並べ、失敗があれば exit 1。
-  `Taskfile.local.yml` が 1 つでも無ければ、どれも動かさずに止める。ワークツリーでも止める（`git rev-parse` の `--git-dir` と `--git-common-dir` が違うとき）
-
-- 普段は `local:install` を使う。起動中のアプリは止めてから上書きする（binder-mcp も止めるので、つないでいたエージェントはつなぎ直す）
-- `local:deploy` は、`v` + 今の版のタグ（= CI がリリース済み）があれば patch を上げる（`go run _cmd/version.go -auto`）。
-  版は Binder と Lite で共通なので、どちらで deploy しても両アプリのビルド情報を反映し、そのファイルだけをコミットする
-  （作業中の他の変更は巻き込まない）。タグは versionup.yml が打つので手元では打たない（`TAG_VERSION` の既定は `false`）。
-  上げた版は、`main` へマージしたときに CI がそのままの番号でリリースする。リリース後は `git fetch --tags` しておくと次の deploy で上がる
-- Binder・Lite は `wails3 build` を通すので `npm install` が走ることがある（package.json が変わったとき・初回）。**ワークツリーでは実行しない**（Junction を壊す。下の「ワークツリー開発の必須手順」）
-- 共有の Taskfile.yml から `local:` のタスクを呼ばない（置いていない環境で落ちる）
+ローカルデプロイ（`Taskfile.local.yml` を置いた人だけの `local:` タスク・`_cmd/install.go`）は個人用・任意で、手順は `_docs/local-deploy.md`。
+**ワークツリーでは動かさない**（`wails3 build` の `npm install` が Junction を壊す）。
 
 ### テスト
 ```bash
@@ -149,21 +104,9 @@ go test ./fs/ -run TestAssetRead
 
 # フロントエンドテスト実行
 cd _cmd/binder/frontend && npx vitest run
-
-# ファイルダイアログの結果を揃える部分（_cmd は別モジュールなのでルートの go test ./... に入らない）
-cd _cmd/binder && go test ./dialog
-cd _cmd/lite && go test ./dialog
-
-# Lite の起動中のプロセスへファイルを渡す部分（Windows の名前付きパイプ）
-cd _cmd/lite && go test ./ipc
 ```
 
-`_cmd` の各モジュールは名前が `main` なので、`package main` に置いたテストはビルドできない（`cannot import "main"`）。
-テストしたい部分は `dialog` / `ipc` のようにサブパッケージへ分ける。
-
-ファイルダイアログ（`Dialog.OpenFile()` / `SaveFile()`）の結果は、必ず `dialog.Path`（`_cmd/binder/dialog` / `_cmd/lite/dialog`。同じものが 2 つある）を通す。
-Wails v3.0.0 では Windows だけ、取り消すと `cancelled by user` のエラーが返る。`dialog.Path` はこれだけを空文字にし、ほかのエラーはそのまま返す
-（「結果が空ならエラーを捨てる」と書くと、ダイアログが開けなかったような本当のエラーまで黙って消える）。Wails を上げたら、Windows で 1 回取り消して確かめる。
+`_cmd` の Go（`dialog` / `ipc`）のテストは `_cmd/AGENTS.md`。
 
 **テスト実行は必須**: Go・フロントエンドいずれの変更でも、コミット前に関連テストを実行してパスを確認すること。全テストがパスする状態を維持する。テストが壊れたまま放置しない。
 
@@ -186,21 +129,20 @@ entity/ — バインダーの中身を表す型と定数（Note・Diagram・Ass
 
 ### 主要な型
 
-- **`Binder`** (binder.go) — 中心的なオーケストレータ。FileSystem、DB、HTTPサーバーへの参照を保持。ライフサイクル: `Load()` → 使用 → `Close()`。開いている間は `.git/binder-open.lock` にロックを掛け、外部のツールに「開いている」ことを示す（`fs/AGENTS.md`）。`Load()` 時に整合性修復（`RunDoctor`、doctor.go: structures ↔ 実体テーブル ↔ 実体ファイルのズレを検査・修復）を自動実行する。修復した内容は `TakeDoctorReport()` で一度だけ取り出せ、フロントが開いた直後にスナックバーで知らせる（`app/doctorReport.js`）。
-  同じく `Load()` 時に、前に閉じたあとの外部の記録（`.git/binder-last.json` と比べる）を集め、記録されていない `db/*.csv`・`binder.json` を記録する（external.go。`TakeExternalReport()`。`_docs/ai-editing.md` の穴 3）。知らせは Doctor と 1 つにまとめる
-  別の Binder が開いているバインダーは `LoadReadOnly()` で読み取り専用で開ける（ロックを取らず、何も書かない。`_docs/readonly-open.md`）
-- **`Repository`** (repository.go) — バインダーを開かずに（DB を読まずに）リポジトリへ直接行う操作。取り込み（`Merge` / `ApplyMergeResolution`。取り込み元のバージョン確認とその場での移行を含む）・復元・ブランチ・履歴の整理。作業ツリーや pack を丸ごと入れ替える操作は DB を開いたままできないので、`api.App` がバインダーを閉じてからこれを使い、開き直す（`api/AGENTS.md` の `runClosed`）。移行に失敗して開けないバインダーの履歴・ブランチ操作（`*ByPath`）もここ
-- **`api.App`** (api/api.go) — Wails v3 の Service として登録される構造体。初期化（`Setup()`）は Wails の Service ライフサイクルとは独立しており、`main()` から直接呼び出される。フロントエンドからのメソッド呼び出しを受け、`Binder`に委譲
-- **`Window`** (_cmd/binder/window.go) — Wails v3 の第2 Service。ウィンドウ操作（サイズ変更・移動・最小化・最大化）を担当
-- **`shared.Shared`** (api/shared/shared.go) — Binder/Lite 共通の第3 Service。テーマ・言語・フォント一覧の取得。Lite からも使うので `binder`（ルート）・`db`・`fs` を import しない
-- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層（`_docs/ai-editing.md` の「MCP サーバにする場合」）。つなぎ方を知らず、`Register` で `*mcp.Server` に載せる。中身は `binder.Binder` のメソッド。exe は `_cmd/mcp`（`binder-mcp`。stdio。外のチャットツール向け）。開いている間の印に `tool = binder-mcp` を入れ（`fs.SetOpenTool`。exe が起動したときに呼ぶ）、閉じるときに `binder-last.json` を書かない。
-  Binder の AI アシスタントは exe を使わず、同じツールをアプリの中で HTTP で立てる（`api/agent_mcp.go`。印の持ち主は `binder-ai-assistant`）
-- **`setup/defaults`** — テーマ・言語・Lite のプレビュー・同梱プラグインを `~/.binder` へ配置する（アセットは `setup/defaults/_assets/`）。Binder（`setup` 経由）と Lite が使う。`settings` と `log` だけに依存する。バインダーの作成・移行は `setup` 側（アセットは `setup/_assets/`）
+詳しい説明（`Binder` の `Load()` で行う修復・外部の記録の取り込み・読み取り専用など）は `_docs/architecture.md`。
+
+- **`Binder`** (binder.go) — 中心的なオーケストレータ。ライフサイクル: `Load()` → 使用 → `Close()`。開いている間は `.git/binder-open.lock` にロックを掛ける
+- **`Repository`** (repository.go) — バインダーを開かずに（DB を読まずに）リポジトリへ直接行う操作（取り込み・復元・ブランチ・履歴の整理）
+- **`api.App`** (api/api.go) — Wails v3 の Service。初期化（`Setup()`）は `main()` から直接呼ぶ。`Binder`に委譲
+- **`Window`** (_cmd/binder/window.go) — 第2 Service。ウィンドウ操作
+- **`shared.Shared`** (api/shared/shared.go) — Binder/Lite 共通の第3 Service。`binder`（ルート）・`db`・`fs` を import しない
+- **`mcptool`** (mcptool/) — バインダーを MCP のツールとしてエージェントに見せる層
+- **`setup/defaults`** — テーマ・言語・同梱プラグインなどを `~/.binder` へ配置する。`settings` と `log` だけに依存する
 - **`fs.FileSystem`** (fs/fs.go) — go-gitリポジトリのラッパー。全コンテンツ変更はここを経由し、gitコミットされる
-- **`fs.BinderMeta`** (fs/meta.go) — `binder.json` の読み書きを担当。アプリバージョン・name・detail を保持。`Schema` フィールドは後方互換用（非推奨）
-- **`db.Instance`** (db/db.go) — csvqを使用したCSVファイルへのSQLインターフェース。テーブル: notes, diagrams, assets, templates, structures
-- **`internal.Version`** (internal/version.go) — セマンティックバージョンのパース・比較。`NewVersion(buf)`, `Lt()`, `Gt()`, `Eq()` 等
-- **`settings`の i18n 機能** (settings/languages.go) — Go側UI文字列の翻訳。`InitI18n(code)` / `T(key)` 等（`_docs/skills/binder-i18n-theme/SKILL.md` 参照）
+- **`fs.BinderMeta`** (fs/meta.go) — `binder.json` の読み書き
+- **`db.Instance`** (db/db.go) — csvqを使用したCSVファイルへのSQLインターフェース
+- **`internal.Version`** (internal/version.go) — セマンティックバージョンのパース・比較
+- **`settings`の i18n 機能** (settings/languages.go) — Go側UI文字列の翻訳（`InitI18n(code)` / `T(key)` 等）
 
 ### Wails v3 固有の注意点
 
@@ -239,13 +181,7 @@ UIではGit用語を隠蔽し、ユーザーフレンドリーな表現を使用
 
 「Git」というラベル自体もUIには出さない（バインダー設定のタブは「個人情報設定」= `binder.userInfo`）。
 
-## 主要な操作の導線
-
-- **左メニュー**（`app/Menu.jsx`）— Binder表示 / 検索 / テンプレート設定 ｜ AI アシスタント（コマンドを設定したときだけ）｜ 未記録一覧 / 未公開一覧(Publish) ｜ 履歴 / バインダー設定
-- **履歴** — 全体履歴・ブランチ操作・取り込みをまとめた画面。アプリ内モーダル（`BranchHistoryModal`）と別ウィンドウ（`OverallHistoryApp`）があり、右ペインは `OverallHistoryRight` で共用する。
-  バインダー未オープン（`binderPath` 指定）では取り込みタブを出さない — `MergeFromLocal` / `MergeFromRemote` / `RemoteList` に `ByPath` 版が無いため
-- **未公開一覧(Publish)** — 公開データの生成（`GenerateForm`）と送信（`SendForm`）をタブで並べる。生成後は閉じずに送信タブへ切り替わる。
-  テンプレート一括公開・下層公開で開いた場合は生成のみが目的のため送信タブを出さない
+左メニュー・履歴・未公開一覧などの画面の導線は `_cmd/binder/frontend/AGENTS.md` の「主要な操作の導線」。
 
 ## ワークツリー開発の必須手順
 
@@ -291,12 +227,9 @@ cd _cmd/binder && wails3 generate bindings -f '' -clean=true
 ## コーディング規約
 
 - エラーラッピングは`golang.org/x/xerrors`を使用（`xerrors.Errorf("context: %w", err)`）
-- ロギングは `log/` パッケージ（`binder/log`）から出す（標準の `log`・`slog`・wenteasy/log を直接使わない）。`log/` の中身は [`github.com/wenteasy/log`](https://github.com/wenteasy/log)（ハンドラ・日ごとのファイル）
-  - 書き方は 2 つで混ぜない: `log.Info("保存しました", "path", p)`（slog と同じメッセージ + キーと値）と `log.Infof("失敗:\n%+v", err)`（printf）。`log.Info` に書式を渡すと整形されない
-  - ほかに `log.PrintTrace(log.Func(...))` / `log.PrintStackTrace(err)` / `defer log.NoneStop()`
-  - ログは `os.TempDir()\binder\binder_<日付>.log`（環境変数 `BINDER_LOG_DIR` で変えられる。試しに起動するときは普段のログと混ぜない）。フォルダは共通で、ファイルはアプリごとに分ける（Lite は `binder-lite_<日付>.log`、binder-mcp は `binder-mcp_<日付>.log`。`log.Options.Prefix` に `log.FilePrefix` / `LiteFilePrefix` / `MCPFilePrefix` を渡す。異常終了の記録も同じ頭で分かれる）。開発中（`wails3 dev`）はコンソールにも出る。古いログの片付けは wenteasy/log の `RollingFileWriter` に任せている（最初に書いたときと日付が変わったときに別の goroutine で動く）。3 日（`log.DefaultCompressDays`）より古いものは `.log.gz` に圧縮し、90 日（`log.DefaultKeepDays`）より古いものは消す。頭に `binder_` の無い旧形式のファイルと、空の `<頭>_crash_pid*.log`（自分のアプリのもの）だけは `log.Init` が消す
-  - 拾われなかった panic は同じフォルダの `binder_crash_<日時>.log` に残る（`log.CatchCrash`。書いている間は `binder_crash_pid<ID>.log`。Lite は `binder-lite_crash_...`）
-- `log/` の作り方の決まりごとの正は wenteasy/log の README「使う側のやり方（自分の log パッケージを作る）」（ひな形・よくある間違い）。`log/` はそのひな形（アプリだけの形。`SetLogger` は持たない）に揃えている。残りは `log/TODO.md`
+- ロギングは `log/` パッケージ（`binder/log`）から出す（標準の `log`・`slog`・wenteasy/log を直接使わない）。
+  書き方は `log.Info("保存しました", "path", p)`（メッセージ + キーと値）と `log.Infof("失敗:\n%+v", err)`（printf）の 2 つで、混ぜない（`log.Info` に書式を渡すと整形されない）。
+  ログの置き場所・片付け・crash ログ・`log/` の作り方は `log/AGENTS.md`
 - IDはUUID v7（`github.com/google/uuid`）
 - Wailsアプリのエントリーポイントは`_cmd/binder/`（アンダースコアプレフィックスに注意）
 - コードベース全体に日本語コメントあり

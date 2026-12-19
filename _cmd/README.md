@@ -141,7 +141,7 @@ go run ./_cmd/version.go         # version ファイルの版をほかのファ�
 
 Binder・Lite・binder-mcp の `wails3 task local:install` を続けて動かす（Binder → Lite → binder-mcp）。
 3 つの `Taskfile.local.yml` が要る。ワークツリーでは動かさない（`wails3 build` の npm install が node_modules の Junction を壊す）。
-詳しくは AGENTS.md の「ローカルデプロイ」。
+詳しくは `_docs/local-deploy.md`。
 
 ```bash
 go run ./_cmd/install.go
