@@ -28,7 +28,7 @@ mermaid 13.0.0 は 2026-12-16 にリリースされた。12 系の最新は 12.4
   （12 用の `DefaultOpts` は残す）。
 - **13 への載せ替えは必須ではない**（行うつもりはあるが、するかはまだ決めていない）。
 - そのため、まず **13 を使いたい人が URL の指定で使えること**を優先する。同梱の形（案 A〜C）を決めるより、
-  URL で 13 を使うときの穴（HTML ラベル〔済み〕・エラーの出し方・補完候補）を先に埋める。
+  URL で 13 を使うときの穴（HTML ラベル・エラーの出し方・補完候補・警告。どれも済み）を先に埋める。
 - **13 は 13 の見た目のまま描く**。12 に寄せない。13 にした人（URL の指定や、将来 Binder が 13 にしたとき）が
   13 の見た目にするために設定を変える必要が出るのはおかしく、新しく使う人が頼んでもいないのに 12 の見た目になる。
   12 の見た目が欲しい人は 12 の URL を指定するか、図の中で設定する。
@@ -268,7 +268,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 ### 3. スタイルテンプレートのテーマ名
 
 ユーザのスタイルテンプレートの `"theme": "dark"` / `"default"` は、13 では新しいテーマになる。
-`getStylePrefix()` は Binder が前に付けているので、ここで `default` → `classic`、`dark` → `classic-dark` に
+スタイルテンプレートは Binder が図に付けているので（`withStyleTemplate`）、ここで `default` → `classic`、`dark` → `classic-dark` に
 読み替えることはできる（ノート本文に書いた `%%{init}%%` や frontmatter は読み替えない）。
 **読み替えない**（2026-12-20。13 は 13 の見た目のまま描く方針のため）。`dark` と書けば 13 の dark になる。
 `themeCSS` を使っているテンプレートは効かなくなるので、リリースノートで知らせる。
@@ -294,8 +294,8 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - `render()` が返す SVG の文字列は約 1.5 倍になる（例: 5.1KB → 8.0KB）。
 - **プラグインの入っていない 13（`mermaid.min.js`・`mermaid.esm.min.mjs`）に `htmlLabels: true` を渡すと、
   すべての図に `CONFIG_REMOVED_KEY` の警告が付く**（描画は変わらない）。`mermaid-max` と素の 13 は書き出している関数の名前が
-  同じなので、見分けるなら別の方法が要る（例: 一度描いて警告を見る）。今の Binder は mermaid の `warnings` を表示していないので、
-  利用者には見えない。実装では見分けずにいつも渡すことにした（下の「実装」）。
+  同じなので、見分けるなら別の方法が要る（例: 一度描いて警告を見る）。実装では見分けずにいつも渡すことにした（下の「実装」）。
+  この警告は `source: 'initialize'` 付きなので、mermaid の警告を出すときはそれで外せる（下の 6.）。
 - `mermaid-max` で `htmlLabels` を渡さないときは、`<span>` などはタグごと文字で出るが `HTML_NOT_RENDERED` の警告は付かない。
 - **利用者は図の中から HTML ラベルを有効にできない**。`%%{init}%%` と frontmatter で `htmlLabels: true`・`html: { labels: true }`・
   `flowchart: { htmlLabels: true }` を試したが、どれも `CONFIG_SECURE_KEY`（`html` は組み込む側しか設定できない）で捨てられ、
@@ -308,7 +308,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 #### 実装（2026-12-20。13 ではいつも有効）
 
 - `DefaultOpts13` に `htmlLabels: true` を入れた。`mermaid-max` かどうかは見分けない（素の 13 では描画は変わらず、
-  警告が付くだけ。Binder は mermaid の警告を出していない）。mermaid の警告を表示するようにするときは見分けが要る。
+  警告が付くだけ）。この警告は `source: 'initialize'` が付くので、mermaid の警告を出すようにしたとき（下の 6.）は、それで外した。
 - `bindFunctions` は、SVG を入れる 9 か所ではなく、すべてが通る `MermaidScript.parse` で呼ぶ（`completeSvg`）。
   画面の外の要素に入れて `bindFunctions` を呼び、`XMLSerializer` で文字列に戻したものを返し、キャッシュする。
   これでプレビュー・インラインの図・HTML のプレビュー・履歴・公開・ダウンロード・Lite がそのまま文字列を使える。
@@ -346,22 +346,50 @@ mermaid の `render()` が返す SVG は HTML の書き方の文字列で、XML 
 
 **すでに公開して壊れている図は、公開し直すまで直らない**。リリースノートで知らせる。
 
-### 5. エラー表示
+### 5. エラー表示（済み、2026-12-20）
 
-- `preview-run.js` などで `err.message` を出しているところは、`err.shortMessage ?? err.message` にするか、
-  複数行のまま整形して出すかを決める（行番号と `^^^` が出るのは 13 の良いところ）。
+複数行のまま出す（`shortMessage` は使わない）。行番号と `^` が出るのは 13 の良いところで、エラーは詳細のダイアログ
+（ParseStatusBar の `ParseDialogs`）でしか文面を出していない（ステータスバーは「変換エラー」だけ）。
+ダイアログは文面を `pre-wrap` で出していたが等幅ではなく、12 の `-----^` も 13 の `2 | …` と `  |   ^` も位置がずれていた。
+`^` で位置を指す行があるエラー（`hasCodeFrame`）は等幅で出し、ダイアログを広げるようにした。Lite は `<pre>` で出していて等幅。
 
-### 6. その他
+エラーの行の印は 0.22.0 から 13 でも付く。12 は frontmatter のある図で、行を frontmatter の後ろから数える（mermaid 12 の
+数え方。13 は図の頭から数える）ので、印が frontmatter の行数だけ上にずれる。前からのことで、直していない。
 
-ここから下と 5. は、13.0.x を待たずにいつでもできる。
-- `getStylePrefix()` が返す前置きは `%%%%{init:…}%%%%`（`%` が 4 つ）になっている。12・13 とも
-  そのまま効いたが、意図した形（`%%{init:…}%%`）かどうかは別に確認する。
-- 補完候補で同じ図が `-beta` 付きと無しの 2 つ出るのを、読み込んだ版に合わせて 1 つにする（上の「図の種類」）。
-  JSON / YAML / `c4-beta` を候補に足すか決める。
-- mermaid の `warnings`（`LOOK_REMOVED`・`HTML_NOT_RENDERED`・`CONFIG_SECURE_KEY` など）を、図の警告（ParseStatusBar）に出すか決める。
-  出すなら、素の 13 に `htmlLabels` を渡して付く `CONFIG_REMOVED_KEY` を出さないよう、`mermaid-max` かどうかの見分けが要る。
-- `THIRD_PARTY_LICENSES` の KaTeX・elkjs・DOMPurify などの項を、同梱する形（案 A〜C）に合わせて直す（差し替えるとき）。
-  `mermaid-max` は `THIRD_PARTY_NOTICES` を同梱している。
+### 6. その他（済み、2026-12-20）
+
+**スタイルテンプレートの付け方**（`getStylePrefix` の `%%%%`）:
+`getStylePrefix()` は `%%%%{init:…}%%%%\n` を図の前に付けていた（Go の `fmt.Sprintf` の書き方を写したもので、`%` が 4 つになっていた。
+Go 側の `html_func.go` は正しく `%%` を出していた）。描き比べると、次の不具合があった。
+- **frontmatter のある図にスタイルテンプレートを付けると、12 では構文エラーで描けなかった**（12 は frontmatter が先頭に無いと読めない）。
+  フロント・Go とも。
+- 13 では `%` 4 つだと frontmatter の設定がテンプレートに勝ち、Go 側（`%` 2 つ）とフロントで図が変わっていた。
+- 改行を付けるので、13 のエラーの行が 1 行（複数行のテンプレートならその行数）ずれていた。13 で複数行のテンプレートと
+  frontmatter を合わせると構文エラーになった。
+
+→ `withStyleTemplate`（`Mermaid.jsx`）と `mermaidWithStyle`（`html_func.go`）で、frontmatter の後ろに、改行を入れずに
+1 行で付けるようにした（テンプレートの改行は空白にする。JSON の改行は文字列の外にしか無い）。12.4.1・13・`mermaid-max` で、
+frontmatter のある図が描け、エラーの行がずれないことを確かめた。強さは 12・13 とも
+「frontmatter の config ＜ テンプレート ＜ 図に書いた `%%{init}%%`」（frontmatter の `themeVariables` などテンプレートに無いキーは残る）。
+
+**補完候補**（`selectDiagramTypes`）:
+`getRegisteredDiagramsMetadata()` の id をそのまま足していたので、12.4.1 でも `error`・`---`・`info`・`flowchart-v2`（図の書き出しではない名前）と、
+`architecture` と `architecture-beta`・`requirement` と `requirementDiagram` などの重複が候補に出ていた（54 個）。
+- Binder が知っているキーワードで出している図は、登録の id から足さない。図ではない名前は出さない。
+- 13 では `xxx-beta` を、`xxx` が同じ図になれば `xxx` で出す（12 は資料が -beta 付きなのでそのまま）。
+- 13 で増えた `json`・`yaml`・`c4-beta` を候補に足した（12 では `detectType` を通らず出ない）。`flowchart-elk` にもラベルを付けた。
+- 構文の候補は `xychart`（-beta 無し）と `flowchart-elk` でも出る。
+12.4.1 は 41 個、13.0.0・`mermaid-max` は 45 個になり、どれもラベルが付き、1 行目に書くと図の種類として通ることを確かめた。
+
+**mermaid の警告**（`mermaidWarnings`）:
+13 の `render()` の `warnings` を、図のプレビューの警告（ParseStatusBar の Warning）に `mermaid <code>: <message>` で出す
+（ダイアグラムとダイアグラムのテンプレートのプレビュー。ノートの中の図は出さない）。
+`source: 'initialize'` の警告は Binder が渡した設定から出たもの（プラグインの無い 13 での `htmlLabels`）なので出さない。
+これで `mermaid-max` かどうかを見分けなくてよくなった。13 で `<span>` が文字で出たとき（`HTML_NOT_RENDERED`）や、
+図の中で `securityLevel` を書いたとき（`CONFIG_SECURE_KEY`）、`themeCSS`（`CONFIG_REMOVED_KEY`）などが分かる。文面は mermaid の英語のまま。
+
+**残り**: `THIRD_PARTY_LICENSES` の KaTeX・elkjs・DOMPurify などの項を、同梱する形（案 A〜C）に合わせて直す（差し替えるとき）。
+`mermaid-max` は `THIRD_PARTY_NOTICES` を同梱している。
 
 ## 段階
 
@@ -370,7 +398,7 @@ mermaid の `render()` が返す SVG は HTML の書き方の文字列で、XML 
 | 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.1 に上げる（12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | **12.4.1 に更新済み**（0.22.0）。13.0.x は待っている（2026-12-20 の時点で npm は 13.0.0 だけ） |
 | 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | **済み**（13 には見た目の設定を渡さない。テーマ名は読み替えない。次の版） |
 | URL | URL で 13 を使う人の穴を埋める: HTML ラベル（4.） | **済み**（次の版） |
-| URL | 同: エラーの出し方（5.）・補完候補（6.）・`getStylePrefix` の `%%%%`（6.）・mermaid の警告を出すか（6.） | 未着手（待たずにできる） |
+| URL | 同: エラーの出し方（5.）・補完候補（6.）・スタイルテンプレートの付け方（6.）・mermaid の警告（6.） | **済み**（次の版） |
 | 1 | 同梱の形（案 A〜C、12 と 13 の両方を同梱する案）を決める | 未着手（13.0.x を待つ） |
 | 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認。前の版で 12 の URL の指定を案内しておく | 未着手 |
 | 4 | リリースノートを書く（差し替えの版） | 未着手。次の版の分は下の「次の版のリリースノートの下書き」 |
@@ -426,7 +454,8 @@ mermaid の `render()` が返す SVG は HTML の書き方の文字列で、XML 
   - `themeCSS` は効かない。`securityLevel` など一部のキーは図の中から設定できない。
 - **図の名前**: 13 では `treeView` `venn` などを `-beta` 無しで書ける。12 では描けないので、
   12 に戻す可能性があるなら `-beta` 付きで書く。
-- **エラー**: 13 のエラーは行番号と `^^^` 付きの複数行になる。エラーの行の印は 0.22.0 から付く。
+- **エラー**: 13 のエラーは行番号と `^^^` 付きの複数行になる。エラーの行の印は 0.22.0 から付く。次の版から、エラーのダイアログで等幅で出す。
+- **警告**: 次の版から、13 の警告（描けなかった HTML・数式・アイコン、図の中で効かない設定など）を図のプレビューの Warning に出す。
 - **戻し方**: Mermaid URL を空にすれば同梱の 12.4.1 に戻る。
 
 ### 分かった不具合（2026-12-19。どちらも 0.22.0 で直した）
@@ -449,6 +478,11 @@ mermaid の `render()` が返す SVG は HTML の書き方の文字列で、XML 
   図の高さが少し伸びます。
 - ラベルに `<br>`・`&nbsp;`・`<img>` や click のリンクを書いた図が、公開したサイトで表示されない（.svg を開くとエラーになる）のを
   直しました。該当する図は公開し直してください。図のダウンロードで保存した .svg も同じ理由で開けないことがあったのを直しました。
+- frontmatter（`---` で囲んだ設定）のある図にスタイルテンプレートを付けると、構文エラーで描けなかったのを直しました。
+- 図のエラーの詳細を等幅の文字で出すようにしました（エラーの位置を指す `^` が揃います）。
+- 図の種類の補完に、図ではない名前（`error`・`info` など）や、同じ図が 2 つ出ていたのを直しました。
+  mermaid 13 では `-beta` の無い名前（`treeView`・`venn` など）と、13 で増えた `json`・`yaml`・`c4-beta` が出ます。
+- mermaid 13 で、描けなかった部分や図の中で効かない設定の警告を、プレビューの Warning に出すようにしました（英語）。
 
 ## リリースノートの下書き（同梱を 13 にするとき）
 

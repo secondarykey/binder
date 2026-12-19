@@ -25,11 +25,87 @@ const DefaultOpts = {
 // 上の 12 用の設定を渡すと、look は廃止のため毎回警告になり、ほかは 12 に寄せることになる。
 // htmlLabels は 13 では図の中から設定できず、組み込む側しか有効にできないので、ここで有効にする。
 // プラグインの入った mermaid-max ならラベルの <span> などを描く。プラグインの無い 13 では描画は変わらず、
-// 図ごとに CONFIG_REMOVED_KEY の警告が付くだけ（Binder は mermaid の警告を出していない）
+// 図ごとに CONFIG_REMOVED_KEY の警告が付くだけ（source: initialize なので mermaidWarnings で外す）
 const DefaultOpts13 = {
   startOnLoad: false,
   htmlLabels: true,
 };
+
+// 図の先頭の frontmatter（--- で囲んだ部分）。mermaid は先頭にあるものしか frontmatter として読まない
+const FrontmatterRe = /^-{3}[ \t]*\r?\n[\s\S]*?\r?\n-{3}[ \t]*\r?\n/;
+
+/**
+ * 図の文字列にスタイルテンプレート（%%{init:…}%% の中身の JSON）を付けて返す。
+ * - frontmatter があればその後ろに付ける。前に付けると mermaid 12 は frontmatter を読めず構文エラーになる。
+ * - 改行を入れずに 1 行で、図の 1 行目の頭に付ける。mermaid は %%{…}%% を取り除いてから読むので、
+ *   エラーの行番号が図の行とずれない（改行を入れると 13 は 1 行ずれ、テンプレートが複数行ならその分ずれる）。
+ *   JSON の改行は文字列の外にしか無いので、空白にしても中身は変わらない。
+ * - テンプレートは frontmatter の config より強く、図に書いた %%{init}%% より弱い（12・13 とも同じ）。
+ * Go 側（html_func.go の mermaidWithStyle）も同じ付け方をする。
+ */
+export function withStyleTemplate(txt, template) {
+  if (!template) return txt;
+  const directive = `%%{init:${String(template).replace(/\r?\n|\r/g, ' ')}}%%`;
+  const m = FrontmatterRe.exec(txt);
+  const at = m ? m[0].length : 0;
+  return txt.slice(0, at) + directive + txt.slice(at);
+}
+
+// getRegisteredDiagramsMetadata() の id のうち、図の書き出しのキーワードではないもの
+// （error・---・info は mermaid の中で使う図、flowchart-v2 は flowchart の中の名前）
+const NotDiagramKeywords = new Set(['error', '---', 'info', 'flowchart-v2']);
+
+/**
+ * 補完に出す図の種類のキーワードを選ぶ。
+ * - knownKeywords（Binder が知っているキーワード）のうち、読み込んだ版で書けるもの（detect が id を返すもの）。
+ *   graph と flowchart、C4Context などは同じ図でも書き方が違うので、どれも残す。
+ * - 13 は -beta を外した名前が正式になった（-beta 付きも別名として書ける）ので、`xxx-beta` は
+ *   `xxx` が同じ図になるならそちらを出す。12 は資料が -beta 付きなので、そのまま出す。
+ * - getRegisteredDiagramsMetadata() の id は、Binder が知らない図（新しい版で増えた図）を拾うために足す。
+ *   ただし knownKeywords ですでに出している図と、図の書き出しではない名前は出さない
+ *   （出すと architecture と architecture-beta が並び、error・info なども候補に出る）。
+ * @param {string[]} knownKeywords
+ * @param {string[]} registered getRegisteredDiagramsMetadata() の id
+ * @param {(kw: string) => string|null} detect キーワードの図の id（書けなければ null）
+ * @param {boolean} preferBare 13 以降なら true
+ * @returns {string[]}
+ */
+export function selectDiagramTypes(knownKeywords, registered, detect, preferBare) {
+  const types = [];
+  const covered = new Set();
+  const push = (kw, id) => {
+    covered.add(id);
+    if (!types.includes(kw)) types.push(kw);
+  };
+  for (const kw of knownKeywords) {
+    const id = detect(kw);
+    if (!id) continue;
+    const bare = kw.endsWith('-beta') ? kw.slice(0, -'-beta'.length) : null;
+    push(preferBare && bare && detect(bare) === id ? bare : kw, id);
+  }
+  for (const kw of registered) {
+    if (NotDiagramKeywords.has(kw)) continue;
+    const id = detect(kw);
+    if (!id || covered.has(id)) continue;
+    push(kw, id);
+  }
+  return types;
+}
+
+/**
+ * render() の結果の警告（13 から。12 には無い）を、プレビューの警告に出す文字列にして返す。
+ * 13 は描けなかった部分（プラグインの要る HTML・数式・アイコン・ELK など）や、図の中で効かない設定を
+ * 警告で知らせる（例: HTML_NOT_RENDERED、CONFIG_SECURE_KEY）。
+ * source が initialize の警告は Binder が渡した設定から出たもの（プラグインの無い 13 での htmlLabels）で、
+ * 利用者には直せないので出さない。
+ * @returns {string[]}
+ */
+export function mermaidWarnings(data) {
+  if (!Array.isArray(data?.warnings)) return [];
+  return data.warnings
+    .filter((w) => w && w.source !== 'initialize')
+    .map((w) => (w.code ? `mermaid ${w.code}: ` : 'mermaid: ') + (w.message ?? ''));
+}
 
 /** mermaid 本体らしいもの（initialize と render を持つ）なら true */
 function isMermaid(m) {
@@ -280,11 +356,11 @@ class MermaidScript {
   }
 
   /**
-   * キャッシュからスタイルテンプレート内容を取得し、%%{init:...}%% でラップして返す
+   * キャッシュしたスタイルテンプレートを図の文字列に付けて返す（無ければそのまま）
    */
-  static getStylePrefix(id) {
-    if (!id || !_styleCache[id]) return '';
-    return `%%%%{init:${_styleCache[id]}}%%%%\n`;
+  static applyStyleTemplate(txt, id) {
+    if (!id || !_styleCache[id]) return txt;
+    return withStyleTemplate(txt, _styleCache[id]);
   }
 
   /**
@@ -306,9 +382,8 @@ class MermaidScript {
   }
 
   /**
-   * 有効なダイアグラムキーワード一覧を返す。
-   * knownKeywords と getRegisteredDiagramsMetadata() をマージし、
-   * detectType() で実際に有効なもののみ返す。
+   * 読み込んだ mermaid で書ける図の種類のキーワード（補完候補）を返す。
+   * knownKeywords と getRegisteredDiagramsMetadata() の id を detectType() に通して選ぶ（selectDiagramTypes）。
    * @param {string[]} knownKeywords - 既知のキーワード候補
    * @returns {Promise<string[]>} ダイアグラムキーワードの配列
    */
@@ -318,22 +393,17 @@ class MermaidScript {
     }
     const m = globalThis.mermaid;
     if (!m?.detectType) return [];
-    const candidates = new Set(knownKeywords);
-    if (m.getRegisteredDiagramsMetadata) {
-      for (const o of m.getRegisteredDiagramsMetadata()) {
-        candidates.add(o.id);
-      }
-    }
-    const types = [];
-    for (const id of candidates) {
+    const registered = m.getRegisteredDiagramsMetadata
+      ? m.getRegisteredDiagramsMetadata().map((o) => o.id)
+      : [];
+    const detect = (kw) => {
       try {
-        m.detectType(id);
-        types.push(id);
+        return m.detectType(kw);
       } catch {
-        // detectType が例外を投げる = 無効なキーワード
+        return null; // detectType が例外を投げる = 無効なキーワード
       }
-    }
-    return types;
+    };
+    return selectDiagramTypes(knownKeywords, registered, detect, isMermaid13(m));
   }
 
   /**
@@ -342,8 +412,7 @@ class MermaidScript {
    * @param {string} [styleTemplateId]
    */
   static async parse(txt, styleTemplateId) {
-    const prefix = this.getStylePrefix(styleTemplateId);
-    const fullTxt = prefix ? prefix + txt : txt;
+    const fullTxt = this.applyStyleTemplate(txt, styleTemplateId);
 
     const cacheKey = _generation + ':' + fullTxt;
     const cached = _svgCache.get(cacheKey);

@@ -159,4 +159,20 @@ describe('ParseDialogs', () => {
     expect(screen.getByText('warn 1')).toBeTruthy();
     expect(screen.getByText('Warnings (2)')).toBeTruthy();
   });
+
+  // mermaid のエラーは ^ で位置を指すので、等幅で出す（12 と 13 の文面）
+  it.each([
+    ['12', "Parse error on line 2:\n...m Alice->>Bob Hello\n----------------------^\nExpecting 'TXT', got 'NEWLINE'"],
+    ['13', 'Error at line 2, column 19: Expected a message text\n2 |  Alice->>Bob Hello\n  |                   ^\nExpected: a message text'],
+  ])('mermaid %s のエラーは等幅で出す', (_v, message) => {
+    const err = new Error(message);
+    render(<ParseDialogs parseStatus={{ status: 'error', err, warnings: [] }} errorOpen warningOpen={false} onCloseError={vi.fn()} onCloseWarning={vi.fn()} />);
+    expect(document.querySelector('.messageTxt').classList.contains('codeFrameTxt')).toBe(true);
+    expect(document.querySelector('.messageTxt').textContent).toBe('Error: ' + message);
+  });
+
+  it('位置を指さないエラーは今までどおり', () => {
+    render(<ParseDialogs parseStatus={{ status: 'error', err: 'template: x:1: unexpected', warnings: [] }} errorOpen warningOpen={false} onCloseError={vi.fn()} onCloseWarning={vi.fn()} />);
+    expect(document.querySelector('.messageTxt').classList.contains('codeFrameTxt')).toBe(false);
+  });
 });

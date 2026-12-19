@@ -34,4 +34,14 @@ describe('mermaid の図の種類の補完候補', () => {
     const labels = buildMermaidCandidates(['venn', 'swimlane', 'railroad'], (id) => lookup(ja, id) ?? id);
     expect(labels.map(c => c.detail)).toEqual(['ベン図', 'スイムレーン図', '鉄道図（中間表現）']);
   });
+
+  it('-beta を外した名前・13 で増えた図・flowchart-elk も日本語と英語の両方にある', () => {
+    const names = ['xychart', 'sankey', 'block', 'packet', 'architecture', 'radar', 'treemap', 'treeView', 'wardley', 'venn', 'cynefin',
+      'swimlane', 'railroad-ebnf', 'railroad-abnf', 'railroad-peg', 'railroad', 'usecase', 'agentflow', 'json', 'yaml', 'c4-beta', 'flowchart-elk'];
+    for (const c of buildMermaidCandidates(names, (id) => id)) {
+      expect(c.detail, c.label).toMatch(/^autocomplete\.mermaid\./);
+      expect(lookup(ja, c.detail), `ja: ${c.detail}`).toEqual(expect.any(String));
+      expect(lookup(en, c.detail), `en: ${c.detail}`).toEqual(expect.any(String));
+    }
+  });
 });

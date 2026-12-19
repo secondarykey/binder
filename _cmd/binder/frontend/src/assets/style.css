@@ -36,6 +36,12 @@
     white-space:pre-wrap;
 }
 
+/* mermaid のエラー（^ で位置を指す行を持つ）は等幅で出す */
+.messageTxt.codeFrameTxt {
+    font-family: Consolas, Menlo, 'Courier New', monospace;
+    font-size: 13px;
+}
+
 
 .MuiSvgIcon-root {
     color: var(--icon-color);
