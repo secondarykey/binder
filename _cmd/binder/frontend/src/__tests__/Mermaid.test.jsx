@@ -145,7 +145,7 @@ describe('MermaidScript ensureInit', () => {
 });
 
 // 読み込んだ mermaid の版で initialize に渡す設定を変える。
-// 13 は 12 の default テーマを classic と呼び、look を廃止し、mermaidAPI を削除した
+// 12 には 11 の見た目を固定する設定、13 には見た目の設定を渡さない（13 は look を廃止し、mermaidAPI を削除した）
 describe('MermaidScript 版ごとの初期設定', () => {
   const m12 = () => ({ initialize: vi.fn(), render: vi.fn(), mermaidAPI: {} });
   const m13 = () => ({ initialize: vi.fn(), render: vi.fn(), registerPlugins: vi.fn() });
@@ -170,14 +170,9 @@ describe('MermaidScript 版ごとの初期設定', () => {
     expect(o.layout).toBe('dagre');
   });
 
-  it('13 には 12 の見た目に寄せた設定を渡す（look は渡さない）', () => {
+  it('13 には見た目の設定を渡さない（13 の見た目のまま）', () => {
     const o = defaultOptsFor(m13());
-    expect(o.theme).toBe('classic');
-    expect(o).not.toHaveProperty('look');
-    expect(o.layout).toBe('layered');
-    expect(o.flowchart.curve).toBe('basis');
-    expect(o.fontFamily).toContain('trebuchet ms');
-    expect(o.startOnLoad).toBe(false);
+    expect(o).toEqual({ startOnLoad: false });
   });
 
   it('ベンダー版で読んだときは、読んだ版の設定で initialize する', async () => {

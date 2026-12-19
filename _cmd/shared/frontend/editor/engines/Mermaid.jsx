@@ -19,25 +19,12 @@ const DefaultOpts = {
   swimlane: { layout: 'swimlane' },
 };
 
-// mermaid 12 のフォント（13 の既定は Arimo 系）
-const Font12 = '"trebuchet ms", verdana, arial, sans-serif';
-
-// mermaid 13 以降に渡す設定。12 の見た目（配色・フォント・線の形）に寄せる。
-// 13 では 12 の default テーマが classic という名前になり、look は廃止（指定すると毎回警告）、
-// dagre は新しいレイアウト layered に置き換わった（'dagre' と書いても layered になる）。
-// flowchart の線は既定が rounded になったので 12 の basis に戻す。
-// フォントはトップレベルと themeVariables の両方に指定しないと 12 のものにならない。そのため図の中で
-// theme に redux-color などを指定してもフォントはこちらになる（図の中で fontFamily を指定すれば効く）。
-// 配置は layered になるため 12 と同じにはならない。バインダー設定の CDN URL で 13 を指定したときに使う
+// mermaid 13 以降に渡す設定。13 の見た目のまま描くので、見た目の設定は渡さない。
+// 前の見た目が欲しい人は、12 の URL を指定するか、図の中（%%{init}%%・frontmatter・
+// スタイルテンプレート）で設定する（13 では 12 の default / dark は classic / classic-dark）。
+// 上の 12 用の設定を渡すと、look は廃止のため毎回警告になり、ほかは 12 に寄せることになる
 const DefaultOpts13 = {
   startOnLoad: false,
-  theme: 'classic',
-  layout: 'layered',
-  fontFamily: Font12,
-  themeVariables: { fontFamily: Font12 },
-  flowchart: { minNodeWidth: 0, wrappingWidth: 200, curve: 'basis' },
-  state: { minNodeWidth: 0, wrappingWidth: 200 },
-  swimlane: { layout: 'swimlane' },
 };
 
 /** mermaid 本体らしいもの（initialize と render を持つ）なら true */
