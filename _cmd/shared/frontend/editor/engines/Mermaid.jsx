@@ -50,15 +50,16 @@ export function defaultOptsFor(m) {
 }
 
 /**
- * render() の結果の SVG を、ラベルまで入った文字列にして返す。
- * 13 の HTML ラベルは render() の SVG の文字列に入っておらず、DOM に入れて bindFunctions を
- * 呼んだときに入る。プレビュー・公開・ダウンロードはどれも SVG の文字列を使うので、ここで画面の外の
- * 要素に入れて bindFunctions を呼び、文字列に戻す。.svg のファイルにもなるので XML として書き出す。
- * bindFunctions で何も変わらなかった図は元の文字列のまま返す。
- * 12 の bindFunctions はクリックの処理を付けるだけなので呼ばない
+ * render() の結果の SVG を、ラベルまで入った XML の文字列にして返す。
+ * プレビュー・公開・ダウンロードはどれもこの文字列を使い、公開では .svg のファイルになって
+ * ノートから <img> で読まれる。<img> の SVG は XML として読まれるので、XML として正しくないと画像ごと出ない。
+ * - mermaid の SVG は HTML の書き方の文字列で、ラベルに <br>・&nbsp;・<img> を書いた図や click のリンクの図は
+ *   XML として読めない（12.1.0・12.4.1 で確認）。画面の外の要素に HTML として入れ、XMLSerializer で書き出し直す。
+ * - 13 の HTML ラベルは render() の文字列に入っておらず、DOM に入れて bindFunctions を呼んだときに入るので、
+ *   書き出す前に呼ぶ。12 の bindFunctions はクリックの処理を付けるだけなので呼ばない
  */
 export function completeSvg(m, data) {
-  if (!isMermaid13(m) || typeof data?.bindFunctions !== 'function' || typeof document === 'undefined') {
+  if (typeof data?.svg !== 'string' || typeof document === 'undefined') {
     return data;
   }
   const host = document.createElement('div');
@@ -68,9 +69,9 @@ export function completeSvg(m, data) {
     host.innerHTML = data.svg;
     const svg = host.querySelector('svg');
     if (!svg) return data;
-    const before = svg.outerHTML;
-    data.bindFunctions(host);
-    if (svg.outerHTML === before) return data;
+    if (isMermaid13(m) && typeof data.bindFunctions === 'function') {
+      data.bindFunctions(host);
+    }
     return { ...data, svg: new XMLSerializer().serializeToString(svg) };
   } finally {
     host.remove();

@@ -25,7 +25,10 @@ export function useEditorDownloads({ mode, id, name, text, html, onError }) {
   const download = async () => {
     if (mode === Mode.diagram) {
       var elm = document.querySelector('#mermaidViewer');
-      downloadBlob(elm.innerHTML, 'image/svg+xml', name + '.svg');
+      // 画面の HTML のまま取り出すと <br> などが XML として読めない .svg になるので、XML として書き出す
+      const svg = elm?.querySelector('svg');
+      const data = svg ? new XMLSerializer().serializeToString(svg) : (elm?.innerHTML ?? '');
+      downloadBlob(data, 'image/svg+xml', name + '.svg');
     } else if (mode === Mode.note) {
       downloadBlob(html, 'text/html', name + '.html');
     }

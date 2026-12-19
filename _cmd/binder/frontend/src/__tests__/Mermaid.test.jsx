@@ -31,8 +31,8 @@ describe('MermaidScript', () => {
   });
 });
 
-// 13 の HTML ラベルは DOM に入れて bindFunctions を呼んだときに入る。
-// SVG の文字列を使うところ（プレビュー・公開・ダウンロード）のために、ラベルの入った文字列にして返す
+// SVG の文字列を使うところ（プレビュー・公開・ダウンロード）のために、ラベルの入った XML の文字列にして返す。
+// 13 の HTML ラベルは DOM に入れて bindFunctions を呼んだときに入る
 describe('completeSvg', () => {
   const m12 = { initialize: vi.fn(), render: vi.fn(), mermaidAPI: {} };
   const m13 = { initialize: vi.fn(), render: vi.fn() };
@@ -69,20 +69,34 @@ describe('completeSvg', () => {
     expect(document.body.childElementCount).toBe(n);
   });
 
-  it('bindFunctions で何も変わらなければ元の結果をそのまま返す', () => {
-    const data = { svg, bindFunctions: vi.fn() };
-    expect(completeSvg(m13, data)).toBe(data);
-  });
-
   it('12 では bindFunctions を呼ばない', () => {
-    const data = { svg, bindFunctions: fillLabel };
-    expect(completeSvg(m12, data)).toBe(data);
+    completeSvg(m12, { svg, bindFunctions: fillLabel });
     expect(fillLabel).not.toHaveBeenCalled();
   });
 
-  it('bindFunctions が無ければそのまま返す', () => {
-    const data = { svg };
-    expect(completeSvg(m13, data)).toBe(data);
+  // 12 の SVG は HTML の書き方の文字列で、<img> で読む公開の .svg では XML として読めず画像ごと出なかった。
+  // jsdom は xmlns を書いた要素を書き出すと xmlns を 2 回出す（ブラウザは出さない）ので、入力には書かない
+  it.each([
+    ['<br>', '<foreignObject><div><p>1行目<br>2行目</p></div></foreignObject>', '<br />'],
+    ['&nbsp;', '<foreignObject><div><p>a&nbsp;b</p></div></foreignObject>', 'a\u00a0b'],
+    ['<img>', '<foreignObject><div><p><img src="a.png" width="20"></p></div></foreignObject>', '<img src="a.png" width="20" />'],
+    ['click のリンク', '<a xlink:href="https://example.com/"><text>B</text></a>', 'https://example.com/'],
+  ])('12 の SVG でも %s を含む図を XML として読める文字列にする', (_, inner, expected) => {
+    const out = completeSvg(m12, { svg: `<svg xmlns="http://www.w3.org/2000/svg">${inner}</svg>` });
+    expect(out.svg).toContain(expected);
+    const doc = new DOMParser().parseFromString(out.svg, 'image/svg+xml');
+    expect(doc.querySelector('parsererror')).toBeNull();
+  });
+
+  it('bindFunctions が無くても XML として書き出す', () => {
+    const out = completeSvg(m13, { svg: '<svg xmlns="http://www.w3.org/2000/svg"><g><text>A</text></g></svg>' });
+    expect(out.svg).toBe('<svg xmlns="http://www.w3.org/2000/svg"><g><text>A</text></g></svg>');
+  });
+
+  it('SVG で無いものはそのまま返す', () => {
+    const data = { svg: '' };
+    expect(completeSvg(m12, data)).toBe(data);
+    expect(completeSvg(m12, null)).toBe(null);
   });
 
   it('parse() はラベルの入った SVG を返し、それをキャッシュする', async () => {

@@ -307,14 +307,39 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - `bindFunctions` は、SVG を入れる 9 か所ではなく、すべてが通る `MermaidScript.parse` で呼ぶ（`completeSvg`）。
   画面の外の要素に入れて `bindFunctions` を呼び、`XMLSerializer` で文字列に戻したものを返し、キャッシュする。
   これでプレビュー・インラインの図・HTML のプレビュー・履歴・公開・ダウンロード・Lite がそのまま文字列を使える。
-  `bindFunctions` で何も変わらない図（素の 13・gitGraph など）は元の文字列のまま。12 では呼ばない。
+  12 では `bindFunctions` を呼ばない。下の 12 の不具合を直したので、12・13 とも、どの図も XML として書き出し直す。
 - 確かめたこと（`Mermaid.jsx` を写して Edge ヘッドレスで 36 個の図）:
   - `mermaid-max`: 146 個の `foreignObject` すべてにラベルが入り、大きさは直接 `bindFunctions` を呼んだときと同じ。
     すべて XML として読める。`.svg` を `<img>` で開いても `<span>` の色付きのラベルまで出る。
   - 素の 13: 大きさ・ラベルとも `htmlLabels` を渡さないときと同じ。
   - 12.4.1（同梱）: 通らない（変更なし）。
-- 12 の SVG の文字列は、もとから XML として読めないものがある（`<br>` を含む flowchart など。公開した `.svg` に関わる）。
-  今回は触っていない。
+
+#### 12 の公開した `.svg` が壊れていた不具合（2026-12-20 に直した）
+
+mermaid の `render()` が返す SVG は HTML の書き方の文字列で、XML として正しくないことがある。Binder は公開でこの文字列を
+そのまま `images/<alias>.svg` に書き、公開したノートは `<img src="../images/<alias>.svg">` で読む。`<img>` の SVG は XML として
+読まれるので、**読めない図は公開したサイトで画像ごと出なかった**（`.svg` を直接開くと XML のエラー）。
+アプリのプレビューは文字列を HTML として入れるので描けてしまい、気づけない。12.1.0・12.4.1 とも同じ（11 以前は確かめていない）。
+
+| ラベルの書き方 | 原因 |
+|---|---|
+| `<br>`・`<br/>`（flowchart のノード・線のラベル・subgraph、state） | mermaid が `<br>` にして出す（閉じていない） |
+| `&nbsp;` | XML に無い文字参照 |
+| `click B "https://…"` のリンク | `xlink:href` の `xlink` が宣言されていない |
+| ラベルの `<img>` | 閉じていない |
+
+`<b>` `<i>`・`&`・バッククォートの Markdown・sequence の `<br>`（`<text>` で描く）・class・mindmap・ER は読めた。
+
+直し方: `completeSvg` で、12 も 13 も画面の外の要素に HTML として入れて `XMLSerializer` で書き出し直す（すべてが通る
+`MermaidScript.parse` の中なので、プレビュー・公開・zip・Lite に効く）。図の「ダウンロード」は画面の HTML（`innerHTML`）を
+保存していたので、画面の SVG を `XMLSerializer` で書き出すようにした（13 の HTML ラベルの図も同じ理由で壊れていた）。
+
+確かめたこと（Edge ヘッドレス）: 上の書き方 16 通りが 12.1.0・12.4.1 とも XML として読め、`<img>` で表示された。
+同梱の 12.4.1 で 36 個の図を描き、大きさ・配色・フォント・ラベルは直す前と同じ（違いは描くたびに変わる id と手描き風の揺れだけ）。
+`mermaid-max`・素の 13 も直す前と同じ。ラベルの外部の画像（`<img src="https://…">`）は、`<img>` で開いた SVG からは
+ブラウザが読まないので出ない（直しても変わらない）。
+
+**すでに公開して壊れている図は、公開し直すまで直らない**。リリースノートで知らせる。
 
 ### 5. エラー表示
 

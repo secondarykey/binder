@@ -141,6 +141,25 @@ describe('useEditorDownloads', () => {
     expect(triggerTextDownload).toHaveBeenCalledWith('graph TD', '図.mmd');
   });
 
+  it('図のダウンロードは、画面の SVG を XML として書き出す（<br> を含んでも .svg として読める）', async () => {
+    const viewer = document.createElement('div');
+    viewer.id = 'mermaidViewer';
+    viewer.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div><p>1行目<br>2行目</p></div></foreignObject></svg>';
+    document.body.appendChild(viewer);
+    try {
+      const diagram = useEditorDownloads({ mode: Mode.diagram, id: 'd1', name: '図', text: 'graph TD', html: '', onError: vi.fn() });
+      await diagram.download();
+      const [data, type, file] = downloadBlob.mock.calls[0];
+      expect(type).toBe('image/svg+xml');
+      expect(file).toBe('図.svg');
+      expect(data).toContain('<br />');
+      const doc = new DOMParser().parseFromString(data, 'image/svg+xml');
+      expect(doc.querySelector('parsererror')).toBeNull();
+    } finally {
+      viewer.remove();
+    }
+  });
+
   it('展開済みは、テンプレート関数を展開した結果を保存する。失敗したら保存しない', async () => {
     const onError = vi.fn();
     const note = useEditorDownloads({ mode: Mode.note, id: 'n1', name: 'メモ', text: '{{x}}', html: '', onError });
