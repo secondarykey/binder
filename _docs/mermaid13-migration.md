@@ -232,7 +232,8 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 ベンダー版・CDN（ESM / UMD）のどちらで読んでも同じ。
 
 - 12: 今までの `DefaultOpts`（変更なし）。
-- 13: `DefaultOpts13` = `{ startOnLoad: false }` だけ。見た目の設定は渡さず、13 の見た目のまま描く（上の「方針」）。
+- 13: `DefaultOpts13` = `{ startOnLoad: false, htmlLabels: true }`。見た目の設定は渡さず、13 の見た目のまま描く（上の「方針」）。
+  `htmlLabels` は 2026-12-20 に足した（下の「HTML ラベルを有効にしたときの描き比べ」）。
   12 用の設定を渡すと、`look` は廃止のため毎回 `LOOK_REMOVED` の警告になり、`theme: 'default'` は 13 の新しいテーマになる。
   `minNodeWidth`・`wrappingWidth` は 11 の見た目に戻すための値、`swimlane.layout` はトップレベルの `layout` を
   渡すときの回避なので、どちらも 13 には要らない。
@@ -299,6 +300,22 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 見た目の差は小さいが、版によって図の高さが変わるので、HTML ラベルを有効にするなら `DefaultOpts13` を外した版
 （6419400e の版）と一緒に出す。
 
+#### 実装（2026-12-20。13 ではいつも有効）
+
+- `DefaultOpts13` に `htmlLabels: true` を入れた。`mermaid-max` かどうかは見分けない（素の 13 では描画は変わらず、
+  警告が付くだけ。Binder は mermaid の警告を出していない）。mermaid の警告を表示するようにするときは見分けが要る。
+- `bindFunctions` は、SVG を入れる 9 か所ではなく、すべてが通る `MermaidScript.parse` で呼ぶ（`completeSvg`）。
+  画面の外の要素に入れて `bindFunctions` を呼び、`XMLSerializer` で文字列に戻したものを返し、キャッシュする。
+  これでプレビュー・インラインの図・HTML のプレビュー・履歴・公開・ダウンロード・Lite がそのまま文字列を使える。
+  `bindFunctions` で何も変わらない図（素の 13・gitGraph など）は元の文字列のまま。12 では呼ばない。
+- 確かめたこと（`Mermaid.jsx` を写して Edge ヘッドレスで 36 個の図）:
+  - `mermaid-max`: 146 個の `foreignObject` すべてにラベルが入り、大きさは直接 `bindFunctions` を呼んだときと同じ。
+    すべて XML として読める。`.svg` を `<img>` で開いても `<span>` の色付きのラベルまで出る。
+  - 素の 13: 大きさ・ラベルとも `htmlLabels` を渡さないときと同じ。
+  - 12.4.1（同梱）: 通らない（変更なし）。
+- 12 の SVG の文字列は、もとから XML として読めないものがある（`<br>` を含む flowchart など。公開した `.svg` に関わる）。
+  今回は触っていない。
+
 ### 5. エラー表示
 
 - `preview-run.js` などで `err.message` を出しているところは、`err.shortMessage ?? err.message` にするか、
@@ -362,7 +379,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
   どちらでも配置は 13 のもの（`layered`）になり、図の大きさも変わる。
 - **使えないもの**:
   - ラベルの `<b>` `<i>` `<u>` `<s>` `<sub>` `<sup>` `<br>` 以外の HTML タグ（`<span>` など）は、タグごと文字で出る。
-    `mermaid-max` でも同じ（Binder は HTML ラベルを有効にしていない）。
+    0.22.0 では `mermaid-max` でも同じ（Binder が HTML ラベルを有効にしていない）。次の版からは `mermaid-max` なら描ける。
   - Markdown はバッククォートで囲んだラベル（`` "`…`" ``）だけ。class 図では読まなくなった。
   - `fa:fa-…` のアイコンは文字で出る。
   - 数式・`layout: elk`・`look: handDrawn` は `mermaid.esm.min.mjs` では使えない（`mermaid-max` なら使える）。

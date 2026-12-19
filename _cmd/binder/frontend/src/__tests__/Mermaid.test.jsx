@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import MermaidScript, { isMermaid13, defaultOptsFor } from '@shared/editor/engines/Mermaid';
+import MermaidScript, { isMermaid13, defaultOptsFor, completeSvg } from '@shared/editor/engines/Mermaid';
 import Scripter from '@shared/editor/engines/Scripter';
 
 describe('MermaidScript', () => {
@@ -28,6 +28,79 @@ describe('MermaidScript', () => {
   it('getStylePrefix returns empty for unknown id', () => {
     expect(MermaidScript.getStylePrefix('nonexistent')).toBe('');
     expect(MermaidScript.getStylePrefix(null)).toBe('');
+  });
+});
+
+// 13 の HTML ラベルは DOM に入れて bindFunctions を呼んだときに入る。
+// SVG の文字列を使うところ（プレビュー・公開・ダウンロード）のために、ラベルの入った文字列にして返す
+describe('completeSvg', () => {
+  const m12 = { initialize: vi.fn(), render: vi.fn(), mermaidAPI: {} };
+  const m13 = { initialize: vi.fn(), render: vi.fn() };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="10" height="10"></foreignObject></svg>';
+  // mermaid-max の bindFunctions のように、foreignObject の中へラベルの HTML を入れる
+  const fillLabel = vi.fn((el) => {
+    const fo = el.querySelector('foreignObject');
+    const div = document.createElementNS('http://www.w3.org/1999/xhtml', 'div');
+    div.innerHTML = '<span style="color:red">赤</span><br>二行目';
+    fo.appendChild(div);
+  });
+
+  afterEach(() => fillLabel.mockClear());
+
+  it('13 なら bindFunctions で入ったラベルを SVG の文字列に入れる', () => {
+    const out = completeSvg(m13, { svg, bindFunctions: fillLabel });
+    expect(fillLabel).toHaveBeenCalledTimes(1);
+    expect(out.svg).toContain('<span style="color:red">赤</span>');
+    expect(out.svg).toContain('二行目');
+  });
+
+  it('.svg のファイルにもなるので XML として書き出す', () => {
+    const out = completeSvg(m13, { svg, bindFunctions: fillLabel });
+    expect(out.svg).toContain('<br />');
+    expect(() => {
+      const doc = new DOMParser().parseFromString(out.svg, 'image/svg+xml');
+      if (doc.querySelector('parsererror')) throw new Error('not XML');
+    }).not.toThrow();
+  });
+
+  it('画面の外の要素は後に残さない', () => {
+    const n = document.body.childElementCount;
+    completeSvg(m13, { svg, bindFunctions: fillLabel });
+    expect(document.body.childElementCount).toBe(n);
+  });
+
+  it('bindFunctions で何も変わらなければ元の結果をそのまま返す', () => {
+    const data = { svg, bindFunctions: vi.fn() };
+    expect(completeSvg(m13, data)).toBe(data);
+  });
+
+  it('12 では bindFunctions を呼ばない', () => {
+    const data = { svg, bindFunctions: fillLabel };
+    expect(completeSvg(m12, data)).toBe(data);
+    expect(fillLabel).not.toHaveBeenCalled();
+  });
+
+  it('bindFunctions が無ければそのまま返す', () => {
+    const data = { svg };
+    expect(completeSvg(m13, data)).toBe(data);
+  });
+
+  it('parse() はラベルの入った SVG を返し、それをキャッシュする', async () => {
+    const m = {
+      initialize: vi.fn(),
+      parse: vi.fn().mockResolvedValue(true),
+      render: vi.fn().mockResolvedValue({ svg, bindFunctions: fillLabel }),
+    };
+    globalThis.mermaid = m;
+    try {
+      const a = await MermaidScript.parse('flowchart LR; completeA');
+      const b = await MermaidScript.parse('flowchart LR; completeA');
+      expect(a.svg).toContain('赤');
+      expect(b).toBe(a);
+      expect(m.render).toHaveBeenCalledTimes(1);
+    } finally {
+      delete globalThis.mermaid;
+    }
   });
 });
 
@@ -170,9 +243,9 @@ describe('MermaidScript 版ごとの初期設定', () => {
     expect(o.layout).toBe('dagre');
   });
 
-  it('13 には見た目の設定を渡さない（13 の見た目のまま）', () => {
+  it('13 には見た目の設定を渡さず（13 の見た目のまま）、HTML ラベルだけ有効にする', () => {
     const o = defaultOptsFor(m13());
-    expect(o).toEqual({ startOnLoad: false });
+    expect(o).toEqual({ startOnLoad: false, htmlLabels: true });
   });
 
   it('ベンダー版で読んだときは、読んだ版の設定で initialize する', async () => {

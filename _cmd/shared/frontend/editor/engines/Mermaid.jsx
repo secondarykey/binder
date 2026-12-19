@@ -22,9 +22,13 @@ const DefaultOpts = {
 // mermaid 13 以降に渡す設定。13 の見た目のまま描くので、見た目の設定は渡さない。
 // 前の見た目が欲しい人は、12 の URL を指定するか、図の中（%%{init}%%・frontmatter・
 // スタイルテンプレート）で設定する（13 では 12 の default / dark は classic / classic-dark）。
-// 上の 12 用の設定を渡すと、look は廃止のため毎回警告になり、ほかは 12 に寄せることになる
+// 上の 12 用の設定を渡すと、look は廃止のため毎回警告になり、ほかは 12 に寄せることになる。
+// htmlLabels は 13 では図の中から設定できず、組み込む側しか有効にできないので、ここで有効にする。
+// プラグインの入った mermaid-max ならラベルの <span> などを描く。プラグインの無い 13 では描画は変わらず、
+// 図ごとに CONFIG_REMOVED_KEY の警告が付くだけ（Binder は mermaid の警告を出していない）
 const DefaultOpts13 = {
   startOnLoad: false,
+  htmlLabels: true,
 };
 
 /** mermaid 本体らしいもの（initialize と render を持つ）なら true */
@@ -43,6 +47,34 @@ export function isMermaid13(m) {
 /** 読み込んだ mermaid の版に合う initialize の設定を返す */
 export function defaultOptsFor(m) {
   return isMermaid13(m) ? DefaultOpts13 : DefaultOpts;
+}
+
+/**
+ * render() の結果の SVG を、ラベルまで入った文字列にして返す。
+ * 13 の HTML ラベルは render() の SVG の文字列に入っておらず、DOM に入れて bindFunctions を
+ * 呼んだときに入る。プレビュー・公開・ダウンロードはどれも SVG の文字列を使うので、ここで画面の外の
+ * 要素に入れて bindFunctions を呼び、文字列に戻す。.svg のファイルにもなるので XML として書き出す。
+ * bindFunctions で何も変わらなかった図は元の文字列のまま返す。
+ * 12 の bindFunctions はクリックの処理を付けるだけなので呼ばない
+ */
+export function completeSvg(m, data) {
+  if (!isMermaid13(m) || typeof data?.bindFunctions !== 'function' || typeof document === 'undefined') {
+    return data;
+  }
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;';
+  document.body.appendChild(host);
+  try {
+    host.innerHTML = data.svg;
+    const svg = host.querySelector('svg');
+    if (!svg) return data;
+    const before = svg.outerHTML;
+    data.bindFunctions(host);
+    if (svg.outerHTML === before) return data;
+    return { ...data, svg: new XMLSerializer().serializeToString(svg) };
+  } finally {
+    host.remove();
+  }
 }
 
 // ダイアグラムスタイルテンプレートのキャッシュ（テンプレートID → 内容文字列）
@@ -325,7 +357,8 @@ class MermaidScript {
       const renderId = 'mermaid-render-' + Date.now() + '-' + (++_renderSeq);
       var func = function () {
         mermaid.parse(fullTxt).then(() => {
-          mermaid.render(renderId, fullTxt).then((data) => {
+          mermaid.render(renderId, fullTxt).then((rendered) => {
+            const data = completeSvg(mermaid, rendered);
             _svgCache.set(cacheKey, data);
             if (_svgCache.size > SVG_CACHE_LIMIT) {
               _svgCache.delete(_svgCache.keys().next().value);
