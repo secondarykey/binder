@@ -303,6 +303,38 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - 図の書き方によって描画が止まる不具合（入れ子の名前が同じ subgraph・state など）が直りました。
 - `agentflow` を `-beta` 無しで書けるようになりました。`layout: layered`（beta）を指定できます。
 
+## 13 を URL で指定する人へ（0.22.0 の時点）
+
+同梱は 12.4.1 のまま。バインダー設定の Mermaid URL に 13 を指定した人に伝えること。
+次のことは、実際の CDN（jsDelivr）から `Mermaid.jsx` で読んで Edge ヘッドレスで確かめた。アプリの画面ではまだ見ていない。
+
+- **URL は ESM を指定する**。`https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs`。
+  数式・ELK・手描き風も使うなら `https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-max@13.0.0/dist/mermaid-max.esm.min.mjs`。
+  **`mermaid.min.js`（UMD）を指定すると、設定画面では成功と出るのに同梱の 12 で描く**（下の「分かった不具合」）。
+- **見た目**: 配色・フォント・線の形は 12 に寄せて描くが、配置は 13 のもの（`layered`）になる。図の大きさも変わる。
+- **使えないもの**:
+  - ラベルの `<b>` `<i>` `<u>` `<s>` `<sub>` `<sup>` `<br>` 以外の HTML タグ（`<span>` など）は、タグごと文字で出る。
+    `mermaid-max` でも同じ（Binder は HTML ラベルを有効にしていない）。
+  - Markdown はバッククォートで囲んだラベル（`` "`…`" ``）だけ。class 図では読まなくなった。
+  - `fa:fa-…` のアイコンは文字で出る。
+  - 数式・`layout: elk`・`look: handDrawn` は `mermaid.esm.min.mjs` では使えない（`mermaid-max` なら使える）。
+- **図の中の設定**:
+  - `theme: dark` は 13 の新しい dark になる。12 の dark は `classic-dark`。ただし `classic-dark` は 12 が知らないので、
+    URL を外して 12 に戻すと明るいテーマで描く。
+  - `themeCSS` は効かない。`securityLevel` など一部のキーは図の中から設定できない。
+- **図の名前**: 13 では `treeView` `venn` などを `-beta` 無しで書ける。12 では描けないので、
+  12 に戻す可能性があるなら `-beta` 付きで書く。
+- **エラー**: 13 のエラーは行番号と `^^^` 付きの複数行になる。エラーの行に印が付かない（下の「分かった不具合」）。
+- **戻し方**: Mermaid URL を空にすれば同梱の 12.4.1 に戻る。
+
+### 分かった不具合（2026-12-19）
+
+- **UMD の URL が使われない**（13 に限らず 12 でも）。`MermaidScript.tryLoadUrl` は先に ESM として `import()` する。
+  UMD のファイルも `import()` 自体は成功するが `default` が無いので `undefined` を返す。`loadAndValidate` は
+  `undefined !== null` で成功と判定し、`!mermaid` で同梱版を読む。init() も同じで、黙って同梱版になる。
+- **13 のエラーで行が分からない**。`preview-run.js` の `extractMermaidErrorLine` は `on line N`（12 の文面）しか読まない。
+  13 は `Error at line 2, column 9: …` で、`err.line` も持っている。
+
 ## リリースノートの下書き（移行するとき）
 
 - 同梱の mermaid を 12 から 13 に更新しました。**図の見た目（配置・線・テーマ）が変わります。**
