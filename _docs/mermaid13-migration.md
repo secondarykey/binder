@@ -6,6 +6,7 @@
 実装済み印を付け、完了後は履歴として残す（`_docs/mermaid12-migration.md` と同じ扱い）。
 
 作成時点の状態（2026-12-19）: 同梱 mermaid **12.1.0**、アプリバージョン **0.21.0**。
+同日、0.21.1 のあとに同梱版を **12.4.1** に上げた（下の「段階 0: 12.4.1 への更新」）。
 mermaid 13.0.0 は 2026-12-16 にリリースされた。12 系の最新は 12.4.1（2026-12-01）。
 
 ## 結論
@@ -86,7 +87,7 @@ Binder が使っている `initialize` / `detectType` / `getRegisteredDiagramsMe
 
 ## 描画確認の結果（2026-12-19、Windows の Edge ヘッドレス）
 
-12.1.0（今の同梱版）と 13.0.0 で同じ図（30 個）を描き、viewBox・ノードの塗り・フォント・警告・エラーと
+12.1.0（当時の同梱版）と 13.0.0 で同じ図（30 個）を描き、viewBox・ノードの塗り・フォント・警告・エラーと
 スクリーンショットを比べた。13 は次の 4 通りで描いた。
 
 - **13 / 今の設定**: 今の `DefaultOpts` のまま、`mermaid.min.js`
@@ -252,11 +253,38 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 
 | 段階 | 内容 | 状態 |
 |---|---|---|
-| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.x に上げるかを決める（12.4.x を今の `DefaultOpts` で描き、12.1.0 と見た目が変わらないことを確認する。12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | 未着手 |
+| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.1 に上げる（12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | **12.4.1 に更新済み**（13.0.x は待っている） |
 | 1 | 同梱の形（案 A〜C）を決める | 未着手 |
 | 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | 未着手 |
 | 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認 | 未着手 |
 | 4 | リリースノートを書く | 未着手 |
+
+## 段階 0: 12.4.1 への更新（2026-12-19、0.21.1 の次の版）
+
+13 を待つ間に、同梱版を 12 系の最後の版（12.4.1）にした。手順は `_docs/mermaid12-migration.md` の
+「バンドル生成手順」と同じ（esbuild 0.28.2 で IIFE にまとめ直す）。
+
+- `_cmd/shared/frontend/vendor/mermaid.min.js` を差し替え、`vendor/index.js` の `MERMAID_VENDOR_VERSION` と
+  バインダー設定の入力例（`Binder.jsx` の placeholder）を 12.4.1 にした。
+- 大きさは 5.25MB → 5.60MB。まとめ直した中のライブラリの顔ぶれ（法的な注記）は 12.1.0 と同じ。
+- 同梱の elkjs が 0.9.3 → 0.12.2 になり、ライセンスが `EPL-2.0 OR GPL-3.0-or-later` の二択になった。
+  `THIRD_PARTY_LICENSES` の elkjs の項を直した（Binder は EPL-2.0 で使う）。
+
+描画確認（Windows の Edge ヘッドレス）:
+- 上の 30 個の図を今の `DefaultOpts` で 12.1.0 と描き比べ、viewBox・配色・フォント・線の形がすべて一致した。
+  ずれたのは、描くたびに揺れるもの（手描き風の線、gitGraph の乱数のコミット ID の幅）だけ
+  （12.1.0 同士でも同じだけ揺れる）。ELK を指定した図も一致した。
+- 補完候補のキーワード（`venn-beta`・`swimlane-beta`・`railroad-*-beta` を含む）はすべて `detectType` を通る。
+  `agentflow` は `-beta` 無しでも通るようになった。
+- 12.4.1 で直った「止まる」不具合の形（subgraph・state を同じ名前で自分の中に入れ子にする、
+  class と namespace が同じ名前）は、12.4.1 では止まらずに描けた。12.1.0 で本当に止まるかは確かめていない。
+
+まだのこと: `task dev` でのアプリ上の目視、macOS / Linux（12.1.0 のときからの残り）、リリースノート。
+
+リリースノートの下書き:
+- 同梱の mermaid を 12.1.0 から 12.4.1 に更新しました。既存の図の見た目は変わりません。
+- 図の書き方によって描画が止まる不具合（入れ子の名前が同じ subgraph・state など）が直りました。
+- `agentflow` を `-beta` 無しで書けるようになりました。`layout: layered`（beta）を指定できます。
 
 ## リリースノートの下書き（移行するとき）
 
@@ -268,7 +296,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - 描画が速くなり、エラーの表示に行と列が出るようになります。
 - 今までの見た目で描きたい場合は、バインダー設定の Mermaid URL に次を設定してください。
   ```
-  https://cdn.jsdelivr.net/npm/mermaid@12.1.0/dist/mermaid.esm.min.mjs
+  https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs
   ```
   - 版まで指定してください。`@latest` や版の無い URL は 13 が読み込まれます（2026-12-16 から）。
   - この設定はバインダー（`binder.json`）に保存されるため、同じバインダーを使う全員に効きます。

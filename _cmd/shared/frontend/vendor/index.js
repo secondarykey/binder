@@ -11,6 +11,6 @@ import mermaidVendorUrl from './mermaid.min.js?url'
 // 同梱した marked のバージョン
 const MARKED_VENDOR_VERSION = '18.0.7'
 // 同梱した mermaid のバージョン
-const MERMAID_VENDOR_VERSION = '12.1.0'
+const MERMAID_VENDOR_VERSION = '12.4.1'
 
 export { markedVendorUrl, mermaidVendorUrl, MARKED_VENDOR_VERSION, MERMAID_VENDOR_VERSION }
