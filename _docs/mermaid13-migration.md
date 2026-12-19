@@ -33,7 +33,7 @@ mermaid 13.0.0 は 2026-12-16 にリリースされた。12 系の最新は 12.4
 2. **`look` が廃止**。指定は無視され `LOOK_REMOVED` の警告が出る。neo / classic の形はテーマが決める。
    `look: handDrawn` は手描き風プラグインが要る。
 3. **dagre が無くなり、新しいレイアウトエンジン `layered` になった**。`layout: 'dagre'` は黙って `layered` になる。
-   既定のレイアウトも ELK（12.2.0 から）ではなく `layered`。
+   既定のレイアウトも 12 の ELK ではなく `layered`（12.4.0 で beta として入ったエンジン）。
 4. **`flowchart.curve` の既定が `basis` から `rounded`**（直線と角丸）になった。
 5. **フォントの既定が `Arimo, Arial, "Liberation Sans", Helvetica, sans-serif`** になった
    （12 は `"trebuchet ms", verdana, arial, sans-serif`）。文字幅は canvas で測る。
@@ -147,11 +147,48 @@ SVG を DOM に入れて `bindFunctions(el)` を呼んだときに初めて `<fo
 Binder は `elm.innerHTML = data.svg` で入れるだけなので（`useEditorPreview.js`・`inline-mermaid.js`・`HTMLFrame.jsx`）、
 そのままでは **ラベルの無い図** になる。公開やダウンロードで SVG の文字列を保存している箇所も同じ。
 
-### 入力補完・エラー
+### 図の種類
 
-- `mermaid-candidates.js` の候補はすべて 13 でも `detectType` を通る。
-  13 では `zenuml`・`venn` が組み込みになった（12.1.0 の同梱版では `detectType` を通らなかった）。
-  `swimlane`・`usecase`・`agentflow`・`radar`・`treeView`・`wardley`・`cynefin` は `-beta` 無しでも通る。
+12.1.0・12.4.1・13.0.0 の `mermaid.min.js` で、キーワードを `detectType` に通し、いくつかは実際に描いた。
+
+**`-beta` が外れた**（13）。次の図は `-beta` 無しのキーワードで書けるようになった。`-beta` 付きも別名として
+そのまま使え、描画結果は同じ。13 の資料からは「beta（構文が後方互換無しに変わりうる）」の注意書きが消えた
+（12.4.1 の資料にはまだある）。
+
+| 図 | 12 で書けたキーワード | 13 で増えたキーワード |
+|---|---|---|
+| tree view | `treeView-beta` | `treeView` |
+| venn | `venn-beta` | `venn` |
+| radar | `radar-beta` | `radar` |
+| wardley | `wardley-beta` | `wardley` |
+| cynefin | `cynefin-beta` | `cynefin` |
+| use case | `usecase-beta` | `usecase` |
+| swimlane | `swimlane-beta` | `swimlane` |
+| railroad | `railroad-beta`・`railroad-ebnf-beta`・`railroad-abnf-beta`・`railroad-peg-beta` | `-beta` 無しの 4 つ |
+| agentflow | `agentflow-beta` | （`agentflow` は 12.4.0 から） |
+
+architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1.0 ですでに `-beta` 無しで通っていた。
+
+**13 で増えた図**（12.4.1 では描けない）:
+- **JSON / YAML**（`json` / `yaml`、別名 `json-beta` / `yaml-beta`）: JSON や YAML の中身を木の形で描く。
+  これは 13 の資料でもまだ beta と書かれている。
+- **ZenUML**（`zenuml`）: 12 までは外部プラグイン（`@mermaid-js/mermaid-zenuml`）だったものが組み込みになった。
+- **`c4-beta`**: 12 の C4（`C4Context` など）とは別の、新しい C4 の書き方。
+
+**12.2〜12.4.1 では図の種類は増えていない**。キーワードの変化は 12.4.0 の `agentflow` だけ。
+ほかは swimlane の改善、BPMN の形（flowchart のノードの形）、`layered` レイアウト（12.4.0 で beta として追加。
+13 の既定のエンジンの元）など。
+
+**今の Binder の補完候補で漏れているもの**（12.1.0 の同梱版の時点で）:
+- 候補の一覧（`mermaid-candidates.js`）の `'venn'` は 12.1.0 では `detectType` を通らない。
+  `getDiagramTypes()` が通らない候補を外すので、**今は venn が補完に出ていない**。12 では `'venn-beta'` が正しい。
+- swimlane（`swimlane-beta`）と railroad（`railroad-*-beta`）は一覧に無い。`getRegisteredDiagramsMetadata()` の id
+  （`swimlane`・`railroad`）は `-beta` が無いので 12 では通らず、補完に出ていない。
+- 13 にすると、どちらも `-beta` 無しの名前で通るようになる。補完の一覧は、`-beta` 付き（12 でも 13 でも通る）を
+  出すか、`-beta` 無し（13 だけ）を出すかを、読み込んだ版に合わせて決める必要がある。
+
+### エラー
+
 - 構文エラーの文言が変わる（12: `Parse error on line 2: … Expecting 'AMP', …` → 13: `Error at line 2, column 9: Expected a node id, got \`-->\`; …`）。
   13 の方が分かりやすい。`message` は 4 行のコード枠なので、一行で出すところは `shortMessage` を使う。
 
@@ -205,7 +242,7 @@ Binder は `elm.innerHTML = data.svg` で入れるだけなので（`useEditorPr
 
 - `getStylePrefix()` が返す前置きは `%%%%{init:…}%%%%`（`%` が 4 つ）になっている。12・13 とも
   そのまま効いたが、意図した形（`%%{init:…}%%`）かどうかは別に確認する。
-- 補完候補に `-beta` 無しの名前を足すか決める。
+- 補完候補の名前を、読み込んだ版に合わせる（上の「図の種類」）。JSON / YAML / `c4-beta` を候補に足すか決める。
 - `THIRD_PARTY_LICENSES` の KaTeX・elkjs・DOMPurify などの項を、同梱する形（案 A〜C）に合わせて直す。
   `mermaid-max` は `THIRD_PARTY_NOTICES` を同梱している。
 
@@ -213,7 +250,7 @@ Binder は `elm.innerHTML = data.svg` で入れるだけなので（`useEditorPr
 
 | 段階 | 内容 | 状態 |
 |---|---|---|
-| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.x に上げるかを決める（12.2.0 で既定のレイアウトが ELK になったので、今の `layout: 'dagre'` で抑えられているか描画して確認する） | 未着手 |
+| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.x に上げるかを決める（12.4.x を今の `DefaultOpts` で描き、12.1.0 と見た目が変わらないことを確認する。12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | 未着手 |
 | 1 | 同梱の形（案 A〜C）を決める | 未着手 |
 | 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | 未着手 |
 | 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認 | 未着手 |
