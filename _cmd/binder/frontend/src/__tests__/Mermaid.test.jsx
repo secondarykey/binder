@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import MermaidScript from '@shared/editor/engines/Mermaid';
+import MermaidScript, { isMermaid13, defaultOptsFor } from '@shared/editor/engines/Mermaid';
 import Scripter from '@shared/editor/engines/Scripter';
 
 describe('MermaidScript', () => {
@@ -141,5 +141,65 @@ describe('MermaidScript ensureInit', () => {
     await MermaidScript.ensureInit();
     expect(MermaidScript.init).toHaveBeenCalledTimes(2);
     expect(globalThis.mermaid).toBe(m);
+  });
+});
+
+// 読み込んだ mermaid の版で initialize に渡す設定を変える。
+// 13 は 12 の default テーマを classic と呼び、look を廃止し、mermaidAPI を削除した
+describe('MermaidScript 版ごとの初期設定', () => {
+  const m12 = () => ({ initialize: vi.fn(), mermaidAPI: {} });
+  const m13 = () => ({ initialize: vi.fn(), registerPlugins: vi.fn() });
+
+  beforeEach(() => MermaidScript.reset());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    MermaidScript.reset();
+  });
+
+  it('mermaidAPI の有無で 13 以降かを見分ける', () => {
+    expect(isMermaid13(m12())).toBe(false);
+    expect(isMermaid13(m13())).toBe(true);
+    expect(isMermaid13(null)).toBe(false);
+    expect(isMermaid13({})).toBe(false);
+  });
+
+  it('12 には今までの設定を渡す', () => {
+    const o = defaultOptsFor(m12());
+    expect(o.theme).toBe('default');
+    expect(o.look).toBe('classic');
+    expect(o.layout).toBe('dagre');
+  });
+
+  it('13 には 12 の見た目に寄せた設定を渡す（look は渡さない）', () => {
+    const o = defaultOptsFor(m13());
+    expect(o.theme).toBe('classic');
+    expect(o).not.toHaveProperty('look');
+    expect(o.layout).toBe('layered');
+    expect(o.flowchart.curve).toBe('basis');
+    expect(o.fontFamily).toContain('trebuchet ms');
+    expect(o.startOnLoad).toBe(false);
+  });
+
+  it('ベンダー版で読んだときは、読んだ版の設定で initialize する', async () => {
+    const m = m13();
+    vi.spyOn(Scripter, 'loadScript').mockResolvedValue(m);
+    await MermaidScript.ensureInit();
+    expect(m.initialize).toHaveBeenCalledWith(defaultOptsFor(m));
+  });
+
+  it('CDN の URL を確かめるときも、読んだ版の設定で initialize する', async () => {
+    const m = m13();
+    vi.spyOn(Scripter, 'import').mockResolvedValue({ default: m });
+    const r = await MermaidScript.loadAndValidate('https://example.com/mermaid.esm.min.mjs');
+    expect(r.success).toBe(true);
+    expect(m.initialize).toHaveBeenCalledWith(defaultOptsFor(m));
+  });
+
+  it('初期化の設定を渡されたら、それを使う', async () => {
+    const m = m12();
+    vi.spyOn(Scripter, 'loadScript').mockResolvedValue(m);
+    const opts = { startOnLoad: false, theme: 'forest' };
+    await MermaidScript.init(null, opts);
+    expect(m.initialize).toHaveBeenCalledWith(opts);
   });
 });

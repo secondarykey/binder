@@ -214,12 +214,29 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 
 数式は Binder 本体でも Temml で描いている（```` ```tex ````）。mermaid の中の数式（MathJax、1.8MB）まで要るかは別に決める。
 
-### 2. `DefaultOpts` を 13 向けに書き換える
+### 2. `DefaultOpts` を 13 向けに書き換える（済み、2026-12-19）
 
-- `theme: 'default'` → `'classic'`。`look` は消す（警告が出るだけだが、毎回出る）。
-- `flowchart.curve: 'basis'`、`fontFamily` を 12 の値にする（上の互換案）。
-- 12 / 13 のどちらが読まれても動くようにする必要がある（CDN URL で 12 を指定したユーザ）。
-  12 は `theme: 'classic'` を知らないので、読み込んだ版（`mermaid.version` など）を見て渡す値を変える。
+`Mermaid.jsx` の `defaultOptsFor(mermaid)` が、読み込んだ版を見て `initialize` に渡す設定を選ぶ。
+13 は `mermaid.version` を持たないので、13 で削除された `mermaidAPI` が無いことで 13 以降と見分ける（`isMermaid13`）。
+ベンダー版・CDN（ESM / UMD）のどちらで読んでも同じ。
+
+- 12: 今までの `DefaultOpts`（変更なし）。
+- 13: `DefaultOpts13`。上の互換案と同じ中身で、`theme: 'classic'`、`look` は渡さない、
+  `layout: 'layered'`（`'dagre'` と書いても `layered` になるので、名前を合わせただけ）、
+  `flowchart.curve: 'basis'`、フォントを 12 の値にする。
+
+確かめたこと（Edge ヘッドレスで、`Mermaid.jsx` をそのまま使って 30 個の図を描いた）:
+- 同梱の 12.4.1 では、変更前と同じ図になる（ずれは描くたびに揺れるものだけ）。
+- 13.0.0 の `mermaid.min.js` をベンダー版として読むと、上の「13 / 互換案」と同じ図になる。
+  `initialize` からの `LOOK_REMOVED` の警告は出なくなった（図の中で `look` を書いた図だけに出る）。
+- `mermaid-max` の ESM を CDN の URL として読むと（`loadAndValidate`）、13 と見分けて同じ設定で描く。
+- 読めない URL を指定すると、今までどおり同梱の 12.4.1 で描く。
+
+分かったこと:
+- 13 でフォントを 12 のものにするには、トップレベルの `fontFamily` と `themeVariables.fontFamily` の
+  **両方** が要る（片方だけでは Arimo のまま）。そのため、図の中で `theme: redux-color` などを指定しても
+  フォントは 12 の既定になる（12 では redux-color 自身のフォント `"Recursive Variable"`）。
+  図の中で `fontFamily` を指定すれば、12・13 とも効く。
 
 ### 3. スタイルテンプレートのテーマ名
 
@@ -255,7 +272,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 |---|---|---|
 | 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.1 に上げる（12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | **12.4.1 に更新済み**（13.0.x は待っている） |
 | 1 | 同梱の形（案 A〜C）を決める | 未着手 |
-| 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | 未着手 |
+| 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | `DefaultOpts` は済み。テーマ名は未定 |
 | 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認 | 未着手 |
 | 4 | リリースノートを書く | 未着手 |
 

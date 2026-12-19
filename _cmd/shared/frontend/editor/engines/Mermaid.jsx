@@ -1,6 +1,7 @@
 import Scripter from "./Scripter";
 
 const Name = "mermaid";
+// mermaid 12 系に渡す設定。
 // theme / look / layout は mermaid 12 で既定が変わる（redux-color / neo / elk）ため、
 // 11 系の既定を明示して見た目を固定する。initialize の値は図側の指定
 // （%%{init}%%・frontmatter・スタイルテンプレート）より優先度が低いため、ユーザの指定は上書きしない。
@@ -17,6 +18,40 @@ const DefaultOpts = {
   state: { minNodeWidth: 0, wrappingWidth: 200 },
   swimlane: { layout: 'swimlane' },
 };
+
+// mermaid 12 のフォント（13 の既定は Arimo 系）
+const Font12 = '"trebuchet ms", verdana, arial, sans-serif';
+
+// mermaid 13 以降に渡す設定。12 の見た目（配色・フォント・線の形）に寄せる。
+// 13 では 12 の default テーマが classic という名前になり、look は廃止（指定すると毎回警告）、
+// dagre は新しいレイアウト layered に置き換わった（'dagre' と書いても layered になる）。
+// flowchart の線は既定が rounded になったので 12 の basis に戻す。
+// フォントはトップレベルと themeVariables の両方に指定しないと 12 のものにならない。そのため図の中で
+// theme に redux-color などを指定してもフォントはこちらになる（図の中で fontFamily を指定すれば効く）。
+// 配置は layered になるため 12 と同じにはならない。バインダー設定の CDN URL で 13 を指定したときに使う
+const DefaultOpts13 = {
+  startOnLoad: false,
+  theme: 'classic',
+  layout: 'layered',
+  fontFamily: Font12,
+  themeVariables: { fontFamily: Font12 },
+  flowchart: { minNodeWidth: 0, wrappingWidth: 200, curve: 'basis' },
+  state: { minNodeWidth: 0, wrappingWidth: 200 },
+  swimlane: { layout: 'swimlane' },
+};
+
+/**
+ * 読み込んだ mermaid が 13 以降なら true。
+ * 13 は mermaid.version を持たないので、13 で削除された mermaidAPI が無いことで見分ける
+ */
+export function isMermaid13(m) {
+  return !!m && typeof m.initialize === 'function' && m.mermaidAPI === undefined;
+}
+
+/** 読み込んだ mermaid の版に合う initialize の設定を返す */
+export function defaultOptsFor(m) {
+  return isMermaid13(m) ? DefaultOpts13 : DefaultOpts;
+}
 
 // ダイアグラムスタイルテンプレートのキャッシュ（テンプレートID → 内容文字列）
 const _styleCache = {};
@@ -125,7 +160,7 @@ class MermaidScript {
   /**
    * ベンダー版で初期化する。
    * @param {string} [url] CDN URL（省略時はベンダー版）
-   * @param {object} [opts] mermaid.initialize に渡すオプション
+   * @param {object} [opts] mermaid.initialize に渡すオプション（省略時は読み込んだ版に合わせた既定）
    */
   static async init(url, opts) {
     if (globalThis.mermaid !== undefined) {
@@ -151,7 +186,7 @@ class MermaidScript {
       return;
     }
 
-    mermaid.initialize(opts || DefaultOpts);
+    mermaid.initialize(opts || defaultOptsFor(mermaid));
     globalThis.mermaid = mermaid;
     MermaidScript._requestedUrl = url || null;
     invalidateSvgCache();
@@ -192,7 +227,7 @@ class MermaidScript {
     if (!mermaid) {
       mermaid = await Scripter.loadScript(MermaidScript._vendorUrl, Name);
     }
-    mermaid.initialize(DefaultOpts);
+    mermaid.initialize(defaultOptsFor(mermaid));
     globalThis.mermaid = mermaid;
     MermaidScript._requestedUrl = url || null;
     invalidateSvgCache();
@@ -230,7 +265,7 @@ class MermaidScript {
     if (!txt || !txt.trim()) return false;
     try {
       if (!this.isExists()) {
-        await this.ensureInit(null, DefaultOpts);
+        await this.ensureInit();
       }
       globalThis.mermaid.detectType(txt);
       return true;
@@ -248,7 +283,7 @@ class MermaidScript {
    */
   static async getDiagramTypes(knownKeywords = []) {
     if (!this.isExists()) {
-      await this.ensureInit(null, DefaultOpts);
+      await this.ensureInit();
     }
     const m = globalThis.mermaid;
     if (!m?.detectType) return [];
@@ -311,7 +346,7 @@ class MermaidScript {
         return;
       }
 
-      this.ensureInit(null, DefaultOpts).then(() => {
+      this.ensureInit().then(() => {
         func();
       }).catch((err) => {
         rej(err);
