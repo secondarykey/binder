@@ -291,6 +291,10 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
   `mermaid-max` と素の 13 は書き出している関数の名前が同じなので、見分け方は別に決める
   （例: 一度描いて警告を見る）。今の Binder は mermaid の `warnings` を表示していないので、利用者には見えない。
 - `mermaid-max` で `htmlLabels` を渡さないときは、`<span>` などはタグごと文字で出るが `HTML_NOT_RENDERED` の警告は付かない。
+- **利用者は図の中から HTML ラベルを有効にできない**。`%%{init}%%` と frontmatter で `htmlLabels: true`・`html: { labels: true }`・
+  `flowchart: { htmlLabels: true }` を試したが、どれも `CONFIG_SECURE_KEY`（`html` は組み込む側しか設定できない）で捨てられ、
+  タグは文字のままだった。スタイルテンプレートも図の前に付ける文字なので同じ。有効にできるのは Binder の `initialize` だけ。
+  逆に言えば、Binder が `bindFunctions` を呼んでいなくても、利用者の指定でラベルの無い図になることは無い。
 
 見た目の差は小さいが、版によって図の高さが変わるので、HTML ラベルを有効にするなら `DefaultOpts13` を外した版
 （6419400e の版）と一緒に出す。
