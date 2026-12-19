@@ -6,6 +6,7 @@
 実装済み印を付け、完了後は履歴として残す（`_docs/mermaid12-migration.md` と同じ扱い）。
 
 作成時点の状態（2026-12-19）: 同梱 mermaid **12.1.0**、アプリバージョン **0.21.0**。
+同日、0.21.1 のあとに同梱版を **12.4.1** に上げた（下の「段階 0: 12.4.1 への更新」）。
 mermaid 13.0.0 は 2026-12-16 にリリースされた。12 系の最新は 12.4.1（2026-12-01）。
 
 ## 結論
@@ -86,7 +87,7 @@ Binder が使っている `initialize` / `detectType` / `getRegisteredDiagramsMe
 
 ## 描画確認の結果（2026-12-19、Windows の Edge ヘッドレス）
 
-12.1.0（今の同梱版）と 13.0.0 で同じ図（30 個）を描き、viewBox・ノードの塗り・フォント・警告・エラーと
+12.1.0（当時の同梱版）と 13.0.0 で同じ図（30 個）を描き、viewBox・ノードの塗り・フォント・警告・エラーと
 スクリーンショットを比べた。13 は次の 4 通りで描いた。
 
 - **13 / 今の設定**: 今の `DefaultOpts` のまま、`mermaid.min.js`
@@ -213,12 +214,29 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 
 数式は Binder 本体でも Temml で描いている（```` ```tex ````）。mermaid の中の数式（MathJax、1.8MB）まで要るかは別に決める。
 
-### 2. `DefaultOpts` を 13 向けに書き換える
+### 2. `DefaultOpts` を 13 向けに書き換える（済み、2026-12-19）
 
-- `theme: 'default'` → `'classic'`。`look` は消す（警告が出るだけだが、毎回出る）。
-- `flowchart.curve: 'basis'`、`fontFamily` を 12 の値にする（上の互換案）。
-- 12 / 13 のどちらが読まれても動くようにする必要がある（CDN URL で 12 を指定したユーザ）。
-  12 は `theme: 'classic'` を知らないので、読み込んだ版（`mermaid.version` など）を見て渡す値を変える。
+`Mermaid.jsx` の `defaultOptsFor(mermaid)` が、読み込んだ版を見て `initialize` に渡す設定を選ぶ。
+13 は `mermaid.version` を持たないので、13 で削除された `mermaidAPI` が無いことで 13 以降と見分ける（`isMermaid13`）。
+ベンダー版・CDN（ESM / UMD）のどちらで読んでも同じ。
+
+- 12: 今までの `DefaultOpts`（変更なし）。
+- 13: `DefaultOpts13`。上の互換案と同じ中身で、`theme: 'classic'`、`look` は渡さない、
+  `layout: 'layered'`（`'dagre'` と書いても `layered` になるので、名前を合わせただけ）、
+  `flowchart.curve: 'basis'`、フォントを 12 の値にする。
+
+確かめたこと（Edge ヘッドレスで、`Mermaid.jsx` をそのまま使って 30 個の図を描いた）:
+- 同梱の 12.4.1 では、変更前と同じ図になる（ずれは描くたびに揺れるものだけ）。
+- 13.0.0 の `mermaid.min.js` をベンダー版として読むと、上の「13 / 互換案」と同じ図になる。
+  `initialize` からの `LOOK_REMOVED` の警告は出なくなった（図の中で `look` を書いた図だけに出る）。
+- `mermaid-max` の ESM を CDN の URL として読むと（`loadAndValidate`）、13 と見分けて同じ設定で描く。
+- 読めない URL を指定すると、今までどおり同梱の 12.4.1 で描く。
+
+分かったこと:
+- 13 でフォントを 12 のものにするには、トップレベルの `fontFamily` と `themeVariables.fontFamily` の
+  **両方** が要る（片方だけでは Arimo のまま）。そのため、図の中で `theme: redux-color` などを指定しても
+  フォントは 12 の既定になる（12 では redux-color 自身のフォント `"Recursive Variable"`）。
+  図の中で `fontFamily` を指定すれば、12・13 とも効く。
 
 ### 3. スタイルテンプレートのテーマ名
 
@@ -252,11 +270,74 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 
 | 段階 | 内容 | 状態 |
 |---|---|---|
-| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.x に上げるかを決める（12.4.x を今の `DefaultOpts` で描き、12.1.0 と見た目が変わらないことを確認する。12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | 未着手 |
+| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.1 に上げる（12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | **12.4.1 に更新済み**（13.0.x は待っている） |
 | 1 | 同梱の形（案 A〜C）を決める | 未着手 |
-| 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | 未着手 |
+| 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | `DefaultOpts` は済み。テーマ名は未定 |
 | 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認 | 未着手 |
 | 4 | リリースノートを書く | 未着手 |
+
+## 段階 0: 12.4.1 への更新（2026-12-19、0.21.1 の次の版）
+
+13 を待つ間に、同梱版を 12 系の最後の版（12.4.1）にした。手順は `_docs/mermaid12-migration.md` の
+「バンドル生成手順」と同じ（esbuild 0.28.2 で IIFE にまとめ直す）。
+
+- `_cmd/shared/frontend/vendor/mermaid.min.js` を差し替え、`vendor/index.js` の `MERMAID_VENDOR_VERSION` と
+  バインダー設定の入力例（`Binder.jsx` の placeholder）を 12.4.1 にした。
+- 大きさは 5.25MB → 5.60MB。まとめ直した中のライブラリの顔ぶれ（法的な注記）は 12.1.0 と同じ。
+- 同梱の elkjs が 0.9.3 → 0.12.2 になり、ライセンスが `EPL-2.0 OR GPL-3.0-or-later` の二択になった。
+  `THIRD_PARTY_LICENSES` の elkjs の項を直した（Binder は EPL-2.0 で使う）。
+
+描画確認（Windows の Edge ヘッドレス）:
+- 上の 30 個の図を今の `DefaultOpts` で 12.1.0 と描き比べ、viewBox・配色・フォント・線の形がすべて一致した。
+  ずれたのは、描くたびに揺れるもの（手描き風の線、gitGraph の乱数のコミット ID の幅）だけ
+  （12.1.0 同士でも同じだけ揺れる）。ELK を指定した図も一致した。
+- 補完候補のキーワード（`venn-beta`・`swimlane-beta`・`railroad-*-beta` を含む）はすべて `detectType` を通る。
+  `agentflow` は `-beta` 無しでも通るようになった。
+- 12.4.1 で直った「止まる」不具合の形（subgraph・state を同じ名前で自分の中に入れ子にする、
+  class と namespace が同じ名前）は、12.4.1 では止まらずに描けた。12.1.0 で本当に止まるかは確かめていない。
+
+まだのこと: `task dev` でのアプリ上の目視、macOS / Linux（12.1.0 のときからの残り）、リリースノート。
+
+リリースノートの下書き:
+- 同梱の mermaid を 12.1.0 から 12.4.1 に更新しました。既存の図の見た目は変わりません。
+- 図の書き方によって描画が止まる不具合（入れ子の名前が同じ subgraph・state など）が直りました。
+- `agentflow` を `-beta` 無しで書けるようになりました。`layout: layered`（beta）を指定できます。
+
+## 13 を URL で指定する人へ（0.22.0 の時点）
+
+同梱は 12.4.1 のまま。バインダー設定の Mermaid URL に 13 を指定した人に伝えること。
+次のことは、実際の CDN（jsDelivr）から `Mermaid.jsx` で読んで Edge ヘッドレスで確かめた。アプリの画面ではまだ見ていない。
+
+- **URL**: `https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs`（`mermaid.min.js` でもよい）。
+  数式・ELK・手描き風も使うなら `https://cdn.jsdelivr.net/npm/@mermaid-js/mermaid-max@13.0.0/dist/mermaid-max.esm.min.mjs`。
+  0.21.1 までは `mermaid.min.js`（UMD）を指定すると、設定画面では成功と出るのに同梱の 12 で描いていた（0.22.0 で直した）。
+- **見た目**: 配色・フォント・線の形は 12 に寄せて描くが、配置は 13 のもの（`layered`）になる。図の大きさも変わる。
+- **使えないもの**:
+  - ラベルの `<b>` `<i>` `<u>` `<s>` `<sub>` `<sup>` `<br>` 以外の HTML タグ（`<span>` など）は、タグごと文字で出る。
+    `mermaid-max` でも同じ（Binder は HTML ラベルを有効にしていない）。
+  - Markdown はバッククォートで囲んだラベル（`` "`…`" ``）だけ。class 図では読まなくなった。
+  - `fa:fa-…` のアイコンは文字で出る。
+  - 数式・`layout: elk`・`look: handDrawn` は `mermaid.esm.min.mjs` では使えない（`mermaid-max` なら使える）。
+- **図の中の設定**:
+  - `theme: dark` は 13 の新しい dark になる。12 の dark は `classic-dark`。ただし `classic-dark` は 12 が知らないので、
+    URL を外して 12 に戻すと明るいテーマで描く。
+  - `themeCSS` は効かない。`securityLevel` など一部のキーは図の中から設定できない。
+- **図の名前**: 13 では `treeView` `venn` などを `-beta` 無しで書ける。12 では描けないので、
+  12 に戻す可能性があるなら `-beta` 付きで書く。
+- **エラー**: 13 のエラーは行番号と `^^^` 付きの複数行になる。エラーの行の印は 0.22.0 から付く。
+- **戻し方**: Mermaid URL を空にすれば同梱の 12.4.1 に戻る。
+
+### 分かった不具合（2026-12-19。どちらも 0.22.0 で直した）
+
+- **UMD の URL が使われない**（13 に限らず 12 でも）。`MermaidScript.tryLoadUrl` は先に ESM として `import()` する。
+  UMD のファイルも `import()` 自体は成功するが `default` が無いので `undefined` を返す。`loadAndValidate` は
+  `undefined !== null` で成功と判定し、`!mermaid` で同梱版を読む。init() も同じで、黙って同梱版になる。
+  → `default` が無ければ、`import()` で実行されたときに入った `globalThis.mermaid` を使い、それも無ければ
+  `<script>` で読み直す（同じ URL の `import()` は 2 回目から実行されないため）。mermaid らしくないもの
+  （`initialize` と `render` が無い）は失敗にする。12.4.1・13.0.0 の UMD・ESM、`mermaid-max` を jsDelivr から読んで確かめた。
+- **13 のエラーで行が分からない**。`preview-run.js` の `extractMermaidErrorLine` は `on line N`（12 の文面）しか読まない。
+  13 は `Error at line 2, column 9: …` で、`err.line` も持っている。
+  → `err.line` があればそれを使い、無ければ `on line N` / `at line N` を読む。
 
 ## リリースノートの下書き（移行するとき）
 
@@ -268,7 +349,7 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - 描画が速くなり、エラーの表示に行と列が出るようになります。
 - 今までの見た目で描きたい場合は、バインダー設定の Mermaid URL に次を設定してください。
   ```
-  https://cdn.jsdelivr.net/npm/mermaid@12.1.0/dist/mermaid.esm.min.mjs
+  https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.esm.min.mjs
   ```
   - 版まで指定してください。`@latest` や版の無い URL は 13 が読み込まれます（2026-12-16 から）。
   - この設定はバインダー（`binder.json`）に保存されるため、同じバインダーを使う全員に効きます。

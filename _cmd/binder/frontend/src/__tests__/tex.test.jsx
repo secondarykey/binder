@@ -58,10 +58,11 @@ describe('Marked.parse with math', () => {
 
   it('leaves other code blocks as they are', async () => {
     const html = await Marked.parse(fence('js', 'let a = 1 < 2;') + fence('', 'x^2'));
-    expect(html).toContain('<code class="language-js">let a = 1 &lt; 2;');
+    // ```js はコードの色分け（CodeHighlight.js）が扱う
+    expect(html).toContain('language-js');
     expect(html).toContain('<pre><code>x^2');
     expect(html).not.toContain('<math');
-    expect(html).not.toContain('<style');
+    expect(html).not.toContain(TEX_STYLE_ID);
   });
 
   // 書きかけは例外にせず、エラーを出す

@@ -149,9 +149,6 @@ function Editor(props) {
   // スニペット
   const [snippets, setSnippets] = useState({ markdowns: [], diagrams: [], templates: [] });
 
-  // 囲み（GitHub Alerts）。プラグインが効いているときだけメニューを出す
-  const [alertsAvailable, setAlertsAvailable] = useState(false);
-
   // 読み取り専用で開いているか（_docs/readonly-open.md）。本文は読めるが、入力・挿入・保存・記録・公開をしない
   const readOnly = useReadOnly();
   const readOnlyRef = useRef(readOnly);
@@ -238,7 +235,7 @@ function Editor(props) {
     name, updated, setUpdated, isPrivate, alias, styleTemplateId, templateType,
     html, htmlRef, parseStatus, createMarked, targets,
   } = useEditorDocument({
-    mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+    mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine,
     setEditor, setViewer, editorSettingRef, evt, t,
     onOpenStart: () => setUndoKey(null),
     // 読んでいる間に別のものを開いていたら記録を始めない
@@ -1358,7 +1355,7 @@ function Editor(props) {
                 snippets={snippetList} onInsertSnippet={h.insertSnippet}
                 currentId={id} onInsertId={h.insertId} onError={h.error}
                 onInsert={h.insert} onBulletList={h.bulletList}
-                alertsAvailable={alertsAvailable} onInsertAlert={h.insertAlert}
+                onInsertAlert={h.insertAlert}
                 onTableEdit={h.tableEdit}
                 onFontDialog={h.fontDialog} onRunEditor={h.runEditor}
                 onDownloadRaw={h.downloadRaw} onDownloadExpanded={h.downloadExpanded}

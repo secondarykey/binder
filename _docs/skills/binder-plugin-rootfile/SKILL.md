@@ -70,7 +70,9 @@ plugins/              ← バインダー内（git管理・共有される）
 
 **即時反映**: プラグインの追加・更新・削除後に `Marked.reset()` を呼ぶことで、次回プレビュー描画時に marked を再初期化してプラグインを再適用する。
 
-**サンプルプラグイン**: `setup/defaults/_assets/plugins/marked/github-alerts.js` — GitHub Note 記法（`> [!NOTE]` 等）のサンプル実装（配布対象外・動作確認用）。
+**サンプルプラグイン**: `setup/defaults/_assets/plugins/marked/github-alerts.js` — GitHub Note 記法（`> [!NOTE]` 等）。
+Alerts と脚注は本体（`engines/Alerts.js` / `engines/Footnotes.js`）も同じ HTML で描くので、`github-alerts.js` / `footnotes.js` は
+見出しを訳す・形を変えるときに置く上書き用（バインダーにあればプラグインが勝つ）。詳しくは `_cmd/shared/frontend/AGENTS.md` の「GitHub Alerts と脚注」。
 
 ## ルートファイル（README.md 等）
 

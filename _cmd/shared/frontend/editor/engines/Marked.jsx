@@ -1,6 +1,9 @@
 import Scripter from "./Scripter";
 import { parsePluginMeta, parseVersion, satisfiesRange, pluginCompatStatus, shouldApply } from "../pluginMeta";
 import { texExtension, hasTexFence, loadTemml } from "./Tex";
+import { codeHighlightExtension, hasCodeFence, loadHighlight } from "./CodeHighlight";
+import { alertsExtension } from "./Alerts";
+import { footnotesExtension } from "./Footnotes";
 
 const Name = "marked"
 
@@ -30,6 +33,11 @@ function htmlEscape(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+/** marked の本体らしいもの（marked と Lexer を持つ。ESM の名前空間・UMD の globalThis.marked）なら true */
+function isMarked(m) {
+    return !!m && typeof m.marked === 'function' && typeof m.Lexer === 'function';
 }
 
 /**
@@ -113,23 +121,24 @@ class MarkedScript {
     }
 
     /**
-     * 本体の拡張（```tex の数式）を今のエンジンに一度だけ use() する。
+     * 本体の拡張（```tex の数式・コードの色分け・GitHub Alerts・脚注）を今のエンジンに一度だけ use() する。
      * プラグインより先に通すので、同じコードブロックを扱うプラグインがあればそちらが勝つ。
      */
     static applyCore() {
         if (this._coreApplied || !globalThis.marked?.marked) return;
-        globalThis.marked.marked.use(texExtension());
+        globalThis.marked.marked.use(codeHighlightExtension(), texExtension(), alertsExtension(), footnotesExtension());
         this._coreApplied = true;
     }
 
     /**
-     * parse の前に、エンジンと（数式があれば）Temml の読み込みを待つ。
-     * Temml を読めなかったときは、数式をコードブロックのまま出す。
+     * parse の前に、エンジンと（数式があれば）Temml・（言語名の付いたコードがあれば）highlight.js の読み込みを待つ。
+     * 読めなかったときは、そのブロックをいつものコードブロックのまま出す。
      */
     static async _prepare(txt) {
         await Promise.all([
             this.isExists() ? null : this.ensureInit(),
             hasTexFence(txt) ? loadTemml().catch((err) => console.warn("[Binder] Temml load failed:", err)) : null,
+            hasCodeFence(txt) ? loadHighlight().catch((err) => console.warn("[Binder] highlight.js load failed:", err)) : null,
         ]);
         this.applyCore();
     }
@@ -167,17 +176,26 @@ class MarkedScript {
         delete globalThis.marked;
         MarkedScript._markEngineSwapped();
         try {
-            var m = await Scripter.import(url);
-            globalThis.marked = m;
-            return true;
-        } catch (esmErr) {
-            try {
-                await Scripter.loadScript(url, Name);
+            const m = await Scripter.import(url);
+            if (isMarked(m)) {
+                globalThis.marked = m;
                 return true;
-            } catch (umdErr) {
-                return false;
             }
+            // UMD（marked.umd.js・15 までの marked.min.js）も import() 自体は通るが、export が無い。
+            // 実行されたときに globalThis.marked に入っていればそれを使う。
+            // 同じ URL の import() は 2 回目から実行されないので、入っていなければ <script> で読み直す
+            if (isMarked(globalThis.marked)) return true;
+        } catch (esmErr) {
+            // ESM として読めない。下で <script> として読む
         }
+        delete globalThis.marked;
+        try {
+            if (isMarked(await Scripter.loadScript(url, Name))) return true;
+        } catch (umdErr) {
+            // 読めなかった
+        }
+        delete globalThis.marked;
+        return false;
     }
 
     /**

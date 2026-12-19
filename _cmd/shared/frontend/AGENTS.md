@@ -28,6 +28,9 @@ _cmd/shared/frontend/editor/
     Scripter.jsx       ESM/UMD 動的読み込みユーティリティ
     Marked.jsx         marked.js ラッパー
     Tex.js             ```tex の数式を MathML にする marked の拡張（Temml）。テストは Binder 側の src/__tests__/tex.test.jsx
+    CodeHighlight.js   言語名の付いたコードブロックを色分けする marked の拡張（highlight.js）。テストは src/__tests__/codeHighlight.test.jsx
+    Alerts.js          GitHub Alerts（> [!NOTE]）を囲みにする marked の拡張。テストは src/__tests__/alertsFootnotes.test.jsx
+    Footnotes.js       脚注（[^id] と [^id]: 説明）の marked の拡張。テストは同上
     Mermaid.jsx        mermaid.js ラッパー
 _cmd/shared/frontend/licenses.js
                        ライセンス文（ルートの LICENSE / THIRD_PARTY_LICENSES を ?raw で取り込む）
@@ -196,6 +199,47 @@ Mermaid は `reset()` のたびに番号（`getEpoch()`）を進め、読み込�
   （後から足しても今のバインダー・設定は壊れない）。足すときに要るもの:
   `binder.json` の URL の項目とバインダー設定のスクリプトのタブの欄、許可 CDN の確認と読めなかったときの警告（marked・mermaid と同じ）、
   版に合った CSS も取ってくること（同梱の CSS のままだと版とずれる）。Lite はバインダー設定が無いので同梱版だけになる
+
+## コードの色分け（engines/CodeHighlight.js）
+
+` ```go ` のように言語名の付いたコードブロックを、同梱の highlight.js（`vendor/highlight.min.mjs`。よく使う 36 言語入りの
+ES モジュール版そのまま）で色分けする。Binder・Lite 共通。作りは数式（上）と同じ。
+
+- `applyCore()` が数式と一緒に `use()` する。プラグインが同じブロックを `renderer.code` で扱えばそちらが勝つ
+- highlight.js（137KB、gzip 46KB）は別のチャンク。本文に言語名の付いた囲み（mermaid・数式・`text` を除く）があるときだけ読み込みを待つ。
+  読めなかったら、知らない言語なら、いつものコードブロックのまま出る
+- 言語名の無いブロックは色分けしない。highlight.js の言語の推測は 8KB の Go で 290ms かかり、Python と外した（2026-12-19 に測った）
+- 出力は marked と同じ `<pre><code class="language-xxx">` に `hljs` クラスと `data-highlighted="yes"` を足したもの。
+  テンプレートで `hljs.highlightAll()` を動かしている人がいても二度塗りしない。中の文字（`textContent`）は変わらないのでコピーもそのまま
+- 色は、色分けしたときだけ本文の先頭に `<style id="binder-code-style">` で 1 つ付ける。コードブロックの背景はバインダーごとの
+  テンプレートで決まり、こちらは知らないので、中くらいの明るさの色を文字色（`currentColor`）と `color-mix` で 4:1 に混ぜる。
+  明るい背景では暗く、暗い背景では明るく寄り、白・#f6f8fa・#1e1e1e・#0d1117・#2d2d2d でコントラスト比 3.7〜6.9 になる。
+  セレクタは `:where()` で詳細度 0 なので、テンプレートの CSS（highlight.js のテーマを含む）が必ず勝つ。
+  色だけ変えるなら `--binder-code-keyword` / `-string` / `-number` / `-comment` / `-title` / `-type` / `-attr` / `-meta` /
+  `-addition` / `-deletion` を置く
+- 色分けをやめる設定は無い（2026-12-19 時点）。要るとなったら `binder.json` の項目と設定画面の欄を足す
+
+## GitHub Alerts と脚注（engines/Alerts.js / engines/Footnotes.js）
+
+もとは同梱のプラグイン（`github-alerts.js` / `footnotes.js`）だけだったものを、2026-12-19 に本体にも入れた。Binder・Lite 共通
+（Lite はプラグインの仕組みが無いので、Lite ではこれで初めて使える）。
+
+- `applyCore()` が数式・色分けと一緒に `use()` する。出力の HTML（`div.binder-alert.alert-note`・`p.binder-alert-title`・
+  `sup#fnref-id`・`hr` + `ol.footnotes`）はプラグインと同じにしてある。プラグイン用に書いたテンプレートの CSS が、
+  プラグインを外してもそのまま効くようにするため。HTML の形を変えるときはプラグインと揃える
+- バインダーにプラグインがあれば、プラグインが勝つ（本体と重ねた出力が、プラグインだけのときと一字一句同じになることをテストで見ている）。
+  Alerts のプラグインは `blockquote` を丸ごと描き `false` を返さないので、本体は呼ばれない。
+  脚注のプラグインの読み取りは後から `use()` されたぶん先に効き、本体は何も読み取らないので一覧も足さない
+  （本体の状態は自分の読み取り・描画でだけ増やすこと。`postprocess` は両方とも必ず走る）
+- 同梱のプラグインは消さずに「上書き用」として残した（見出しを訳す・形を変えるときにバインダーへ置く）。
+  バインダーに入っているプラグインは、ユーザの git に入ったデータなので触らない
+- Alerts の見出しは GitHub と同じく英語に固定。アプリの言語に合わせると、公開した文書の言葉が公開した人のアプリの言語で変わるため
+- Alerts の初期の見た目（左の線と見出しの色）は、本体が囲みを描いた parse でだけ `<style id="binder-alert-style">` を付ける。
+  プラグインが描いたときは付けない（今までの見た目のまま）。`:where()` で詳細度 0、色は `--binder-alert-note` などで変えられる。
+  見出しの色はコードの色分けと同じく文字色と混ぜる。脚注には見た目を付けない
+- 脚注のプラグインとの違い: 説明の Markdown を描く。説明の無い `[^id]` は書いたまま（GitHub と同じ）。
+  同じ脚注を何度参照しても本文の `id` を重ねない。説明は 1 行だけ（プラグインと同じ。GitHub の複数行の説明は読まない）
+- エディタの「囲み」メニューは、以前はプラグインが効いているときだけ出していたが、いつも出すようにした
 
 ## 元に戻す（undo-history.js / useUndoHistory.js）
 

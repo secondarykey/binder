@@ -1,8 +1,14 @@
 /* @plugin-name: GitHub Alerts */
-/* @plugin-version: 1.1.0 */
+/* @plugin-version: 1.2.0 */
 /* @marked: >=14 <19 */
 //
 // GitHub style alert blockquotes (Note, Tip, Important, Warning, Caution)
+//
+// Binder draws these alerts itself, with the same HTML as this plugin.
+// Put this plugin in a binder only to change them: for example to translate
+// the titles below, or to change the icons or the HTML.
+// When this plugin is in a binder, it is used instead of the built-in alerts,
+// and the built-in style is not added (style .binder-alert in your template).
 //
 // Usage:
 //   > [!NOTE]
