@@ -40,6 +40,11 @@ const DefaultOpts13 = {
   swimlane: { layout: 'swimlane' },
 };
 
+/** mermaid 本体らしいもの（initialize と render を持つ）なら true */
+function isMermaid(m) {
+  return !!m && typeof m.initialize === 'function' && typeof m.render === 'function';
+}
+
 /**
  * 読み込んだ mermaid が 13 以降なら true。
  * 13 は mermaid.version を持たないので、13 で削除された mermaidAPI が無いことで見分ける
@@ -199,14 +204,20 @@ class MermaidScript {
    */
   static async tryLoadUrl(url) {
     try {
-      var m = await Scripter.import(url);
-      return m.default;
+      const m = await Scripter.import(url);
+      if (isMermaid(m?.default)) return m.default;
+      // UMD（mermaid.min.js）も import() 自体は通るが、default が無い。
+      // 実行されたときに globalThis.mermaid に入っていればそれを使う。
+      // 同じ URL の import() は 2 回目から実行されないので、入っていなければ <script> で読み直す
+      if (isMermaid(globalThis.mermaid)) return globalThis.mermaid;
     } catch (esmErr) {
-      try {
-        return await Scripter.loadScript(url, Name);
-      } catch (umdErr) {
-        return null;
-      }
+      // ESM として読めない。下で <script> として読む
+    }
+    try {
+      const m = await Scripter.loadScript(url, Name);
+      return isMermaid(m) ? m : null;
+    } catch (umdErr) {
+      return null;
     }
   }
 
