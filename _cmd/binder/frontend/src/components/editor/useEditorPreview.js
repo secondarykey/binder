@@ -5,7 +5,6 @@ import { Events } from '@wailsio/runtime';
 
 import Marked from "./engines/Marked.jsx";
 import Mermaid from "./engines/Mermaid.jsx";
-import { hasAlertsPlugin } from "@shared/editor/alerts";
 import { hasConflictMarkers, buildConflictHTML } from "./conflict-view";
 import { extractMermaidErrorLine, runTemplatePreview } from "./preview-run";
 import { attachDiagramPanZoom } from "./diagram-pan-zoom";
@@ -27,7 +26,6 @@ import { Mode } from "../../mode";
  *   idRef: { current: string },          // いま開いている ID（変換している間に別のものを開いたら結果を捨てる。種類も比べる）
  *   cursorLineRef: { current: number },  // カーソル行。HTML と同時にプレビューへ渡す
  *   setCursorLine: (line: number) => void,
- *   setAlertsAvailable: (v: boolean) => void,
  *   styleTemplateId: string,             // 図のスタイルテンプレート
  *   templateType: string,                // テンプレートの種類（layout / content / diagram）
  *   previewNoteId: string, previewOtherTemplateId: string, previewDiagramId: string,
@@ -35,7 +33,7 @@ import { Mode } from "../../mode";
  * }} p
  */
 export function useEditorPreview({
-  mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+  mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine,
   styleTemplateId, templateType, previewNoteId, previewOtherTemplateId, previewDiagramId,
   evt, t,
 }) {
@@ -120,8 +118,6 @@ export function useEditorPreview({
     }
 
     var val = lineNumbers ? await Marked.parseWithSourceLines(p) : await Marked.parse(p);
-    // プラグインは描画の前に読み込まれるため、描画のたびに囲みのメニューを出すかを決め直す
-    setAlertsAvailable(hasAlertsPlugin(Marked.getPluginStatus()));
 
     // エンジンとプラグインの失敗（CDN読込失敗・読込エラー・実行時例外・互換スキップ・
     // 未適用）を警告として拾う。互換層はプレビューを落とさないために失敗を握り潰すため、

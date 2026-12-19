@@ -1,18 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALERT_TYPES, hasAlertsPlugin, alertInsertText } from '@shared/editor/alerts';
-
-describe('hasAlertsPlugin', () => {
-  it('detects the applied GitHub Alerts plugin by file name or plugin name', () => {
-    expect(hasAlertsPlugin({ 'github-alerts': { applied: true } })).toBe(true);
-    expect(hasAlertsPlugin({ 'my-alerts': { applied: true, meta: { name: 'GitHub Alerts' } } })).toBe(true);
-  });
-
-  it('returns false when the plugin is missing or not applied', () => {
-    expect(hasAlertsPlugin({ 'github-alerts': { applied: false } })).toBe(false);
-    expect(hasAlertsPlugin({ toc: { applied: true } })).toBe(false);
-    expect(hasAlertsPlugin(undefined)).toBe(false);
-  });
-});
+import { ALERT_TYPES, alertInsertText } from '@shared/editor/alerts';
 
 describe('alertInsertText', () => {
   it('lists the five types of the plugin', () => {

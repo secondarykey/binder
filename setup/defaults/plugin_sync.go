@@ -53,12 +53,16 @@ var shippedPluginHashes = map[string][]string{
 	"footnotes.js": {
 		"a7336ecea767eb2336d4068a2fa92c0c4d3af4075beada1819627874885bed43",
 		"5459539fbb145314787f72f565c6dde94b00d193d009a432d27218113b8be787",
+		// 0.15.0 からこの更新の前まで配布した 1.0.1（本体が脚注を描くようになり、説明を足して 1.1.0 に更新）
+		"f49fa19f7562ef63fa43ff03250349049963b47a738fbf6e0c5a111b3d6be0c0",
 	},
 	"github-alerts.js": {
 		"610b07964dda65c23684417c5b9968808f923565af74f180f8487686361bd709",
 		"43917581671aaae6fc3fed369b55b151d53fba889ba59c0d78aa9fca7787f99a",
 		// 0.15.0〜0.17.x で配布した 1.0.1（見出しの表と、囲みごとの見出しを足して 1.1.0 に更新）
 		"7594b8398015fcb6a739b6eae7f5a61bd2cc276ca66430119aae87e08752aa12",
+		// 0.18.0 からこの更新の前まで配布した 1.1.0（本体が囲みを描くようになり、説明を足して 1.2.0 に更新）
+		"14d6f6e09bbcafdfbf83756eab6c328f42b7f869544fb084ca3cda21cb0a4944",
 	},
 	"highlight.js": {"e4ccb846deb793dcb6be29e380fca99a2ec593cc63091bcf1ff104782c2dbf2b"},
 	"kbd.js":       {"f716c2a6f86156296aa38678c82910e5645d3edb25a8b225a9dd114ff1be130b"},

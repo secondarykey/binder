@@ -32,7 +32,6 @@ import { Mode } from "../../mode";
  *   modeRef: { current: string },        // いま開いている種類
  *   idRef: { current: string },          // いま開いている ID（読んでいる間・変換している間に別のものを開いたら結果を捨てる）
  *   cursorLineRef: { current: number }, setCursorLine: (line: number) => void,
- *   setAlertsAvailable: (v: boolean) => void,
  *   setEditor: (v: boolean) => void,     // エディタを出すか（アセット・レイヤーでは出さない）
  *   setViewer: (v: boolean) => void,     // プレビューを出すか
  *   editorSettingRef: { current: object|null },  // エディタ設定。showPreview でプレビューの表示を戻す
@@ -42,7 +41,7 @@ import { Mode } from "../../mode";
  * }} p
  */
 export function useEditorDocument({
-  mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+  mode, id, restoredAt, modeRef, idRef, cursorLineRef, setCursorLine,
   setEditor, setViewer, editorSettingRef, evt, t, onOpenStart, onOpened,
 }) {
 
@@ -94,7 +93,7 @@ export function useEditorDocument({
     html, setHTML, htmlRef, parseStatus, setParseStatus,
     parseText, createMarked, viewDiagramTemplatePreview,
   } = useEditorPreview({
-    mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine, setAlertsAvailable,
+    mode, id, name, text, modeRef, idRef, cursorLineRef, setCursorLine,
     styleTemplateId, templateType, previewNoteId, previewOtherTemplateId, previewDiagramId,
     evt, t,
   });

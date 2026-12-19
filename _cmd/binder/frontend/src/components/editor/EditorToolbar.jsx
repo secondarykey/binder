@@ -102,7 +102,7 @@ function EditorToolbar({
   snippets, onInsertSnippet,
   currentId, onInsertId, onError,
   onInsert, onBulletList,
-  alertsAvailable, onInsertAlert,
+  onInsertAlert,
   onTableEdit,
   onFontDialog, onRunEditor, onDownloadRaw, onDownloadExpanded,
 }) {
@@ -135,7 +135,7 @@ function EditorToolbar({
     !readOnly && snippets.length > 0 && { key: "snippet", label: t("editor.insertSnippet"), icon: <PlaylistAddIcon sx={menuIconSx} />, onClick: (el) => snippetRef.current?.open(el) },
     !readOnly && { key: "insert-id", label: t("editor.insertId"), icon: <NewLabelIcon sx={menuIconSx} />, onClick: (el) => idRef.current?.open(el) },
     ...(showFormats ? [formats.bold, formats.italic, formats.strike, formats.code, formats.quote, formats.bullet].map(formatItem) : []),
-    showFormats && alertsAvailable && {
+    showFormats && {
       key: "alerts", label: t("editor.alerts"), icon: <AnnouncementOutlinedIcon sx={menuIconSx} />,
       items: ALERT_TYPES.map((a) => ({ key: a.type, label: `${a.icon} ${a.type}`, onClick: () => onInsertAlert(a.type) })),
     },
@@ -175,8 +175,8 @@ function EditorToolbar({
           <FormatButton item={formats.quote} />
           <FormatButton item={formats.bullet} />
 
-          {/** 囲み（GitHub Alerts プラグインが効いているときだけ） */}
-          {alertsAvailable && <AlertsButton onInsert={onInsertAlert} />}
+          {/** 囲み（GitHub Alerts） */}
+          <AlertsButton onInsert={onInsertAlert} />
 
           <ToolbarDivider />
 

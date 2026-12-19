@@ -2,6 +2,8 @@ import Scripter from "./Scripter";
 import { parsePluginMeta, parseVersion, satisfiesRange, pluginCompatStatus, shouldApply } from "../pluginMeta";
 import { texExtension, hasTexFence, loadTemml } from "./Tex";
 import { codeHighlightExtension, hasCodeFence, loadHighlight } from "./CodeHighlight";
+import { alertsExtension } from "./Alerts";
+import { footnotesExtension } from "./Footnotes";
 
 const Name = "marked"
 
@@ -114,12 +116,12 @@ class MarkedScript {
     }
 
     /**
-     * 本体の拡張（```tex の数式・コードの色分け）を今のエンジンに一度だけ use() する。
+     * 本体の拡張（```tex の数式・コードの色分け・GitHub Alerts・脚注）を今のエンジンに一度だけ use() する。
      * プラグインより先に通すので、同じコードブロックを扱うプラグインがあればそちらが勝つ。
      */
     static applyCore() {
         if (this._coreApplied || !globalThis.marked?.marked) return;
-        globalThis.marked.marked.use(codeHighlightExtension(), texExtension());
+        globalThis.marked.marked.use(codeHighlightExtension(), texExtension(), alertsExtension(), footnotesExtension());
         this._coreApplied = true;
     }
 

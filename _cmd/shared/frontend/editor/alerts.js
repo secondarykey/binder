@@ -1,11 +1,10 @@
 /**
  * 囲み（GitHub Alerts の > [!NOTE] など）を入れる。
  *
- * 書き方は GitHub Alerts プラグイン（plugins/marked/github-alerts.js）と同じ。
- * プラグインが無いと普通の引用として表示されるため、メニューはプラグインが効いているときだけ出す。
+ * 描くのは本体（editor/engines/Alerts.js。同梱のプラグイン github-alerts.js と同じ書き方）。
  */
 
-// 囲みの種類（プラグインの alertTypes と同じ順・同じアイコン）
+// 囲みの種類（engines/Alerts.js と同じ順・同じアイコン）
 export const ALERT_TYPES = [
   { type: 'NOTE', icon: 'ℹ️' },
   { type: 'TIP', icon: '💡' },
@@ -13,18 +12,6 @@ export const ALERT_TYPES = [
   { type: 'WARNING', icon: '⚠️' },
   { type: 'CAUTION', icon: '🛑' },
 ];
-
-/**
- * GitHub Alerts プラグインが効いているかを返す。
- * ファイル名（github-alerts）か、プラグインの名前（@plugin-name: GitHub Alerts）で見分ける。
- *
- * @param {object} status - Marked.getPluginStatus() の結果
- * @returns {boolean}
- */
-export function hasAlertsPlugin(status) {
-  return Object.entries(status || {}).some(([name, s]) =>
-    s?.applied && (name === 'github-alerts' || s.meta?.name === 'GitHub Alerts'));
-}
 
 /**
  * 選んでいる範囲（start〜end）に入れる囲みの文字列を返す。
