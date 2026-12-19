@@ -269,6 +269,31 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 - `innerHTML = data.svg` のあとに `data.bindFunctions?.(elm)` を呼ぶ。
 - 公開・ダウンロードで保存する SVG は、`bindFunctions` のあとの DOM から取り直す必要がある。
   保存先が DOM を持たない場面（あれば）では HTML ラベルは使えない。
+- URL で `mermaid-max` を指定した人に HTML ラベルを使わせる場合も同じ。入れているのは `useEditorPreview.js`・
+  `inline-mermaid.js`・`HTMLFrame.jsx`、SVG を書き出すのは `useEditorDownloads.js`。
+
+#### HTML ラベルを有効にしたときの描き比べ（2026-12-20）
+
+13 の見た目のまま描く方針（`{ startOnLoad: false }`）で、`mermaid-max` 13.0.0 に `htmlLabels: true` を足した場合と
+足さない場合を、39 個の図で描き比べた（Windows の Edge ヘッドレス。`bindFunctions` を呼んでから測った）。
+
+- **HTML ラベルは flowchart だけでなく、ほぼすべての図に効く**。sequence・class・state・ER・pie・mindmap・
+  timeline・kanban・swimlane も、文字が `<text>` から `<foreignObject>` になる。変わらないのは gitGraph・
+  fa アイコン（未登録で文字のまま）・数式（もとから別の描き方）だけ。gantt は一部だけ。
+- **配色・フォント（Arimo）・文字の大きさ・配置・線の引き回しは同じ**。ノードの幅もほぼ同じ（数 px）。
+- **高さが少し伸びる**。行の高さが違うため、箱が少し高くなり、図全体で 5〜45px（1〜11%）高くなる
+  （例: flowchart 基本 261x620 → 261x648、class 注記つき 158x400 → 158x445、sequence 450x345 → 450x370）。
+  幅は flowchart HTML タグ（タグが文字で出なくなって 790 → 774）のほかは同じ。
+- `<span style=…>` `<div>` はタグとして描かれる（無いとタグごと文字で出る）。
+- `render()` が返す SVG の文字列は約 1.5 倍になる（例: 5.1KB → 8.0KB）。
+- **プラグインの入っていない 13（`mermaid.min.js`・`mermaid.esm.min.mjs`）に `htmlLabels: true` を渡すと、
+  すべての図に `CONFIG_REMOVED_KEY` の警告が付く**（描画は変わらない）。渡すのは `mermaid-max` のときだけにする必要がある。
+  `mermaid-max` と素の 13 は書き出している関数の名前が同じなので、見分け方は別に決める
+  （例: 一度描いて警告を見る）。今の Binder は mermaid の `warnings` を表示していないので、利用者には見えない。
+- `mermaid-max` で `htmlLabels` を渡さないときは、`<span>` などはタグごと文字で出るが `HTML_NOT_RENDERED` の警告は付かない。
+
+見た目の差は小さいが、版によって図の高さが変わるので、HTML ラベルを有効にするなら `DefaultOpts13` を外した版
+（6419400e の版）と一緒に出す。
 
 ### 5. エラー表示
 
