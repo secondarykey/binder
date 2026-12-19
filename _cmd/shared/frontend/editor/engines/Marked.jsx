@@ -35,6 +35,11 @@ function htmlEscape(str) {
         .replace(/'/g, '&#39;');
 }
 
+/** marked の本体らしいもの（marked と Lexer を持つ。ESM の名前空間・UMD の globalThis.marked）なら true */
+function isMarked(m) {
+    return !!m && typeof m.marked === 'function' && typeof m.Lexer === 'function';
+}
+
 /**
  * marked.js を利用するクラス
  *
@@ -171,17 +176,26 @@ class MarkedScript {
         delete globalThis.marked;
         MarkedScript._markEngineSwapped();
         try {
-            var m = await Scripter.import(url);
-            globalThis.marked = m;
-            return true;
-        } catch (esmErr) {
-            try {
-                await Scripter.loadScript(url, Name);
+            const m = await Scripter.import(url);
+            if (isMarked(m)) {
+                globalThis.marked = m;
                 return true;
-            } catch (umdErr) {
-                return false;
             }
+            // UMD（marked.umd.js・15 までの marked.min.js）も import() 自体は通るが、export が無い。
+            // 実行されたときに globalThis.marked に入っていればそれを使う。
+            // 同じ URL の import() は 2 回目から実行されないので、入っていなければ <script> で読み直す
+            if (isMarked(globalThis.marked)) return true;
+        } catch (esmErr) {
+            // ESM として読めない。下で <script> として読む
         }
+        delete globalThis.marked;
+        try {
+            if (isMarked(await Scripter.loadScript(url, Name))) return true;
+        } catch (umdErr) {
+            // 読めなかった
+        }
+        delete globalThis.marked;
+        return false;
     }
 
     /**
