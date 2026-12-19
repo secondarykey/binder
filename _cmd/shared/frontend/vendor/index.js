@@ -1,6 +1,10 @@
 // 同梱している marked / mermaid（Binder と Binder Lite で共通）。
 // 実体はこのディレクトリの 1 組だけ。差し替えるときはファイルと下のバージョンを一緒に更新する
 // （手順は _docs/marked-migration.md と _docs/mermaid12-migration.md）。
+//
+// 数式（```tex）の Temml v0.14.1 もここに置くが、URL ではなく editor/engines/Tex.js が
+// import する（数式のあるノートを描くときに読む）。temml.min.mjs は dist/temml.min.js の
+// 末尾に `export default temml;` を足しただけのもの、Temml-Local.css は dist のまま。
 import markedVendorUrl from './marked.min.js?url'
 import mermaidVendorUrl from './mermaid.min.js?url'
 

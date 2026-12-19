@@ -9,9 +9,12 @@ export const mermaidKnownKeywords = [
   'kanban', 'architecture-beta', 'requirementDiagram',
   'C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment',
   'zenuml', 'radar-beta', 'treemap-beta', 'treeView-beta', 'wardley-beta',
-  'ishikawa', 'venn',
+  // venn は mermaid 12 までは venn-beta でしか書けない（13 で venn も通る）
+  'ishikawa', 'venn-beta',
   // mermaid 11.15/11.16 で追加
   'eventmodeling', 'cynefin-beta',
+  'swimlane-beta',
+  'railroad-ebnf-beta', 'railroad-abnf-beta', 'railroad-peg-beta', 'railroad-beta',
   // mermaid 12 で追加
   'usecase-beta', 'agentflow-beta',
 ];
@@ -48,9 +51,18 @@ const mermaidI18nMap = {
   'treeView-beta':      'autocomplete.mermaid.treeView',
   'wardley-beta':       'autocomplete.mermaid.wardley',
   'ishikawa':           'autocomplete.mermaid.ishikawa',
-  'venn':               'autocomplete.mermaid.venn',
+  'venn-beta':          'autocomplete.mermaid.venn',
   'eventmodeling':      'autocomplete.mermaid.eventmodeling',
   'cynefin-beta':       'autocomplete.mermaid.cynefin',
+  'swimlane-beta':      'autocomplete.mermaid.swimlane',
+  'railroad-ebnf-beta': 'autocomplete.mermaid.railroadEbnf',
+  'railroad-abnf-beta': 'autocomplete.mermaid.railroadAbnf',
+  'railroad-peg-beta':  'autocomplete.mermaid.railroadPeg',
+  'railroad-beta':      'autocomplete.mermaid.railroad',
+  // mermaid 13 で -beta 無しでも書ける名前（getRegisteredDiagramsMetadata() の id と同じ）
+  'venn':               'autocomplete.mermaid.venn',
+  'swimlane':           'autocomplete.mermaid.swimlane',
+  'railroad':           'autocomplete.mermaid.railroad',
   'usecase-beta':       'autocomplete.mermaid.usecase',
   'agentflow-beta':     'autocomplete.mermaid.agentflow',
 };

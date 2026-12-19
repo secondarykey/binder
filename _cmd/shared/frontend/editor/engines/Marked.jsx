@@ -1,5 +1,6 @@
 import Scripter from "./Scripter";
 import { parsePluginMeta, parseVersion, satisfiesRange, pluginCompatStatus, shouldApply } from "../pluginMeta";
+import { texExtension, hasTexFence, loadTemml } from "./Tex";
 
 const Name = "marked"
 
@@ -58,6 +59,8 @@ class MarkedScript {
     // ウォームアップ（先読み）と初回 parse() が並行しても、同じ初期化を共有して
     // エンジンを二重ロードしないようにする。
     static _initPromise = null;
+    // 本体の拡張（数式など。applyCore）を今のエンジンに use() したか
+    static _coreApplied = false;
 
     /**
      * ベンダー JS の URL を設定する（アプリ起動時に一度呼ぶ）
@@ -106,6 +109,29 @@ class MarkedScript {
     static _markEngineSwapped() {
         this._pluginsApplied = false;
         this._pluginStatus = {};
+        this._coreApplied = false;
+    }
+
+    /**
+     * 本体の拡張（```tex の数式）を今のエンジンに一度だけ use() する。
+     * プラグインより先に通すので、同じコードブロックを扱うプラグインがあればそちらが勝つ。
+     */
+    static applyCore() {
+        if (this._coreApplied || !globalThis.marked?.marked) return;
+        globalThis.marked.marked.use(texExtension());
+        this._coreApplied = true;
+    }
+
+    /**
+     * parse の前に、エンジンと（数式があれば）Temml の読み込みを待つ。
+     * Temml を読めなかったときは、数式をコードブロックのまま出す。
+     */
+    static async _prepare(txt) {
+        await Promise.all([
+            this.isExists() ? null : this.ensureInit(),
+            hasTexFence(txt) ? loadTemml().catch((err) => console.warn("[Binder] Temml load failed:", err)) : null,
+        ]);
+        this.applyCore();
     }
 
     static reset() {
@@ -129,6 +155,7 @@ class MarkedScript {
         MarkedScript._markEngineSwapped();
         var m = await Scripter.import(MarkedScript._vendorUrl);
         globalThis.marked = m;
+        MarkedScript.applyCore();
     }
 
     /**
@@ -446,6 +473,9 @@ class MarkedScript {
         const info = markedInfo || this._markedInfo || {};
         this.installBinderContext(info);
 
+        // 本体の拡張はプラグインの有無に関わらず、プラグインより先に通す
+        this.applyCore();
+
         if (!plugins || plugins.length === 0) return;
 
         console.debug(`[Binder] Applying ${plugins.length} plugin(s) for marked ${info.version || info.major || '?'}`);
@@ -479,26 +509,8 @@ class MarkedScript {
     }
 
     static async parse(txt) {
-        return new Promise((res, rej) => {
-            var func = function() {
-                try {
-                    var rtn = marked.marked(txt);
-                    res(rtn)
-                } catch (err) {
-                    rej(err);
-                }
-            }
-
-            if (this.isExists()) {
-                func();
-            } else {
-                this.ensureInit().then(() => {
-                    func();
-                }).catch((err) => {
-                    rej(err);
-                })
-            }
-        })
+        await this._prepare(txt);
+        return marked.marked(txt);
     }
 
     /**
@@ -508,34 +520,21 @@ class MarkedScript {
      * marked でレンダリングする。プレビューのスクロール同期に利用する。
      */
     static async parseWithSourceLines(txt) {
-        return new Promise((res, rej) => {
-            const func = () => {
-                try {
-                    const topTokens = marked.Lexer.lex(txt);
-                    const parts = [];
-                    let currentLine = 1;
+        await this._prepare(txt);
 
-                    for (const token of topTokens) {
-                        if (token.type !== 'space') {
-                            parts.push(`<!-- binder-line:${currentLine} -->\n`);
-                        }
-                        parts.push(token.raw);
-                        currentLine += (token.raw.match(/\n/g) || []).length;
-                    }
+        const topTokens = marked.Lexer.lex(txt);
+        const parts = [];
+        let currentLine = 1;
 
-                    const annotated = parts.join('');
-                    res(marked.marked(annotated));
-                } catch (err) {
-                    rej(err);
-                }
-            };
-
-            if (this.isExists()) {
-                func();
-            } else {
-                this.ensureInit().then(func).catch(rej);
+        for (const token of topTokens) {
+            if (token.type !== 'space') {
+                parts.push(`<!-- binder-line:${currentLine} -->\n`);
             }
-        });
+            parts.push(token.raw);
+            currentLine += (token.raw.match(/\n/g) || []).length;
+        }
+
+        return marked.marked(parts.join(''));
     }
 }
 

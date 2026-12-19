@@ -1,0 +1,275 @@
+# mermaid 13 移行計画
+
+同梱 mermaid を 12 系から 13 系へ更新するための調査結果と計画をまとめる。
+
+このファイルの位置づけ: **これから実装する計画**（まだ何も実装していない）。実装が進んだら各段階に
+実装済み印を付け、完了後は履歴として残す（`_docs/mermaid12-migration.md` と同じ扱い）。
+
+作成時点の状態（2026-12-19）: 同梱 mermaid **12.1.0**、アプリバージョン **0.21.0**。
+mermaid 13.0.0 は 2026-12-16 にリリースされた。12 系の最新は 12.4.1（2026-12-01）。
+
+## 結論
+
+- 13 は作り直し（リリースノートの言葉で「ground-up rewrite」）で、描画の中身がほぼ全部入れ替わった。
+  12 のときのように **`initialize` の値で前の見た目に戻すことはできない**。配色・フォント・折り返しは
+  ほぼ戻せるが、**配置（レイアウトエンジン）と線の引き方は戻せない**。
+- 同梱の `mermaid.min.js` だけでは、12 で使えた **HTML ラベル・数式・アイコン・手描き風・ELK・
+  click コールバック** が使えなくなる。全部入りの `@mermaid-js/mermaid-max` には 1 ファイルの版が無く、
+  今の「esbuild で IIFE にまとめ直して同梱する」やり方がそのままでは使えない。
+- よって **同梱版は当面 12 系のまま**にする。13 は 13.0.x のパッチが出てから、下の「段階」で進める。
+- 見た目が変わることは避けられないので、移行するならリリースノートで「図の見た目が変わる」と明記する。
+  変えたくない人のために、12 の CDN URL を指定する逃げ道を案内する（12 のときと同じ形）。
+
+## 13.0.0 の破壊的変更（Binder に関係するもの）
+
+資料: https://github.com/mermaid-js/mermaid/releases 、移行ガイド
+（リポジトリの `packages/docs/config/migration.md` と、さらに詳しい `v13/docs/MIGRATION.md`）。
+13.0.0 の変更履歴は GitHub のリリース本文の上限を超えたため `packages/mermaid/CHANGELOG.md` にだけある。
+
+### 見た目
+
+1. **テーマの名前が変わった**。13 の `default` / `dark` は新しいテーマで、12 までの `default` / `dark` は
+   **`classic` / `classic-dark`** という名前になった。`theme: 'auto'`（`prefers-color-scheme` に従う）が増えた。
+2. **`look` が廃止**。指定は無視され `LOOK_REMOVED` の警告が出る。neo / classic の形はテーマが決める。
+   `look: handDrawn` は手描き風プラグインが要る。
+3. **dagre が無くなり、新しいレイアウトエンジン `layered` になった**。`layout: 'dagre'` は黙って `layered` になる。
+   既定のレイアウトも 12 の ELK ではなく `layered`（12.4.0 で beta として入ったエンジン）。
+4. **`flowchart.curve` の既定が `basis` から `rounded`**（直線と角丸）になった。
+5. **フォントの既定が `Arimo, Arial, "Liberation Sans", Helvetica, sans-serif`** になった
+   （12 は `"trebuchet ms", verdana, arial, sans-serif`）。文字幅は canvas で測る。
+6. **ラベルが SVG の `<text>` になった**（12 の flowchart は既定で HTML ラベル＝`<foreignObject>`）。
+   `<b>` `<i>` `<u>` `<s>` `<sub>` `<sup>` `<br>` とリンクは SVG で描く。**それ以外のタグ（`<span>` `<div>` `<table>` など）は
+   タグごと文字で出る**（`HTML_NOT_RENDERED`）。
+7. **Markdown はバッククォートで囲んだラベル（`` "`…`" ``）だけ読む**。それ以外は文字のまま（`MARKDOWN_NOT_READ`）。
+   state / requirement / mindmap / ER / kanban / architecture は例外で今までどおり読む。class は読まなくなった。
+
+### 機能（同梱の `mermaid.min.js` から外れたもの）
+
+`mermaid.min.js`（1 ファイルの版）には図の種類は全部入っているが、次はプラグインに分かれて入っていない。
+使っている図は描けるが、その部分は警告付きで飛ばされる。
+
+| 12 の機能 | 13 で要るもの | 入っていないときの警告 |
+|---|---|---|
+| HTML ラベル（`htmlLabels`） | `@mermaid-js/plugin-html-labels` | `HTML_NOT_RENDERED` |
+| 数式 `$$…$$`（12 は KaTeX、13 は MathJax） | `@mermaid-js/plugin-math` | `MATH_NOT_RENDERED` |
+| `fa:fa-…` のアイコン | `@mermaid-js/plugin-icons` ＋ アイコンパックの登録（`registerIconPacks`） | `ICON_NOT_RENDERED` |
+| 手描き風（`look: handDrawn`） | `@mermaid-js/plugin-hand-drawn` | `LOOK_REMOVED` |
+| ELK（`layout: elk`） | `@mermaid-js/layout-elk` | `ELK_NOT_INSTALLED`（`layered` で描く） |
+| `click A callback` | `@mermaid-js/plugin-interactions` ＋ `securityLevel: 'loose'` | `CALLBACK_IGNORED` |
+
+`@mermaid-js/mermaid-max` はこれを全部登録済みにした版。ただし **配布物は ESM（`mermaid-max.esm.min.mjs`）と
+遅延読み込みの `chunks/`（約 190 ファイル、.mjs だけで約 6MB。数式 1.8MB・ELK 1.5MB を含む）だけ**で、
+`mermaid.min.js` のような 1 ファイルの版は無い。HTML ラベルは入っているが既定でオフ
+（`initialize({ htmlLabels: true })` が要る。図の中からはオンにできない）。
+
+### 図の中の設定
+
+- frontmatter と `%%{init}%%` で設定できるキーが限られた。知らないキーは `CONFIG_UNKNOWN_KEY`、
+  消えたキーは `CONFIG_REMOVED_KEY`、`initialize` でしか設定できないキー（`securityLevel` など）は
+  `CONFIG_SECURE_KEY` の警告付きで捨てられる。
+- **`themeCSS` は廃止**（`dompurifyConfig` も）。SVG の中の id・`<marker>`・`.label-container`・`<style>` を
+  狙った CSS は、残ったクラス名と `--mermaid-*` の CSS 変数に移す必要がある。
+
+### API
+
+Binder が使っている `initialize` / `detectType` / `getRegisteredDiagramsMetadata` / `parse` / `render` は
+すべて残っている（`_cmd/shared/frontend/editor/engines/Mermaid.jsx`）。
+
+- `mermaid.mermaidAPI` は削除（Binder は未使用）。`getConfig` / `setConfig` / `reset` は代わりが無い（未使用）。
+- **エラーは `MermaidError`** になった。`code`（`SYNTAX` / `UNSUPPORTED_DIAGRAM` / `LIMIT` など）・`line`・`column` を持つ。
+  **`message` は複数行のコード枠**（`Error at line 2, column 9: …` ＋ 該当行 ＋ `^^^`）。一行の要約は `shortMessage`。
+  12 の `UnknownDiagramError` も `MermaidError { code: 'UNSUPPORTED_DIAGRAM' }` になった。
+- `render()` の結果に `warnings`（上の警告コード）と `bindFunctions` が増えた。
+  **HTML ラベル・click コールバックを使うときは、SVG を DOM に入れたあとで `bindFunctions(el)` を呼ばないと出ない**（下の描画確認を参照）。
+- `render()` はエラー画像をページに描かなくなった（例外を投げるだけ）。
+- 動作環境は **ES2022 以上**（12 は ES2024）。12 で心配していた古い WebKit の問題は軽くなる。
+
+## 描画確認の結果（2026-12-19、Windows の Edge ヘッドレス）
+
+12.1.0（今の同梱版）と 13.0.0 で同じ図（30 個）を描き、viewBox・ノードの塗り・フォント・警告・エラーと
+スクリーンショットを比べた。13 は次の 4 通りで描いた。
+
+- **13 / 今の設定**: 今の `DefaultOpts` のまま、`mermaid.min.js`
+- **13 / 互換案**: `mermaid.min.js` に下の「互換案の設定」
+- **max / 互換案**: `mermaid-max` に互換案の設定
+- **max / 互換案 ＋ HTML ラベル**: 上に `htmlLabels: true` を足したもの
+
+互換案の設定:
+
+```js
+{
+  startOnLoad: false,
+  theme: 'classic',
+  layout: 'dagre',
+  fontFamily: '"trebuchet ms", verdana, arial, sans-serif',
+  themeVariables: { fontFamily: '"trebuchet ms", verdana, arial, sans-serif' },
+  flowchart: { minNodeWidth: 0, wrappingWidth: 200, curve: 'basis' },
+  state: { minNodeWidth: 0, wrappingWidth: 200 },
+  swimlane: { layout: 'swimlane' },
+}
+```
+
+### 見た目
+
+| 図 | 13 / 今の設定 | 13 / 互換案 |
+|---|---|---|
+| flowchart（基本・subgraph・長いラベル） | 新しいテーマ（青紫の太線・影）。配置も変わる | 配色・フォント・折り返しは 12 とほぼ同じ。**配置と線の引き回しは違う**（分岐の左右、ラベルの位置、ラベルに枠が付く） |
+| sequence / class / state / ER | 新しいテーマ（class・ER はピンクと水色） | 配色は 12 と同じ。大きさが少し違う（ER は 146x374 → 181x441） |
+| gantt / pie / gitGraph / timeline | ほぼ同じ | ほぼ同じ |
+| mindmap | 新しいテーマ（白地に色枠） | 12 と同じ配色。配置が詰まる |
+| swimlane（`swimlane-beta`） | 描ける | 描ける |
+| `%%{init}%%` の `theme: forest` | 配色は 12 と同じ | 同じ |
+| スタイルテンプレートの `theme: dark` | **13 の新しい dark**（紺色）になる | 同じ（図側の指定が `initialize` より優先されるため、互換案では戻らない） |
+| スタイルテンプレートの `theme: classic-dark` | — | 12 の dark と同じ配色 |
+| スタイルテンプレートの `themeVariables` | 効く | 効く |
+| スタイルテンプレートの `themeCSS` | **効かない**（`CONFIG_REMOVED_KEY`） | 同じ |
+| `theme: redux-color` など 12 の新テーマ | 効く（`look: neo` は無視） | 同じ |
+
+viewBox は互換案でもどの図も一致しなかった（例: flowchart 基本 199x587 → 239x533、ER 146x374 → 181x441）。
+
+### 機能
+
+| 図 | 12.1.0 | 13 `mermaid.min.js` | 13 `mermaid-max` |
+|---|---|---|---|
+| `<br>` `<b>` `<i>` | 描ける | 描ける | 描ける |
+| `<span style=…>` `<div>` | 描ける | **タグごと文字で出る** | `htmlLabels: true` ＋ `bindFunctions` で描ける（12 と同じ見た目） |
+| バッククォート無しの `**太字**`（flowchart） | 文字のまま | 文字のまま | 文字のまま |
+| state の `**太字**` | 太字 | 太字 | 太字 |
+| 数式 `$$\frac{1}{2}$$` | 描ける | **文字で出る** | 描ける |
+| `fa:fa-car` | 描ける（ページに Font Awesome の CSS があれば） | 文字で出る | アイコンパックを登録しないと文字で出る |
+| `look: handDrawn` | 手描き風 | 普通の線 | 手描き風 |
+| `layout: elk` | ELK | `layered` で描く | ELK |
+| `click A "URL"` | リンク | リンク | リンク |
+| `click A callback` | 既定の `securityLevel`（strict）なので動かない | 無視 | `securityLevel: 'loose'` でだけ動く |
+
+**`mermaid-max` で `htmlLabels: true` にすると、`render()` が返す SVG の文字列にはラベルが入っていない**。
+SVG を DOM に入れて `bindFunctions(el)` を呼んだときに初めて `<foreignObject>` が入る。
+Binder は `elm.innerHTML = data.svg` で入れるだけなので（`useEditorPreview.js`・`inline-mermaid.js`・`HTMLFrame.jsx`）、
+そのままでは **ラベルの無い図** になる。公開やダウンロードで SVG の文字列を保存している箇所も同じ。
+
+### 図の種類
+
+12.1.0・12.4.1・13.0.0 の `mermaid.min.js` で、キーワードを `detectType` に通し、いくつかは実際に描いた。
+
+**`-beta` が外れた**（13）。次の図は `-beta` 無しのキーワードで書けるようになった。`-beta` 付きも別名として
+そのまま使え、描画結果は同じ。13 の資料からは「beta（構文が後方互換無しに変わりうる）」の注意書きが消えた
+（12.4.1 の資料にはまだある）。
+
+| 図 | 12 で書けたキーワード | 13 で増えたキーワード |
+|---|---|---|
+| tree view | `treeView-beta` | `treeView` |
+| venn | `venn-beta` | `venn` |
+| radar | `radar-beta` | `radar` |
+| wardley | `wardley-beta` | `wardley` |
+| cynefin | `cynefin-beta` | `cynefin` |
+| use case | `usecase-beta` | `usecase` |
+| swimlane | `swimlane-beta` | `swimlane` |
+| railroad | `railroad-beta`・`railroad-ebnf-beta`・`railroad-abnf-beta`・`railroad-peg-beta` | `-beta` 無しの 4 つ |
+| agentflow | `agentflow-beta` | （`agentflow` は 12.4.0 から） |
+
+architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1.0 ですでに `-beta` 無しで通っていた。
+
+**13 で増えた図**（12.4.1 では描けない）:
+- **JSON / YAML**（`json` / `yaml`、別名 `json-beta` / `yaml-beta`）: JSON や YAML の中身を木の形で描く。
+  これは 13 の資料でもまだ beta と書かれている。
+- **ZenUML**（`zenuml`）: 12 までは外部プラグイン（`@mermaid-js/mermaid-zenuml`）だったものが組み込みになった。
+- **`c4-beta`**: 12 の C4（`C4Context` など）とは別の、新しい C4 の書き方。
+
+**12.2〜12.4.1 では図の種類は増えていない**。キーワードの変化は 12.4.0 の `agentflow` だけ。
+ほかは swimlane の改善、BPMN の形（flowchart のノードの形）、`layered` レイアウト（12.4.0 で beta として追加。
+13 の既定のエンジンの元）など。
+
+**Binder の補完候補で漏れていたもの**（12.1.0 の同梱版の時点。この調査のあとで直した）:
+- 候補の一覧（`mermaid-candidates.js`）の `'venn'` は 12.1.0 では `detectType` を通らない。
+  `getDiagramTypes()` が通らない候補を外すので、venn が補完に出ていなかった → `'venn-beta'` に直した。
+- swimlane（`swimlane-beta`）と railroad（`railroad-*-beta`）は一覧に無かった。`getRegisteredDiagramsMetadata()` の id
+  （`swimlane`・`railroad`）は `-beta` が無いので 12 では通らず、補完に出ていなかった → `-beta` 付きを一覧に足した。
+- 13 では `-beta` 付きも通るので、今の一覧はそのまま使える。ただし `getRegisteredDiagramsMetadata()` の id
+  （`venn`・`swimlane`・`treeView` など）も通るようになり、同じ図が `-beta` 付きと無しの 2 つ出る。
+  どちらを出すかは、読み込んだ版に合わせて決める必要がある（ラベルは両方に付けてある）。
+
+### エラー
+
+- 構文エラーの文言が変わる（12: `Parse error on line 2: … Expecting 'AMP', …` → 13: `Error at line 2, column 9: Expected a node id, got \`-->\`; …`）。
+  13 の方が分かりやすい。`message` は 4 行のコード枠なので、一行で出すところは `shortMessage` を使う。
+
+### 速さと大きさ
+
+| | 12.1.0 | 13 `mermaid.min.js` | 13 `mermaid-max` |
+|---|---|---|---|
+| 本体 | 5.3MB（ELK を含む） | **2.6MB** | 入口 39KB ＋ 遅延読み込みの chunks |
+| 27 個の図を描いた合計時間 | 926ms | **約 110ms** | 約 270〜450ms（初回にプラグインを読むため） |
+| 27 個の SVG の合計 | 455KB | **約 80KB** | 約 100〜140KB |
+
+## 移行するときに Binder でやること
+
+### 1. 同梱の形を決める
+
+| 案 | 内容 | 長所 | 短所 |
+|---|---|---|---|
+| A | `mermaid.min.js`（1 ファイル）をそのまま同梱 | 今の作りのまま。小さい | HTML ラベル・数式・アイコン・手描き風・ELK が使えなくなる |
+| B | `mermaid-max` の ESM と `chunks/` を同梱 | 12 の機能がほぼ全部残る | 約 190 ファイルを vendor に置く形に変える。Vite で `chunks/` をどう配るか（`public/` か、npm の依存にして Vite に分けさせるか）を決める |
+| C | `mermaid-base` ＋ 使う図とプラグインだけを esbuild でまとめる | 必要な分だけ。1 ファイルにもできる | 組み合わせを自分で管理する。プラグインの中の遅延読み込みが 1 ファイルにまとまるかは未確認 |
+
+数式は Binder 本体でも Temml で描いている（```` ```tex ````）。mermaid の中の数式（MathJax、1.8MB）まで要るかは別に決める。
+
+### 2. `DefaultOpts` を 13 向けに書き換える
+
+- `theme: 'default'` → `'classic'`。`look` は消す（警告が出るだけだが、毎回出る）。
+- `flowchart.curve: 'basis'`、`fontFamily` を 12 の値にする（上の互換案）。
+- 12 / 13 のどちらが読まれても動くようにする必要がある（CDN URL で 12 を指定したユーザ）。
+  12 は `theme: 'classic'` を知らないので、読み込んだ版（`mermaid.version` など）を見て渡す値を変える。
+
+### 3. スタイルテンプレートのテーマ名
+
+ユーザのスタイルテンプレートの `"theme": "dark"` / `"default"` は、13 では新しいテーマになる。
+`getStylePrefix()` は Binder が前に付けているので、ここで `default` → `classic`、`dark` → `classic-dark` に
+読み替えることはできる（ノート本文に書いた `%%{init}%%` や frontmatter は読み替えない）。
+読み替えるかどうか（13 の新テーマを使いたい人が `default` と書けなくなる）は決めていない。
+`themeCSS` を使っているテンプレートは効かなくなるので、リリースノートで知らせる。
+
+### 4. SVG の入れ方（案 B・C で HTML ラベルを使う場合）
+
+- `innerHTML = data.svg` のあとに `data.bindFunctions?.(elm)` を呼ぶ。
+- 公開・ダウンロードで保存する SVG は、`bindFunctions` のあとの DOM から取り直す必要がある。
+  保存先が DOM を持たない場面（あれば）では HTML ラベルは使えない。
+
+### 5. エラー表示
+
+- `preview-run.js` などで `err.message` を出しているところは、`err.shortMessage ?? err.message` にするか、
+  複数行のまま整形して出すかを決める（行番号と `^^^` が出るのは 13 の良いところ）。
+
+### 6. その他
+
+- `getStylePrefix()` が返す前置きは `%%%%{init:…}%%%%`（`%` が 4 つ）になっている。12・13 とも
+  そのまま効いたが、意図した形（`%%{init:…}%%`）かどうかは別に確認する。
+- 補完候補で同じ図が `-beta` 付きと無しの 2 つ出るのを、読み込んだ版に合わせて 1 つにする（上の「図の種類」）。
+  JSON / YAML / `c4-beta` を候補に足すか決める。
+- `THIRD_PARTY_LICENSES` の KaTeX・elkjs・DOMPurify などの項を、同梱する形（案 A〜C）に合わせて直す。
+  `mermaid-max` は `THIRD_PARTY_NOTICES` を同梱している。
+
+## 段階
+
+| 段階 | 内容 | 状態 |
+|---|---|---|
+| 0 | 13.0.x のパッチが出るまで待つ。その間に同梱版を 12.4.x に上げるかを決める（12.4.x を今の `DefaultOpts` で描き、12.1.0 と見た目が変わらないことを確認する。12.4.0 で入った `layout: layered` を試すと、13 の配置を前もって見られる） | 未着手 |
+| 1 | 同梱の形（案 A〜C）を決める | 未着手 |
+| 2 | `DefaultOpts` を 12 / 13 の両方で動くように書き換え、スタイルテンプレートのテーマ名の扱いを決める | 未着手 |
+| 3 | 同梱版を差し替え、上の描画確認をやり直す。`task dev` で目視、macOS / Linux で確認 | 未着手 |
+| 4 | リリースノートを書く | 未着手 |
+
+## リリースノートの下書き（移行するとき）
+
+- 同梱の mermaid を 12 から 13 に更新しました。**図の見た目（配置・線・テーマ）が変わります。**
+  色とフォントはできるだけ今までに合わせていますが、配置は同じになりません。
+- ラベルの中の `<span>` `<div>` などの HTML はそのまま文字で表示されます（`<br>` `<b>` `<i>` などは使えます）。（案 A の場合）
+- 数式・Font Awesome のアイコン・手描き風・ELK レイアウトは使えなくなります。（案 A の場合）
+- スタイルテンプレートの `themeCSS` は効かなくなります。
+- 描画が速くなり、エラーの表示に行と列が出るようになります。
+- 今までの見た目で描きたい場合は、バインダー設定の Mermaid URL に次を設定してください。
+  ```
+  https://cdn.jsdelivr.net/npm/mermaid@12.1.0/dist/mermaid.esm.min.mjs
+  ```
+  - 版まで指定してください。`@latest` や版の無い URL は 13 が読み込まれます（2026-12-16 から）。
+  - この設定はバインダー（`binder.json`）に保存されるため、同じバインダーを使う全員に効きます。
+  - CDN から読み込むため、オフラインでは使えません。読み込めない場合は同梱版で描かれます。

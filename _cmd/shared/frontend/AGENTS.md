@@ -27,6 +27,7 @@ _cmd/shared/frontend/editor/
   engines/
     Scripter.jsx       ESM/UMD 動的読み込みユーティリティ
     Marked.jsx         marked.js ラッパー
+    Tex.js             ```tex の数式を MathML にする marked の拡張（Temml）。テストは Binder 側の src/__tests__/tex.test.jsx
     Mermaid.jsx        mermaid.js ラッパー
 _cmd/shared/frontend/licenses.js
                        ライセンス文（ルートの LICENSE / THIRD_PARTY_LICENSES を ?raw で取り込む）
@@ -171,6 +172,30 @@ Binder は追加で CDN 対応の `init()` を main.jsx で上書きする。
 読み込みは `ensureInit()`（Marked・Mermaid とも）を通す。読み込み中の呼び出しは同じ読み込みを待つ（本体を二重に読まない）。
 Mermaid は `reset()` のたびに番号（`getEpoch()`）を進め、読み込み中に `reset()` されたらその結果を使わない。
 読んだときの URL は `getRequestedUrl()`（Binder が同じバインダーを開き直したときに、読み直すかを決める）。
+
+## 数式（engines/Tex.js）
+
+` ```tex ` / ` ```latex ` / ` ```math ` のコードブロックを、同梱の Temml（`vendor/temml.min.mjs`）で MathML にする。Binder・Lite 共通。
+`$...$` は「$100 と $200」のような普通の文章を巻き込むので扱わない。
+
+- 本体の拡張として `Marked.applyCore()` が今のエンジンに一度だけ `use()` する（`init()` の後と `applyPlugins()` の先頭。
+  エンジンを差し替えたら `_markEngineSwapped()` で付け直す）。プラグインより先に通すので、同じコードブロックを扱うプラグインがあればそちらが勝つ
+- Temml（167KB）は別のチャンク。`parse()` / `parseWithSourceLines()` が本文に数式の囲みを見つけたときだけ読み込みを待つ。
+  読めなかったら数式はコードブロックのまま出る
+- 出力は `div.binder-tex > math`。書きかけは例外にせず Temml の赤字のエラー（`span.temml-error`）を出す。
+  `\href` などは Temml の `trust` が無いのでリンクにならない
+- Chromium の MathML は列の揃え（`columnalign`）などの属性を見ないので、Temml の CSS（`vendor/Temml-Local.css` から
+  `@font-face` とコメントを除いたもの）を、数式があるときだけ本文の先頭に `<style id="binder-tex-style">` で 1 つ付ける。
+  プレビューにも公開した HTML にも効く。フォント（Temml.woff2）は同梱しないので `\mathscr` とプライムは OS のフォントになる
+- ノートは Go のテンプレートとして展開してから marked に通すので、TeX に `{{` を書くとテンプレートのエラーになる。`{ {` と空ける
+- vitest は CSS を空として読むので、`vitest.config.js` の `test.css.include` で Temml の CSS だけ中身を読ませている
+- Temml は marked・mermaid と違い、外部（CDN）から読み込めない。2026-12-17 に「今は付けない」と決めた。
+  marked・mermaid の外部読み込みは、版で出力が黙って変わるのを、アプリを下げずにバインダーごとに前の版へ戻すため
+  （mermaid 12 では 11.16.0 へ戻す手順を案内した）と、同梱前の新しい版を試すためにある。
+  数式の出力は mermaid のレイアウトほど変わらず、固定したい場面が少ない。Temml を上げて出力が変わって困る場面が出たら足す
+  （後から足しても今のバインダー・設定は壊れない）。足すときに要るもの:
+  `binder.json` の URL の項目とバインダー設定のスクリプトのタブの欄、許可 CDN の確認と読めなかったときの警告（marked・mermaid と同じ）、
+  版に合った CSS も取ってくること（同梱の CSS のままだと版とずれる）。Lite はバインダー設定が無いので同梱版だけになる
 
 ## 元に戻す（undo-history.js / useUndoHistory.js）
 
