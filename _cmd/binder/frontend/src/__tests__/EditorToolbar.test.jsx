@@ -24,7 +24,7 @@ function setup(overrides = {}) {
     snippets: [{ id: 's1', name: 'Snippet 1', body: 'BODY' }], onInsertSnippet: vi.fn(),
     currentId: 'self', onInsertId: vi.fn(), onError: vi.fn(),
     onInsert: vi.fn(), onBulletList: vi.fn(),
-    alertsAvailable: true, onInsertAlert: vi.fn(),
+    onInsertAlert: vi.fn(),
     onTableEdit: vi.fn(),
     onFontDialog: vi.fn(), onRunEditor: vi.fn(), onDownloadRaw: vi.fn(), onDownloadExpanded: vi.fn(),
     ...overrides,

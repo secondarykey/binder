@@ -16,6 +16,7 @@ I wanted to write technical texts in text format, so I wanted to create an edito
 - marked
 - mermaid
 - Temml (math in `tex` / `latex` / `math` code blocks)
+- highlight.js (syntax highlighting in code blocks)
 
 # Requirements
 

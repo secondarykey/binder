@@ -1,6 +1,9 @@
 import Scripter from "./Scripter";
 import { parsePluginMeta, parseVersion, satisfiesRange, pluginCompatStatus, shouldApply } from "../pluginMeta";
 import { texExtension, hasTexFence, loadTemml } from "./Tex";
+import { codeHighlightExtension, hasCodeFence, loadHighlight } from "./CodeHighlight";
+import { alertsExtension } from "./Alerts";
+import { footnotesExtension } from "./Footnotes";
 
 const Name = "marked"
 
@@ -113,23 +116,24 @@ class MarkedScript {
     }
 
     /**
-     * 本体の拡張（```tex の数式）を今のエンジンに一度だけ use() する。
+     * 本体の拡張（```tex の数式・コードの色分け・GitHub Alerts・脚注）を今のエンジンに一度だけ use() する。
      * プラグインより先に通すので、同じコードブロックを扱うプラグインがあればそちらが勝つ。
      */
     static applyCore() {
         if (this._coreApplied || !globalThis.marked?.marked) return;
-        globalThis.marked.marked.use(texExtension());
+        globalThis.marked.marked.use(codeHighlightExtension(), texExtension(), alertsExtension(), footnotesExtension());
         this._coreApplied = true;
     }
 
     /**
-     * parse の前に、エンジンと（数式があれば）Temml の読み込みを待つ。
-     * Temml を読めなかったときは、数式をコードブロックのまま出す。
+     * parse の前に、エンジンと（数式があれば）Temml・（言語名の付いたコードがあれば）highlight.js の読み込みを待つ。
+     * 読めなかったときは、そのブロックをいつものコードブロックのまま出す。
      */
     static async _prepare(txt) {
         await Promise.all([
             this.isExists() ? null : this.ensureInit(),
             hasTexFence(txt) ? loadTemml().catch((err) => console.warn("[Binder] Temml load failed:", err)) : null,
+            hasCodeFence(txt) ? loadHighlight().catch((err) => console.warn("[Binder] highlight.js load failed:", err)) : null,
         ]);
         this.applyCore();
     }
