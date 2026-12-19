@@ -176,6 +176,17 @@ Binder は追加で CDN 対応の `init()` を main.jsx で上書きする。
 Mermaid は `reset()` のたびに番号（`getEpoch()`）を進め、読み込み中に `reset()` されたらその結果を使わない。
 読んだときの URL は `getRequestedUrl()`（Binder が同じバインダーを開き直したときに、読み直すかを決める）。
 
+Mermaid の版と SVG（詳しくは `_docs/mermaid13-migration.md`）:
+- `initialize` に渡す設定は読んだ版で変える（`defaultOptsFor`）。12 は 11 の見た目に固定する `DefaultOpts`、
+  13（`mermaidAPI` が無い、`isMermaid13`）は見た目の設定を渡さず HTML ラベルだけ有効にする `DefaultOpts13`。
+  共有バインダーで版によって図がずれるので、一度出した設定は動かさない。
+- CDN の URL は ESM・UMD のどちらでも読める（`tryLoadUrl`）。UMD を `import()` すると中身の無い結果が返るので、
+  `globalThis.mermaid` を見て、無ければ `<script>` で読み直す。Marked の `tryLoadUrl` も同じ。
+- 図は必ず `MermaidScript.parse()` で描く（`mermaid.render` を直接呼ばない）。`parse()` は `completeSvg` で、
+  13 の `bindFunctions`（HTML ラベルを入れる）を呼び、XML として書き出し直した SVG の文字列を返す。
+  公開した `.svg` はノートから `<img>` で読まれ、XML として正しくないと画像ごと出ないため。
+  SVG を保存するときに画面の `innerHTML` を使わない（HTML の書き方になる）。画面の SVG なら `XMLSerializer` で書き出す。
+
 ## 数式（engines/Tex.js）
 
 ` ```tex ` / ` ```latex ` / ` ```math ` のコードブロックを、同梱の Temml（`vendor/temml.min.mjs`）で MathML にする。Binder・Lite 共通。

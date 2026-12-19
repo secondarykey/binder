@@ -27,7 +27,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | プラグイン（marked拡張）・ルートファイル（README等） | `_docs/skills/binder-plugin-rootfile/SKILL.md` |
 | marked バージョン移行計画（0.14.0互換基盤→0.15.0/0.16.0でバンドル更新）・プラグイン互換設計 | `_docs/marked-migration.md` |
 | mermaid 12 移行計画（0.17.0 で同梱版を更新・12 の破壊的変更・theme/look/layout の優先順位・残作業） | `_docs/mermaid12-migration.md` |
-| mermaid 13 移行計画（同梱は 12.4.1。13 は URL の指定で 13 の見た目のまま使う方針・13 の破壊的変更・12.1.0 との描画比較・見た目を戻せる範囲・同梱の形の案・HTML ラベルの bindFunctions） | `_docs/mermaid13-migration.md` |
+| mermaid 13 移行計画（同梱は 12.4.1。13 は URL の指定で 13 の見た目のまま使う方針・残りの段階・13 の破壊的変更・12.1.0 との描画比較・同梱の形の案・HTML ラベル・公開した .svg を XML にする直し・リリースノートの下書き） | `_docs/mermaid13-migration.md` |
 | 読み取り専用で開く（別の Binder が開いているバインダー。開くときに書いているもの・書き込みを止める 2 段・画面で出さないもの・決めたこと・実装で変えたこと） | `_docs/readonly-open.md` |
 | AI による編集（チャット画面は持たず外のエージェントに任せる方針・「開いている」印の穴と対策・外部の変更の知らせ・記録が細切れで戻す点が分からない問題（作業の印 Binder-Work と履歴で畳む見せ方・人の取り込みもまとめる）・MCP サーバ binder-mcp の設計と作ったこと・画面から CLI のエージェントを起動して頼む案とアプリの中の MCP を後にする理由・AI アシスタントを幾つも持ってバインダーで選ぶ・会話のウィンドウを閉じても続ける（やり取りの記録）・ファイルを渡す（写して渡す・${dir}）と発言・コードブロックのコピー・テンプレートを MCP で読み書きし関数の説明を `functions` で引く・ほかの CLI（Codex・Copilot・Gemini）に対応する案） | `_docs/ai-editing.md` |
 | binder-mcp を試す（ビルド・aibow / Claude Code / Claude Desktop への足し方・頼み方・結果の確かめ方・うまくいかないとき） | `_docs/binder-mcp.md` |
