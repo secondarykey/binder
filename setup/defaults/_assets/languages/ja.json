@@ -1044,6 +1044,11 @@
             "venn"               : "ベン図",
             "eventmodeling"      : "イベントモデリング図",
             "cynefin"            : "クネビンフレームワーク図",
+            "swimlane"           : "スイムレーン図",
+            "railroad"           : "鉄道図（中間表現）",
+            "railroadEbnf"       : "鉄道図（EBNF）",
+            "railroadAbnf"       : "鉄道図（ABNF）",
+            "railroadPeg"        : "鉄道図（PEG）",
             "usecase"            : "ユースケース図",
             "agentflow"          : "AgentFlow（エージェントワークフロー図）",
             "dir" : {

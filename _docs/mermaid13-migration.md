@@ -179,13 +179,14 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 ほかは swimlane の改善、BPMN の形（flowchart のノードの形）、`layered` レイアウト（12.4.0 で beta として追加。
 13 の既定のエンジンの元）など。
 
-**今の Binder の補完候補で漏れているもの**（12.1.0 の同梱版の時点で）:
+**Binder の補完候補で漏れていたもの**（12.1.0 の同梱版の時点。この調査のあとで直した）:
 - 候補の一覧（`mermaid-candidates.js`）の `'venn'` は 12.1.0 では `detectType` を通らない。
-  `getDiagramTypes()` が通らない候補を外すので、**今は venn が補完に出ていない**。12 では `'venn-beta'` が正しい。
-- swimlane（`swimlane-beta`）と railroad（`railroad-*-beta`）は一覧に無い。`getRegisteredDiagramsMetadata()` の id
-  （`swimlane`・`railroad`）は `-beta` が無いので 12 では通らず、補完に出ていない。
-- 13 にすると、どちらも `-beta` 無しの名前で通るようになる。補完の一覧は、`-beta` 付き（12 でも 13 でも通る）を
-  出すか、`-beta` 無し（13 だけ）を出すかを、読み込んだ版に合わせて決める必要がある。
+  `getDiagramTypes()` が通らない候補を外すので、venn が補完に出ていなかった → `'venn-beta'` に直した。
+- swimlane（`swimlane-beta`）と railroad（`railroad-*-beta`）は一覧に無かった。`getRegisteredDiagramsMetadata()` の id
+  （`swimlane`・`railroad`）は `-beta` が無いので 12 では通らず、補完に出ていなかった → `-beta` 付きを一覧に足した。
+- 13 では `-beta` 付きも通るので、今の一覧はそのまま使える。ただし `getRegisteredDiagramsMetadata()` の id
+  （`venn`・`swimlane`・`treeView` など）も通るようになり、同じ図が `-beta` 付きと無しの 2 つ出る。
+  どちらを出すかは、読み込んだ版に合わせて決める必要がある（ラベルは両方に付けてある）。
 
 ### エラー
 
@@ -242,7 +243,8 @@ architecture・ishikawa・treemap・xychart・sankey・block・packet は、12.1
 
 - `getStylePrefix()` が返す前置きは `%%%%{init:…}%%%%`（`%` が 4 つ）になっている。12・13 とも
   そのまま効いたが、意図した形（`%%{init:…}%%`）かどうかは別に確認する。
-- 補完候補の名前を、読み込んだ版に合わせる（上の「図の種類」）。JSON / YAML / `c4-beta` を候補に足すか決める。
+- 補完候補で同じ図が `-beta` 付きと無しの 2 つ出るのを、読み込んだ版に合わせて 1 つにする（上の「図の種類」）。
+  JSON / YAML / `c4-beta` を候補に足すか決める。
 - `THIRD_PARTY_LICENSES` の KaTeX・elkjs・DOMPurify などの項を、同梱する形（案 A〜C）に合わせて直す。
   `mermaid-max` は `THIRD_PARTY_NOTICES` を同梱している。
 

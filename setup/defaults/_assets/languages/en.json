@@ -1044,6 +1044,11 @@
             "venn"               : "Venn Diagram",
             "eventmodeling"      : "Event Modeling Diagram",
             "cynefin"            : "Cynefin Framework Diagram",
+            "swimlane"           : "Swimlane Diagram",
+            "railroad"           : "Railroad Diagram (IR)",
+            "railroadEbnf"       : "Railroad Diagram (EBNF)",
+            "railroadAbnf"       : "Railroad Diagram (ABNF)",
+            "railroadPeg"        : "Railroad Diagram (PEG)",
             "usecase"            : "Use Case Diagram",
             "agentflow"          : "AgentFlow (Agent Workflow Diagram)",
             "dir" : {
