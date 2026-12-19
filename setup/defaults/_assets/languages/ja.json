@@ -1051,6 +1051,10 @@
             "railroadPeg"        : "鉄道図（PEG）",
             "usecase"            : "ユースケース図",
             "agentflow"          : "AgentFlow（エージェントワークフロー図）",
+            "flowchartElk"       : "フローチャート (ELK レイアウト)",
+            "json"               : "JSON 図",
+            "yaml"               : "YAML 図",
+            "c4beta"             : "C4 図（新しい書き方）",
             "dir" : {
                 "TD" : "上→下",
                 "TB" : "上→下",

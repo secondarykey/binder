@@ -17,6 +17,8 @@ export const mermaidKnownKeywords = [
   'railroad-ebnf-beta', 'railroad-abnf-beta', 'railroad-peg-beta', 'railroad-beta',
   // mermaid 12 で追加
   'usecase-beta', 'agentflow-beta',
+  // mermaid 13 で追加（12 では detectType を通らず、候補から外れる）
+  'json', 'yaml', 'c4-beta',
 ];
 
 const mermaidI18nMap = {
@@ -59,12 +61,32 @@ const mermaidI18nMap = {
   'railroad-abnf-beta': 'autocomplete.mermaid.railroadAbnf',
   'railroad-peg-beta':  'autocomplete.mermaid.railroadPeg',
   'railroad-beta':      'autocomplete.mermaid.railroad',
-  // mermaid 13 で -beta 無しでも書ける名前（getRegisteredDiagramsMetadata() の id と同じ）
-  'venn':               'autocomplete.mermaid.venn',
-  'swimlane':           'autocomplete.mermaid.swimlane',
-  'railroad':           'autocomplete.mermaid.railroad',
   'usecase-beta':       'autocomplete.mermaid.usecase',
   'agentflow-beta':     'autocomplete.mermaid.agentflow',
+  'json':               'autocomplete.mermaid.json',
+  'yaml':               'autocomplete.mermaid.yaml',
+  'c4-beta':            'autocomplete.mermaid.c4beta',
+  // mermaid 13 では -beta を外した名前を出す（Mermaid.jsx の selectDiagramTypes）
+  'xychart':            'autocomplete.mermaid.xychart',
+  'sankey':             'autocomplete.mermaid.sankey',
+  'block':              'autocomplete.mermaid.block',
+  'packet':             'autocomplete.mermaid.packet',
+  'architecture':       'autocomplete.mermaid.architecture',
+  'radar':              'autocomplete.mermaid.radar',
+  'treemap':            'autocomplete.mermaid.treemap',
+  'treeView':           'autocomplete.mermaid.treeView',
+  'wardley':            'autocomplete.mermaid.wardley',
+  'venn':               'autocomplete.mermaid.venn',
+  'cynefin':            'autocomplete.mermaid.cynefin',
+  'swimlane':           'autocomplete.mermaid.swimlane',
+  'railroad-ebnf':      'autocomplete.mermaid.railroadEbnf',
+  'railroad-abnf':      'autocomplete.mermaid.railroadAbnf',
+  'railroad-peg':       'autocomplete.mermaid.railroadPeg',
+  'railroad':           'autocomplete.mermaid.railroad',
+  'usecase':            'autocomplete.mermaid.usecase',
+  'agentflow':          'autocomplete.mermaid.agentflow',
+  // knownKeywords に無く、getRegisteredDiagramsMetadata() から拾う図
+  'flowchart-elk':      'autocomplete.mermaid.flowchartElk',
 };
 
 /**
@@ -190,11 +212,14 @@ export const mermaidSyntaxKeywords = {
 
 // graph は flowchart と同じ構文
 mermaidSyntaxKeywords['graph'] = mermaidSyntaxKeywords['flowchart'];
+mermaidSyntaxKeywords['flowchart-elk'] = mermaidSyntaxKeywords['flowchart'];
+// mermaid 13 では -beta 無しで書く
+mermaidSyntaxKeywords['xychart'] = mermaidSyntaxKeywords['xychart-beta'];
 
 /**
  * 方向を持つダイアグラムタイプ（1行目でスペース後に方向候補を出す）
  */
-export const mermaidDirectionTypes = new Set(['flowchart', 'graph']);
+export const mermaidDirectionTypes = new Set(['flowchart', 'graph', 'flowchart-elk']);
 
 /**
  * Mermaid ライブラリから動的に取得したダイアグラムタイプ一覧を

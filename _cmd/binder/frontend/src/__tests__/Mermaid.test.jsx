@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import MermaidScript, { isMermaid13, defaultOptsFor, completeSvg } from '@shared/editor/engines/Mermaid';
+import MermaidScript, { isMermaid13, defaultOptsFor, completeSvg, withStyleTemplate, selectDiagramTypes, mermaidWarnings } from '@shared/editor/engines/Mermaid';
+import { mermaidKnownKeywords, buildMermaidCandidates } from '@shared/editor/mermaid-candidates';
 import Scripter from '@shared/editor/engines/Scripter';
 
 describe('MermaidScript', () => {
@@ -19,15 +20,35 @@ describe('MermaidScript', () => {
     expect(globalThis.mermaid).toBeUndefined();
   });
 
-  it('setStyleTemplate and getStylePrefix work together', () => {
+  it('setStyleTemplate and applyStyleTemplate work together', () => {
     MermaidScript.setStyleTemplate('test-id', '{"theme":"dark"}');
-    const prefix = MermaidScript.getStylePrefix('test-id');
-    expect(prefix).toContain('%%{init:{"theme":"dark"}}%%');
+    expect(MermaidScript.applyStyleTemplate('pie\n "a": 1', 'test-id'))
+      .toBe('%%{init:{"theme":"dark"}}%%pie\n "a": 1');
   });
 
-  it('getStylePrefix returns empty for unknown id', () => {
-    expect(MermaidScript.getStylePrefix('nonexistent')).toBe('');
-    expect(MermaidScript.getStylePrefix(null)).toBe('');
+  it('applyStyleTemplate returns the text as is for unknown id', () => {
+    expect(MermaidScript.applyStyleTemplate('pie', 'nonexistent')).toBe('pie');
+    expect(MermaidScript.applyStyleTemplate('pie', null)).toBe('pie');
+  });
+});
+
+// frontmatter の後ろに、改行を入れずに 1 行で付ける。
+// 前に付けると 12 は frontmatter を読めず、改行を入れると 13 のエラーの行がずれる
+describe('withStyleTemplate', () => {
+  it.each([
+    ['テンプレート無し', 'flowchart TD\n A-->B', '', 'flowchart TD\n A-->B'],
+    ['先頭に付ける', 'flowchart TD\n A-->B', '{"theme":"dark"}', '%%{init:{"theme":"dark"}}%%flowchart TD\n A-->B'],
+    ['複数行のテンプレートは 1 行にする', 'pie', '{\r\n  "theme": "dark"\n}', '%%{init:{   "theme": "dark" }}%%pie'],
+    ['frontmatter の後ろに付ける', '---\ntitle: T\n---\nflowchart TD', '{}', '---\ntitle: T\n---\n%%{init:{}}%%flowchart TD'],
+    ['CRLF の frontmatter', '---\r\ntitle: T\r\n---\r\nflowchart TD', '{}', '---\r\ntitle: T\r\n---\r\n%%{init:{}}%%flowchart TD'],
+    ['途中の --- は frontmatter ではない', 'flowchart TD\n---\nA\n---\n', '{}', '%%{init:{}}%%flowchart TD\n---\nA\n---\n'],
+  ])('%s', (_name, txt, tpl, want) => {
+    expect(withStyleTemplate(txt, tpl)).toBe(want);
+  });
+
+  it('行数を変えない（エラーの行が図の行とずれない）', () => {
+    const txt = '---\ntitle: T\n---\nsequenceDiagram\n A->>B: hi';
+    expect(withStyleTemplate(txt, '{\n"theme": "dark"\n}').split('\n').length).toBe(txt.split('\n').length);
   });
 });
 
@@ -359,5 +380,93 @@ describe('MermaidScript.tryLoadUrl', () => {
     expect(r.success).toBe(true);
     expect(globalThis.mermaid).toBe(m);
     expect(MermaidScript.getRequestedUrl()).toBe(URL_);
+  });
+});
+
+// 補完に出す図の種類。detectType の結果は 12.4.1・13.0.0 で実際に測ったもの（2026-12-20）
+describe('selectDiagramTypes', () => {
+  const known = mermaidKnownKeywords;
+  // 12.4.1: -beta 無しは xychart などの一部だけ通る。13 で増えた json・yaml・c4-beta は通らない
+  const d12 = {
+    graph: 'flowchart-v2', flowchart: 'flowchart-v2', sequenceDiagram: 'sequence', classDiagram: 'classDiagram',
+    'stateDiagram-v2': 'stateDiagram', stateDiagram: 'stateDiagram', erDiagram: 'er', gantt: 'gantt', pie: 'pie',
+    gitGraph: 'gitGraph', journey: 'journey', mindmap: 'mindmap', timeline: 'timeline', quadrantChart: 'quadrantChart',
+    'xychart-beta': 'xychart', xychart: 'xychart', 'sankey-beta': 'sankey', sankey: 'sankey', 'block-beta': 'block', block: 'block',
+    'packet-beta': 'packet', packet: 'packet', kanban: 'kanban', 'architecture-beta': 'architecture', architecture: 'architecture',
+    requirementDiagram: 'requirement', requirement: 'requirement',
+    C4Context: 'c4', C4Container: 'c4', C4Component: 'c4', C4Dynamic: 'c4', C4Deployment: 'c4',
+    'radar-beta': 'radar', 'treemap-beta': 'treemap', treemap: 'treemap', 'treeView-beta': 'treeView', 'wardley-beta': 'wardley',
+    ishikawa: 'ishikawa', 'venn-beta': 'venn', eventmodeling: 'eventmodeling', 'cynefin-beta': 'cynefin', 'swimlane-beta': 'swimlane',
+    'railroad-ebnf-beta': 'railroadEbnf', 'railroad-abnf-beta': 'railroadAbnf', 'railroad-peg-beta': 'railroadPeg', 'railroad-beta': 'railroad',
+    'usecase-beta': 'usecase', 'agentflow-beta': 'agentflow', agentflow: 'agentflow',
+    error: 'error', '---': '---', 'flowchart-elk': 'flowchart-elk', info: 'info', 'flowchart-v2': 'flowchart-v2',
+  };
+  const r12 = ['error', '---', 'flowchart-elk', 'mindmap', 'architecture', 'agentflow', 'c4', 'kanban', 'classDiagram', 'er', 'gantt',
+    'info', 'pie', 'requirement', 'sequence', 'swimlane', 'flowchart-v2', 'timeline', 'gitGraph', 'stateDiagram', 'journey',
+    'quadrantChart', 'sankey', 'packet', 'xychart', 'block', 'eventmodeling', 'treeView', 'radar', 'ishikawa', 'treemap',
+    'railroad', 'railroadEbnf', 'railroadAbnf', 'railroadPeg', 'venn', 'wardley', 'cynefin', 'usecase'];
+  // 13.0.0: -beta 付きも無しも通る
+  const d13 = {
+    ...d12, zenuml: 'zenuml', json: 'json', yaml: 'yaml', 'c4-beta': 'c4beta',
+    radar: 'radar', treeView: 'treeView', wardley: 'wardley', venn: 'venn', cynefin: 'cynefin', swimlane: 'swimlane',
+    'railroad-ebnf': 'railroadEbnf', 'railroad-abnf': 'railroadAbnf', 'railroad-peg': 'railroadPeg', railroad: 'railroad', usecase: 'usecase',
+  };
+  delete d13['---'];
+  const r13 = [...r12.filter(id => id !== '---'), 'c4beta', 'json', 'yaml', 'zenuml'];
+  const detectOf = (map) => (kw) => map[kw] ?? null;
+
+  it('12 は今までのキーワードのまま、図ではない名前と重複を出さない', () => {
+    const types = selectDiagramTypes(known, r12, detectOf(d12), false);
+    expect(types).toContain('xychart-beta');
+    expect(types).toContain('venn-beta');
+    expect(types).toContain('flowchart-elk');
+    for (const kw of ['error', '---', 'info', 'flowchart-v2', 'xychart', 'architecture', 'requirement', 'stateDiagram', 'agentflow', 'json', 'c4-beta']) {
+      expect(types, kw).not.toContain(kw);
+    }
+    // 同じ図でも書き方が違うものは残す
+    expect(types).toEqual(expect.arrayContaining(['graph', 'flowchart', 'C4Context', 'C4Deployment']));
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('13 は -beta を外した名前を出し、13 で増えた図も出す', () => {
+    const types = selectDiagramTypes(known, r13, detectOf(d13), true);
+    for (const kw of ['xychart', 'sankey', 'architecture', 'treeView', 'venn', 'swimlane', 'railroad', 'railroad-ebnf', 'usecase', 'agentflow', 'json', 'yaml', 'zenuml', 'c4-beta']) {
+      expect(types, kw).toContain(kw);
+    }
+    expect(types.filter(kw => kw.endsWith('-beta'))).toEqual(['c4-beta']);
+    for (const kw of ['error', 'info', 'flowchart-v2', 'c4beta', 'requirement']) {
+      expect(types, kw).not.toContain(kw);
+    }
+  });
+
+  it('どの候補にもラベルが付く', () => {
+    for (const [map, reg, bare] of [[d12, r12, false], [d13, r13, true]]) {
+      for (const c of buildMermaidCandidates(selectDiagramTypes(known, reg, detectOf(map), bare), (id) => id)) {
+        expect(c.detail, c.label).toMatch(/^autocomplete\.mermaid\./);
+      }
+    }
+  });
+});
+
+// 13 の render() の警告。Binder が渡した設定から出たもの（source: initialize）は出さない
+describe('mermaidWarnings', () => {
+  it('利用者が直せる警告だけを文字列にする', () => {
+    const data = {
+      warnings: [
+        { code: 'CONFIG_REMOVED_KEY', message: 'Config key "htmlLabels" was removed', path: 'htmlLabels', source: 'initialize' },
+        { code: 'HTML_NOT_RENDERED', message: 'HTML in labels is not rendered' },
+        { code: 'CONFIG_SECURE_KEY', message: 'Config key "securityLevel" can only be set by the integrator', source: 'directive' },
+      ],
+    };
+    expect(mermaidWarnings(data)).toEqual([
+      'mermaid HTML_NOT_RENDERED: HTML in labels is not rendered',
+      'mermaid CONFIG_SECURE_KEY: Config key "securityLevel" can only be set by the integrator',
+    ]);
+  });
+
+  it('12（警告が無い）と変な値では空', () => {
+    expect(mermaidWarnings({ svg: '<svg/>' })).toEqual([]);
+    expect(mermaidWarnings(undefined)).toEqual([]);
+    expect(mermaidWarnings({ warnings: [null, { message: 'x' }] })).toEqual(['mermaid: x']);
   });
 });

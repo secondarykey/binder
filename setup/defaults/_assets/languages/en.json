@@ -1051,6 +1051,10 @@
             "railroadPeg"        : "Railroad Diagram (PEG)",
             "usecase"            : "Use Case Diagram",
             "agentflow"          : "AgentFlow (Agent Workflow Diagram)",
+            "flowchartElk"       : "Flowchart (ELK layout)",
+            "json"               : "JSON Diagram",
+            "yaml"               : "YAML Diagram",
+            "c4beta"             : "C4 Diagram (new syntax)",
             "dir" : {
                 "TD" : "Top → Down",
                 "TB" : "Top → Bottom",

@@ -176,6 +176,21 @@ Binder は追加で CDN 対応の `init()` を main.jsx で上書きする。
 Mermaid は `reset()` のたびに番号（`getEpoch()`）を進め、読み込み中に `reset()` されたらその結果を使わない。
 読んだときの URL は `getRequestedUrl()`（Binder が同じバインダーを開き直したときに、読み直すかを決める）。
 
+Mermaid の版と SVG（詳しくは `_docs/mermaid13-migration.md`）:
+- `initialize` に渡す設定は読んだ版で変える（`defaultOptsFor`）。12 は 11 の見た目に固定する `DefaultOpts`、
+  13（`mermaidAPI` が無い、`isMermaid13`）は見た目の設定を渡さず HTML ラベルだけ有効にする `DefaultOpts13`。
+  共有バインダーで版によって図がずれるので、一度出した設定は動かさない。
+- CDN の URL は ESM・UMD のどちらでも読める（`tryLoadUrl`）。UMD を `import()` すると中身の無い結果が返るので、
+  `globalThis.mermaid` を見て、無ければ `<script>` で読み直す。Marked の `tryLoadUrl` も同じ。
+- 図は必ず `MermaidScript.parse()` で描く（`mermaid.render` を直接呼ばない）。`parse()` は `completeSvg` で、
+  13 の `bindFunctions`（HTML ラベルを入れる）を呼び、XML として書き出し直した SVG の文字列を返す。
+  公開した `.svg` はノートから `<img>` で読まれ、XML として正しくないと画像ごと出ないため。
+  SVG を保存するときに画面の `innerHTML` を使わない（HTML の書き方になる）。画面の SVG なら `XMLSerializer` で書き出す。
+- スタイルテンプレートは `withStyleTemplate`（`parse()` の第 2 引数の id なら `applyStyleTemplate`）で付ける。frontmatter の後ろに、
+  改行を入れずに 1 行で付ける（前に付けると 12 は frontmatter を読めず、改行を入れると 13 のエラーの行がずれる）。
+  Go 側の `html_func.go` の `mermaidWithStyle` も同じ付け方にしてある。自分で `%%{init:…}%%\n` を前に付けない。
+- 13 の `render()` の警告は `mermaidWarnings(data)` で文字列にする（Binder が渡した設定から出たものは外す）。
+
 ## 数式（engines/Tex.js）
 
 ` ```tex ` / ` ```latex ` / ` ```math ` のコードブロックを、同梱の Temml（`vendor/temml.min.mjs`）で MathML にする。Binder・Lite 共通。
@@ -287,7 +302,9 @@ Binder はノートごと（`undoKey` = `種類:ID`）、Lite はタブごと（
 - `funcHint`: カーソル位置の関数に応じて引数ヒントを表示
 
 **Mermaid補完** (`Component.jsx` の `getMermaidCandidates`):
-- 1行目: ダイアグラムタイプ候補。ハイブリッド方式（`mermaidKnownKeywords` + `mermaid.getRegisteredDiagramsMetadata()` で動的取得し、`detectType()` で検証）
+- 1行目: ダイアグラムタイプ候補。`Mermaid.getDiagramTypes(mermaidKnownKeywords)` が、`mermaidKnownKeywords` と `getRegisteredDiagramsMetadata()` の id を
+  `detectType()` に通して選ぶ（`selectDiagramTypes`）。登録の id は、知っているキーワードで出している図と図ではない名前（`error`・`info` など）を外し、
+  Binder が知らない図だけ足す。13 では `-beta` を外した名前で出す。候補のラベルは `mermaid-candidates.js` の対応表に足す
 - 1行目の2語目以降: `flowchart`/`graph` 等の方向指定キーワード候補（TD, LR 等）
 - 2行目以降: ダイアグラムタイプ別の構文キーワード候補（`participant`, `subgraph`, `section` 等）
 - i18nキー: `autocomplete.mermaid.*`（ダイアグラムタイプ）, `autocomplete.mermaid.dir.*`（方向）, `autocomplete.mermaid.syn.*`（構文）
