@@ -14,10 +14,9 @@
 | [`mcp/`](#mcp) | binder-mcp（バインダーを MCP のツールとしてエージェントに見せる exe） |
 | [`gen/`](#gen) | DAO（`db/*_dao.go`）の生成器 |
 | [`preset/`](#preset) | バインダーを新規作成のテンプレートとして書き出す |
-| [`version.go`](#versiongo) | バージョンの変更・同期 |
-| [`install.go`](#installgo) | Binder・Lite・binder-mcp をまとめてローカルに入れる |
-| [`buildinfo.go`](#buildinfogo) | ビルドのときに exe へ埋め込む版・印・コミットを `-ldflags` の形で出す |
-| `go.mod` | `version.go` / `install.go` / `buildinfo.go` のためのモジュール。今は標準ライブラリだけを使う |
+| [`build.go`](#buildgo) | 版上げ・ビルド情報の反映・ローカルへのインストール・配布物づくり・npm audit・exe に埋め込む版 |
+| `local.env` | 個人の値（インストール先の `DEPLOY_DEST`）。git 管理外で、使う人が置く（`_docs/local-deploy.md`） |
+| `go.mod` | `build.go` のためのモジュール。標準ライブラリだけを使う |
 
 ## binder/
 
@@ -29,10 +28,10 @@ Binder 本体。Go の入口とウィンドウ操作、React のフロントエ�
 | `window.go` | 第 2 Service の `Window`。ウィンドウの位置・大きさ、別ウィンドウ（履歴・プレビュー・検索・ログ）、ファイルダイアログ、ダウンロード、外部エディタ、クリップボード、ログの表示 |
 | `dialog/` | ファイルダイアログの結果を揃える `dialog.Path`（Windows で取り消すと返るエラーを空文字にする）。テストできるようにサブパッケージにしている |
 | `build_dev.go` / `build_production.go` | `isDev` の切り替え。`wails3 build` は `-tags production` を付け、`wails3 dev` は付けない |
-| `version` | バージョンの実体（`main.go` が `//go:embed` で読む）。変えるのは `version.go` から |
+| `version` | バージョンの実体（`main.go` が `//go:embed` で読む）。変えるのは `build.go versionup` から |
 | `frontend/` | React（Vite・MUI）のフロントエンド。構成とテストは `frontend/AGENTS.md`。`frontend/bindings/` は生成物でコミットしない |
 | `build/` | Wails のビルド設定（`config.yml`）と OS ごとのアセット（アイコン・`Info.plist`・`info.json`・nfpm など）。版とアプリ名は `wails3 update build-assets` で反映する |
-| `Taskfile.yml` | `task dev` / `task build` など。`Taskfile.local.yml`（git 管理外・任意）があれば `local:` のタスクが増える |
+| `Taskfile.yml` | `task dev` / `task build` など |
 
 ```bash
 cd _cmd/binder && task dev     # 開発モード
@@ -82,8 +81,8 @@ binder-mcp。エージェント（aibow・Claude Desktop・Claude Code など）
 | 名前 | 何か |
 |---|---|
 | `main.go` | 入口。ログ（ファイルだけ。標準出力はプロトコル専用）、`fs.SetOpenTool`、`mcptool` の `Manager` とサーバを作って stdio で動かす。`-binder` で既定のバインダー |
-| `version` | 版（`main.go` が `//go:embed` で読む。Binder・Lite と同じ番号で、`version.go` が一緒に書き換える）。移行が要るバインダー・新しすぎるバインダーを断るのに使う |
-| `Taskfile.yml` | `build` タスク（`go build`）。Wails のアプリではないが、`wails3 build` と `local:install` を Binder・Lite と同じように使えるようにしている。macOS 用の `sign:notarize`（Developer ID 署名と notarize。release.yml が使う）もここ |
+| `version` | 版（`main.go` が `//go:embed` で読む。Binder・Lite と同じ番号で、`build.go versionup` が一緒に書き換える）。移行が要るバインダー・新しすぎるバインダーを断るのに使う |
+| `Taskfile.yml` | `build` タスク（`go build`）。Wails のアプリではないが、`wails3 build` を Binder・Lite と同じように使えるようにしている。macOS 用の `sign:notarize`（Developer ID 署名と notarize。`build.go dist` が使う）もここ |
 
 ```bash
 cd _cmd/mcp && wails3 build    # bin/binder-mcp.exe に出る（中身は go build -trimpath -buildvcs=false -ldflags="-w -s"）
@@ -124,32 +123,33 @@ go run ./_cmd/preset/main.go -from <バインダー> -to ~/.binder/install/mine 
 - 写せないもの（レイヤー・ルートファイル・プラグイン・`binder.json` の設定）は書き出さずに一覧で出す
 - `-builtin` は書き出し先の中身を消してから書く。差分は `git diff setup/_assets/install/` で見る
 
-## version.go
+## build.go
 
-バージョンを変える・揃える。実体は `binder/version` で、`lite/version`・両方の `build/config.yml`・`frontend/package.json` へ写す。
-手順と注意は `_docs/skills/binder-version-up/SKILL.md`。
-
-```bash
-go run ./_cmd/version.go 0.0.0   # 指定した版にする
-go run ./_cmd/version.go -bump   # 対話で patch / minor / major を選ぶ
-go run ./_cmd/version.go -auto   # v + 今の版のタグがあれば patch を上げる（local:deploy が使う）
-go run ./_cmd/version.go -print  # 今の版を出す
-go run ./_cmd/version.go         # version ファイルの版をほかのファイルへ写すだけ
-```
-
-## install.go
-
-Binder・Lite・binder-mcp の `wails3 task local:install` を続けて動かす（Binder → Lite → binder-mcp）。
-3 つの `Taskfile.local.yml` が要る。ワークツリーでは動かさない（`wails3 build` の npm install が node_modules の Junction を壊す）。
-詳しくは `_docs/local-deploy.md`。
+版上げ・ビルド・インストール・配布物づくりを 1 本にまとめたもの（wails3 スキルの標準のひな形が元。ひな形との差はファイルの先頭に書いてある）。
+`wails3`・`npm`・`git` はここから呼ぶ。どこから呼んでもリポジトリルートに移ってから動く。扱うアプリは先頭の `apps` の表（binder・binder-lite・binder-mcp）。
 
 ```bash
-go run ./_cmd/install.go
-go run ./_cmd/install.go -only mcp              # 1 つだけ（binder / lite / mcp）
-go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数はどの task へも渡す
+go run ./_cmd/build.go version             # 今の版（-next で次の版、-all でタグの有無と versionup で上がる先）
+go run ./_cmd/build.go versionup           # 版を上げ、ビルド情報を反映してコミット（v+今の版のタグがあれば patch +1、無ければ今の版のまま反映）
+go run ./_cmd/build.go versionup minor     # minor を上げる（major・1.2.3 も書ける）
+go run ./_cmd/build.go sync                # 版を上げずにビルド情報を反映（コミットしない）
+go run ./_cmd/build.go check               # ビルド情報が version にそろっているか（CI がタグの前に使う）
+go run ./_cmd/build.go install             # ビルド → 起動中のものを止める → コピー（-only <名前>・-dest <dir>。_docs/local-deploy.md）
+go run ./_cmd/build.go dist                # 配布物の zip を dist/ に作る（CI の release.yml が呼ぶ）
+go run ./_cmd/build.go audit               # npm audit fix → package.json・lock だけをコミット（-check は見るだけ）
+go run ./_cmd/build.go ldflags -commit     # exe に埋め込む -X（Taskfile から呼ぶ）
 ```
 
-## buildinfo.go
+- 版の実体は `binder/version`。`versionup`・`sync` が `lite/version`・`mcp/version`・両アプリの `build/config.yml`・`frontend/package.json`・`package-lock.json` へ写し、
+  `wails3 update build-assets` で OS ごとのファイル（`info.json`・`Info.plist`・`nfpm.yaml` など）を作り直す。手順と注意は `_docs/skills/binder-version-up/SKILL.md`
+- `versionup` はビルド情報のファイルだけをコミットする（作業中のほかの変更は巻き込まない）。タグは CI が打つ
+- `package-lock.json` がビルドで書き換わっていたら、`versionup`・`audit` が止まる。意図した変更ならコミット、そうでなければ `git checkout -- <パス>` で戻す
+- `install`・`dist`・`audit` はワークツリーでは動かない（`wails3 build` の npm install が node_modules の Junction を壊すため）
+- `dist` の zip は `binder-<版>_<OS>_<arch>.zip`（Binder と Binder Lite）と `binder-mcp-<版>_<OS>_<arch>.zip` の 2 つ。
+  macOS では、環境変数 `SIGN_IDENTITY` と `KEYCHAIN_PROFILE` が両方あれば Developer ID の署名と notarize をする（`_docs/macos-signing.md`）
+- `deploy` は CI の無いリポジトリ用で、ここではエラーになる
+
+### exe に埋め込む版（`ldflags`）
 
 ビルドのときに exe へ埋め込む値を、`go build -ldflags` に渡す `-X main.xxx=...` の並びで出す。ファイルは書き換えない。
 各アプリの `build/<OS>/Taskfile.yml`（binder-mcp は `Taskfile.yml`）の `BUILD_INFO` が呼び、`LDFLAGS` に足して `go build` にだけ渡す
@@ -158,10 +158,10 @@ go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数はどの task 
 | ビルド | 渡すもの | 埋め込まれるもの |
 |---|---|---|
 | Dev（`wails3 build DEV=true`。`task dev` が呼ぶ） | `-next` | 次の版（表示は `0.19.1 DEV`） |
-| ローカル（`wails3 build LOCAL=true`。`Taskfile.local.yml` が呼ぶ） | `-next -label Local -commit` | 次の版・印・コミット（表示は `0.19.1+Local`） |
-| それ以外（CI のリリース・素の `wails3 build`） | `-commit` | コミットだけ（表示は今の版のまま） |
+| ローカル（`wails3 build LOCAL=true`。`build.go install` が呼ぶ） | `-next -label Local -commit` | 次の版・印・コミット（表示は `0.19.1+Local`） |
+| それ以外（`build.go dist`・CI のリリース・素の `wails3 build`） | `-commit` | コミットだけ（表示は今の版のまま） |
 
-- 次の版: `v` + `version` のタグがある（= リリース済み）なら patch を 1 つ上げた版、無ければ `version` の版。判定は `version.go -auto` と同じ。
+- 次の版: `v` + `version` のタグがある（= リリース済み）なら patch を 1 つ上げた版、無ければ `version` の版。判定は `versionup` と同じ。
   CI のリリースはタグを打ったコミットでビルドするので、`-next` を付けない
 - タグはビルドのときにだけ見る。入れた exe はリポジトリの外で動き、バインダー自体も git リポジトリなので、実行中には見に行かない
 - コミットはログにだけ出す（`Binder Build` / `Binder Lite Build` / `binder-mcp: 始めます` の行）。追跡しているファイルに記録していない変更があれば `-dirty` を付ける。Dev は今のソースなので埋め込まない
@@ -169,6 +169,6 @@ go run ./_cmd/install.go DEPLOY_DEST="D:/tmp"   # 残りの引数はどの task 
   次の版の番号が設定の `appVersion` に残るので、あとで同じ番号のリリースを入れたときに入れ直しが飛ばないようにするため
 
 ```bash
-go run ./_cmd/buildinfo.go -next -label Local -commit
+go run ./_cmd/build.go ldflags -next -label Local -commit
 # -X main.buildVersion=0.19.1 -X main.buildLabel=Local -X main.buildCommit=59e675d6
 ```

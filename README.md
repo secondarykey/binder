@@ -67,54 +67,9 @@ which ships with Xcode / the Command Line Tools.
 
 # Install
 
-The release archives contain the built binaries only — no installer and no
-package metadata — so shared libraries are never pulled in automatically.
-Install the runtime dependencies of your platform yourself.
-
-## Linux
-
-```bash
-# Debian / Ubuntu
-sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4
-```
-
-The equivalents are `gtk4` / `webkitgtk6.0` on Fedora and RHEL family
-distributions, and `gtk4` / `webkitgtk-6.0` on Arch.
-
-## macOS
-
-Binder requires macOS 12.0 or later.
-
-The release archive (`binder-<version>_darwin_arm64.zip`) is built for Apple
-silicon only and does not run on Intel Macs. On an Intel Mac, build from source
-(see [Build](#build)).
-
-Releases built without an Apple Developer ID certificate are ad-hoc signed only.
-Because macOS attaches the `com.apple.quarantine` attribute to downloaded files,
-Gatekeeper refuses to launch them with:
-
-> "binder" is damaged and can't be opened. You should move it to the Trash.
-
-The app is not actually damaged. Remove the quarantine attribute after moving it
-to `/Applications`:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/binder.app
-```
-
-Do the same for Binder Lite if you use it:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/binder-lite.app
-```
-
-This step is unnecessary for releases that are signed with a Developer ID
-certificate and notarized by Apple.
-
-## Windows
-
-Binder runs on Windows 10 / 11 and needs the WebView2 runtime, which is
-preinstalled on Windows 11.
+Download the zip for your OS from the Releases page and run the binary from where
+you extracted it. See [INSTALL.md](INSTALL.md) for the runtime dependencies of each
+OS and the warnings shown on first launch (SmartScreen, Gatekeeper).
 
 # Skills
 

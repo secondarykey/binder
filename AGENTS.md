@@ -83,15 +83,19 @@ go run ./_cmd/gen/main.go
 # バインダーを新規作成のテンプレートとして書き出す（リポジトリルートから。詳細は _cmd/README.md）
 go run ./_cmd/preset/main.go -from <バインダー> -builtin blog
 
-# バージョン変更（詳細・注意点は _docs/skills/binder-version-up/SKILL.md）
-go run ./_cmd/version.go 0.0.0
+# 版上げ・ビルド情報の反映・コミット（patch +1。minor / major / 0.0.0 も書ける。タグは CI が打つ。詳細は _docs/skills/binder-version-up/SKILL.md）
+go run ./_cmd/build.go versionup
+
+# 手元の常用の場所へ入れる（コピー先は git 管理外の _cmd/local.env。詳細は _docs/local-deploy.md）
+go run ./_cmd/build.go install
 ```
 
 `_cmd/` の中身は `_cmd/README.md` に一覧がある（足したり消したりしたらそこも直す）。
 `_cmd` 配下は別モジュールでルートの `go test ./...` に入らない。`_cmd` 直下のスクリプトの動かし方・`go mod tidy` の揃え方は `_cmd/AGENTS.md`。
 
-ローカルデプロイ（`Taskfile.local.yml` を置いた人だけの `local:` タスク・`_cmd/install.go`）は個人用・任意で、手順は `_docs/local-deploy.md`。
-**ワークツリーでは動かさない**（`wails3 build` の `npm install` が Junction を壊す）。
+`_cmd/build.go` のほかのサブコマンド（`version`・`sync`・`check`・`dist`・`audit`）は `_cmd/README.md`。
+`install`・`dist`・`audit` は**ワークツリーでは動かない**（`wails3 build` の `npm install` が Junction を壊すので、build.go が止める）。
+リリースは、版を上げた PR に `release` のラベルを付けて `main` へマージする（CI がタグを打ち、ビルドしてリリースの下書きを作る）。
 
 ### テスト
 ```bash

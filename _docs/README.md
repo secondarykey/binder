@@ -19,7 +19,7 @@
 | Binder Lite（アーキテクチャ・機能・タブ構造） | `_cmd/lite/AGENTS.md` |
 | 共有エディタコンポーネント・オートコンプリート | `_cmd/shared/frontend/AGENTS.md` |
 | 主要な型の詳しい説明（`Binder` の Load で行うこと・`Repository`・`api.App` ほか） | `_docs/architecture.md` |
-| ローカルデプロイ（`Taskfile.local.yml`・`local:install` / `local:deploy`・`_cmd/install.go`） | `_docs/local-deploy.md` |
+| ローカルデプロイ（`_cmd/build.go install`・`_cmd/local.env`・以前の `Taskfile.local.yml` からの移し方） | `_docs/local-deploy.md` |
 | ユーザ向けエラー（MessageError / userError / parseError） | `_docs/skills/binder-user-error/SKILL.md` |
 | テーマ・言語・i18n（CSS変数・翻訳キー・settings.T） | `_docs/skills/binder-i18n-theme/SKILL.md` |
 | バージョン変更手順 | `_docs/skills/binder-version-up/SKILL.md` |

@@ -4,13 +4,12 @@
 
 ## モジュールの分け方
 
-`_cmd/` 直下の `*.go`（`version.go`・`install.go`）は、
-それぞれが `main()` を持つ 1 ファイル完結のスクリプト。`go run ./_cmd/<ファイル>.go` のようにファイルを指定して動かす
-（`_cmd` をパッケージとして `go build` / `go vet .` はできない）。`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
+`_cmd/build.go` は 1 ファイル完結のスクリプト（`//go:build ignore`）。`go run ./_cmd/build.go <サブコマンド>` とファイルを指定して動かす
+（`_cmd` をパッケージとして `go build` / `go vet .` はできない。`go vet ./_cmd/build.go` は通る）。`_cmd`・`_cmd/gen`・`_cmd/preset`・`_cmd/binder`・`_cmd/lite`・`_cmd/mcp` は
 それぞれ別モジュール（`module main` + `replace binder`）で、ルートの `go test ./...` の対象には入らない。
 `_cmd/gen`・`_cmd/preset` はルートから `go run ./_cmd/<名前>/main.go` とファイルを指定して動かす（`go run ./_cmd/<名前>` は別モジュールなので通らない）。
 ルートの go.mod で依存を上げたら、`_cmd/gen`・`_cmd/preset` でも `go mod tidy` を掛けて揃える
-（`_cmd` 直下のスクリプトは今は標準ライブラリだけを使う。binder のパッケージを import するものを足したら `_cmd` でも掛ける）。
+（`build.go` は標準ライブラリだけを使う。依存を足さない）。
 
 ## テスト
 
@@ -35,7 +34,7 @@ Wails v3.0.0 では Windows だけ、取り消すと `cancelled by user` のエ�
 ## OS ごとのビルド依存
 
 Wails v3 は cgo で各OSのネイティブWebViewをリンクする。
-`wails3 doctor` で不足を確認できる。ユーザ向けの記載は README.md にある。
+`wails3 doctor` で不足を確認できる。ユーザ向けの記載は、ビルドは README.md、実行時は INSTALL.md にある。
 
 | OS | ビルドに必要なもの |
 |---|---|
@@ -45,5 +44,5 @@ Wails v3 は cgo で各OSのネイティブWebViewをリンクする。
 
 実行時（配布物を動かすだけ）に必要なものは別。Linux は `libgtk-4-1` `libwebkitgtk-6.0-4`、
 macOS は 12.0+、Windows は WebView2 ランタイム。
-**リリースzipは `wails3 build` の素のバイナリを固めているだけで deb/rpm ではないため、
-`_cmd/binder/build/linux/nfpm/nfpm.yaml` の `depends` は配布物に効かない**（実行時依存の告知先は README.md のみ）。
+**リリースzip（`build.go dist`）は `wails3 build` の素のバイナリを固めているだけで deb/rpm ではないため、
+`_cmd/binder/build/linux/nfpm/nfpm.yaml` の `depends` は配布物に効かない**（実行時依存の告知先は INSTALL.md のみ）。
