@@ -91,7 +91,7 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - **index_recovery.go** — `Load()` 時の gitインデックス破損検出・自動復旧（詳細下記トラブルシュート節）
 - **openmark.go**（+ `openmark_windows.go` / `openmark_unix.go`）— 「開いている」印（下記）
 - **lastclose.go** — 外部の変更の知らせ（`_docs/ai-editing.md` の穴 3）。`.git/binder-last.json`（前に Binder が印を下ろしたときのブランチと HEAD）、
-  `CommitsSince`（そこから増えた記録。システム署名は数えない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
+  `CommitsSince`（そこから増えた記録。システム署名は数えない。取り込みが無ければ増えた分しか読まない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
   `binder-last.json` は `ReleaseOpen` の最後で書くが、`binder.Load` が `TakeOpenStart` で開いたときの様子を取り出したとき（か比べる相手がまだ無いとき）だけ。
   バインダーを開かずに書く操作で書くと、まだ知らせていない外部の変更が消えるため
 - **work.go** — 1 回の作業（`_docs/ai-editing.md` の穴 4）。`SetWork(id)` の間の記録は、メッセージの末尾に trailer `Binder-Work: <id>` が付く（`commit` / `CommitSnapshot`）。
