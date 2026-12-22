@@ -165,6 +165,18 @@ func (b *Binder) EditLayer(l *json.Layer) (*json.Layer, error) {
 }
 
 func (b *Binder) GetLayer(id string) (*json.Layer, error) {
+	m, err := b.layerForPage(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.fileSystem.SetLayerStatus(m); err != nil {
+		return nil, xerrors.Errorf("fs.SetLayerStatus() error: %w", err)
+	}
+	return m, nil
+}
+
+// layerForPage は GetLayer と同じ情報を、状態を付けずに返す（GetNoteForPage と同じ理由）。
+func (b *Binder) layerForPage(id string) (*json.Layer, error) {
 	if b == nil {
 		return nil, EmptyError
 	}
@@ -180,12 +192,6 @@ func (b *Binder) GetLayer(id string) (*json.Layer, error) {
 		return nil, xerrors.Errorf("db.GetStructure() error: %w", err)
 	}
 	m.ApplyStructure(s.To())
-
-	err = b.fileSystem.SetLayerStatus(m)
-	if err != nil {
-		return nil, xerrors.Errorf("fs.SetLayerStatus() error: %w", err)
-	}
-
 	return m, nil
 }
 
@@ -203,6 +209,23 @@ func (b *Binder) GetLayerWithParent(id string) (*json.Layer, error) {
 	a, err := b.GetAsset(m.ParentId)
 	if err != nil {
 		return nil, xerrors.Errorf("GetAsset() error: %w", err)
+	}
+	m.Parent = a
+
+	return m, nil
+}
+
+// layerWithParentForPage は GetLayerWithParent と同じ情報を、状態を付けずに返す（GetNoteForPage と同じ理由）。
+func (b *Binder) layerWithParentForPage(id string) (*json.Layer, error) {
+
+	m, err := b.layerForPage(id)
+	if err != nil {
+		return nil, xerrors.Errorf("layerForPage() error: %w", err)
+	}
+
+	a, err := b.assetForPage(m.ParentId)
+	if err != nil {
+		return nil, xerrors.Errorf("assetForPage() error: %w", err)
 	}
 	m.Parent = a
 
@@ -329,9 +352,9 @@ func (b *Binder) PublishLayerStage(id string) ([]string, *json.Layer, error) {
 
 	var files []string
 
-	m, err := b.GetLayerWithParent(id)
+	m, err := b.layerWithParentForPage(id)
 	if err != nil {
-		return nil, nil, xerrors.Errorf("GetLayerWithParent() error: %w", err)
+		return nil, nil, xerrors.Errorf("layerWithParentForPage() error: %w", err)
 	}
 
 	s, err := b.db.PublishStructure(id, b.op)
@@ -810,9 +833,9 @@ func (b *Binder) BuildLayerSVGForId(id string) (string, error) {
 // local=false: 公開（公開済みSVGを <img> で参照）
 // extraClass は外側 div に追加するクラス名（空文字なら追加しない）。
 func (b *Binder) BuildLayerHTML(id string, local bool, imageSrc string, svgSrc string, extraClass string) (template.HTML, error) {
-	m, err := b.GetLayerWithParent(id)
+	m, err := b.layerWithParentForPage(id)
 	if err != nil {
-		return "", xerrors.Errorf("GetLayerWithParent() error: %w", err)
+		return "", xerrors.Errorf("layerWithParentForPage() error: %w", err)
 	}
 
 	var inner string

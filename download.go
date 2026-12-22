@@ -121,7 +121,7 @@ func (b *Binder) CollectExportDeps(noteId string, text string) (*json.ExportDeps
 		return nil, EmptyError
 	}
 
-	note, err := b.GetNote(noteId)
+	note, err := b.GetNoteForPage(noteId)
 	if err != nil {
 		return nil, xerrors.Errorf("GetNote() error: %w", err)
 	}
@@ -156,7 +156,7 @@ func (b *Binder) DownloadNote(noteId string, text string, markedHTML string, dia
 		return EmptyError
 	}
 
-	note, err := b.GetNote(noteId)
+	note, err := b.GetNoteForPage(noteId)
 	if err != nil {
 		return xerrors.Errorf("GetNote() error: %w", err)
 	}
