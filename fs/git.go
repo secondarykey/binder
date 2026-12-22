@@ -508,8 +508,9 @@ func (f *FileSystem) PushDocs(r, branch, subDir string, info *UserInfo) error {
 	}
 
 	// コピーした全ファイルをインデックスに追加
+	// Add に Status を取らせない（wt.Add は 1 ファイルごとに全体の Status を取るので、件数 × 全体になる）
 	for _, file := range files {
-		if _, err = wt.Add(file); err != nil {
+		if err = wt.AddWithOptions(&git.AddOptions{Path: file, SkipStatus: true}); err != nil {
 			return xerrors.Errorf("Add(%s) error: %w", file, err)
 		}
 	}
