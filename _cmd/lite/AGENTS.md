@@ -56,7 +56,7 @@ setup/defaults/, settings/（Binder と共有）
   入口は 1 つで読む量は変わらないが、ファイルが分かれると WebView2 が並べてコンパイルでき、描き終わりまでが約 14ms 縮んだ。
   500kB を超えるチャンクの警告も出なくなる（`_docs/frontend-performance.md` の「入口の分割」）
 - **App.jsx** — メインコンポーネント。タブ管理、スプリッター、プレビュー折りたたみ、テーマモード、確認ダイアログ
-- **TitleBar.jsx** — フレームレスウィンドウ用カスタムタイトルバー。ファイル操作ボタン（New/Open/Save）+ テーマ切り替え + ウィンドウ操作（最小化/最大化/閉じる）
+- **TitleBar.jsx** — フレームレスウィンドウ用カスタムタイトルバー。アプリ名と版（`Version()`）+ ファイル操作ボタン（New/Open/Save）+ テーマ切り替え + ウィンドウ操作（最小化/最大化/閉じる）
 - **TabBar.jsx** — ファイルタブバー。オーバーフロー時の左右スクロールボタン付き
 - **EditorPane.jsx** — エディタラッパー。共有 EditorArea + SearchBar + Markdown入力支援 + 行番号トグル（左上）+ 折り返しトグル（右下）。カーソル行を `onCursorLineChange` で親へ通知する。
   textarea は全タブで使い回すので、カーソル・選択範囲・スクロールを `viewKey`（タブID）ごとに覚え、タブを切り替えたら戻す（`@shared/editor/view-state`）
