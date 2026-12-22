@@ -2,7 +2,7 @@ import { useEffect, useState, useContext } from "react";
 
 import { GetHistories } from "../../bindings/binder/api/app";
 import { OpenOverallHistoryWindow } from "../../bindings/main/window";
-import { List, ListItemButton, ListItemText, IconButton, Tooltip } from "@mui/material";
+import { List, ListItemButton, ListItemText, IconButton, Tooltip, CircularProgress } from "@mui/material";
 import HistoryIcon from '@mui/icons-material/History';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 
@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 /**
  * 履歴からバインダーの選択を行う
- * @param {*} props
+ * @param {{ openingDir?: string }} props openingDir は開いている途中のバインダー。その行に印を出す
  * @returns
  */
 function BinderHistory(props) {
@@ -44,9 +44,15 @@ function BinderHistory(props) {
     <h3 style={{ margin: "10px", color: "var(--text-primary)" }}>History</h3>
     <List key="historyList">
       {histories.map((p) => {
+        const opening = p === props.openingDir;
         return (
-          <ListItemButton key={p} onClick={() => handleSelect(p)} >
+          <ListItemButton key={p} onClick={() => handleSelect(p)} selected={opening} aria-busy={opening}
+            sx={{
+              '&.Mui-selected': { backgroundColor: 'var(--selected-bg)' },
+              '&.Mui-selected:hover': { backgroundColor: 'var(--selected-bg)' },
+            }}>
             <ListItemText style={{ color: "var(--text-primary)" }} primary={p} />
+            {opening && <CircularProgress size={16} sx={{ color: 'var(--text-muted)', mr: 1 }} />}
             <Tooltip title={t('binderHistory.copyPath')} placement="left">
               <IconButton
                 size="small"

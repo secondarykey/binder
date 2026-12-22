@@ -19,7 +19,7 @@ import "../assets/Content.css"
  * URLによりコンポーネントを切り替える
  * タイトルバーは App.jsx に移動済み
  * </pre>
- * @param {*} props
+ * @param {{ openingDir?: string }} props openingDir は開いている途中のバインダー（履歴一覧に印を出す）
  * @returns
  */
 function Content(props) {
@@ -32,7 +32,7 @@ function Content(props) {
       <Paper id="content">
 
         <Routes>
-          <Route path="/" element={<BinderHistory />} />
+          <Route path="/" element={<BinderHistory openingDir={props.openingDir} />} />
           <Route path="/file/new" element={<BinderRegister />} />
           <Route path="/file/remote" element={<BinderRemote />} />
 

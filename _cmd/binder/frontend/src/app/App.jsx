@@ -127,9 +127,27 @@ function App() {
   // nav() の画面の切り替えは遅れて届く（react-router が startTransition で包む）。nav の直後に booting を
   // 解除すると先に履歴一覧（"/"）が描かれるので、URL が変わって届いてから解除する
   const showSplash = booting && isBinderOpenScreen;
+  // 開いている途中のバインダー。履歴一覧の行に印を出し、開き終えるまで次を受け付けない
+  // （続けて押すと、同じバインダーを 2 回開く）。続けて呼ばれたときにすぐ分かるよう ref でも持つ
+  const [openingDir, setOpeningDir] = useState("");
+  const openingRef = useRef(false);
+  const startOpening = (dir) => {
+    if (openingRef.current) return false;
+    openingRef.current = true;
+    setOpeningDir(dir);
+    return true;
+  };
+  // 開けなかった・確かめるダイアログを出す: ホームの画面に戻す
+  const stopOpening = () => {
+    openingRef.current = false;
+    setOpeningDir("");
+    setBooting(false);
+  };
+  // 開けたら、エディタの URL が届いてから解除する（showSplash と同じ理由）。
+  // 同じページを開き直したときも URL の state（restoredAt）が変わるので、location を見る
   useEffect(() => {
-    if (!isBinderOpenScreen) setBooting(false);
-  }, [isBinderOpenScreen]);
+    if (!isBinderOpenScreen) stopOpening();
+  }, [location]);
   const [devMode, setDevMode] = useState(false);
   // 読み取り専用で開いているか。ReadOnlyContext で配下の部品へ配る
   const [readOnly, setReadOnly] = useState(false);
@@ -155,20 +173,21 @@ function App() {
   // バインダーを開く共通処理（CheckCompat付き）
   // openLastData=true の場合、起動後に前回開いたデータに遷移する
   const openBinder = (dir, openLastData = false) => {
+    if (!startOpening(dir)) return;
     CheckCompat(dir).then((result) => {
       setCompatVersions({ appVersion: result.appVersion, binderVersion: result.binderVersion, minAppVersion: result.minAppVersion || "", minBinderVersion: result.minBinderVersion || "" });
       switch (result.status) {
         case CompatNotBinder:
-          setBooting(false);
+          stopOpening();
           evt.showErrorMessage(t("convert.notBinder"));
           break;
         case CompatNeedConvert:
-          setBooting(false);
+          stopOpening();
           setPendingDir(dir);
           setConvertOpen(true);
           break;
         case CompatNeedUpdate:
-          setBooting(false);
+          stopOpening();
           setPendingDir(dir);
           setNeedUpdateOpen(true);
           break;
@@ -178,16 +197,16 @@ function App() {
             loadBinder(dir, openLastData);
           }).catch((err) => {
             // 別の Binder が開いていると Convert もロックに当たる。スキーマは同じなので読み取り専用なら開ける
-            setBooting(false);
+            stopOpening();
             showOpenError(err, dir, openLastData);
           });
           break;
         case CompatTooOld:
-          setBooting(false);
+          stopOpening();
           setTooOldOpen(true);
           break;
         case CompatBinderTooOld:
-          setBooting(false);
+          stopOpening();
           setBinderTooOldOpen(true);
           break;
         default:
@@ -195,7 +214,7 @@ function App() {
           break;
       }
     }).catch((err) => {
-      setBooting(false);
+      stopOpening();
       evt.showErrorMessage(err);
     });
   };
@@ -245,7 +264,7 @@ function App() {
       msg.action = {
         label: t("readOnly.open"),
         icon: <VisibilityIcon fontSize="small" />,
-        onClick: () => loadBinder(dir, openLastData, true),
+        onClick: () => { if (startOpening(dir)) loadBinder(dir, openLastData, true); },
       };
     }
     evt.showMessage(msg);
@@ -361,7 +380,7 @@ function App() {
       }
       return true;
     }).catch((err) => {
-      setBooting(false);
+      stopOpening();
       showOpenError(err, dir, openLastData);
       return false;
     });
@@ -404,11 +423,13 @@ function App() {
     setConvertOpen(false);
     const dir = pendingDir;
     setPendingDir("");
+    if (!startOpening(dir)) return;
 
     Convert(dir).then(() => {
       evt.showSuccessMessage(t("convert.success"));
       loadBinder(dir);
     }).catch((err) => {
+      stopOpening();
       evt.showErrorMessage(t("convert.error", { error: err }));
     });
   };
@@ -583,7 +604,7 @@ function App() {
       if (path?.runWithOpen) {
         const h = path.histories;
         if (h && h.length > 0) {
-          // 自動オープン: 開けたら showSplash の useEffect、開けなければ openBinder/loadBinder が booting を解除する
+          // 自動オープン: 開けたら showSplash の useEffect、開けなければ stopOpening が booting を解除する
           setBootDir(h[0]);
           openBinder(h[0], !!path.openWithItem);
           return;
@@ -867,7 +888,7 @@ function App() {
             {/** 左メニュー部 */}
             <Menu onReadOnlyClick={handleReadOnlyClick} lentToAgent={lentToAgent} />
             {/** メイン表示 */}
-            <Content />
+            <Content openingDir={openingDir} />
           </>
         )}
       </div>
@@ -920,7 +941,7 @@ function App() {
           setNeedUpdateOpen(false);
           const dir = pendingDir;
           setPendingDir("");
-          loadBinder(dir);
+          if (startOpening(dir)) loadBinder(dir);
         }}
       />
 
