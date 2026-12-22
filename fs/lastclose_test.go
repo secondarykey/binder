@@ -11,7 +11,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
-// commitChain は CommitsSince のための記録を、ファイルを触らずに作る。
+// commitChain はテスト用の記録を、ファイルを触らずに作る（CommitsSince・filehistory_test.go）。
 type commitChain struct {
 	t    *testing.T
 	fs   *FileSystem
@@ -35,20 +35,18 @@ func newCommitChain(t *testing.T) *commitChain {
 // add は parents を親に持つ記録を作り、HEAD をそこへ動かす。
 func (c *commitChain) add(msg, author string, parents ...plumbing.Hash) plumbing.Hash {
 	c.t.Helper()
+	return c.addTree(msg, author, c.putTree(nil), parents...)
+}
+
+// addTree は add と同じ。記録の中身を tree（putTree で作る）にする。
+func (c *commitChain) addTree(msg, author string, tree plumbing.Hash, parents ...plumbing.Hash) plumbing.Hash {
+	c.t.Helper()
 	c.tick = c.tick.Add(time.Minute)
 	sig := object.Signature{Name: author, Email: "a@example.com", When: c.tick}
 
 	st := c.fs.repo.Storer
-	tree := st.NewEncodedObject()
-	if err := (&object.Tree{}).Encode(tree); err != nil {
-		c.t.Fatal(err)
-	}
-	th, err := st.SetEncodedObject(tree)
-	if err != nil {
-		c.t.Fatal(err)
-	}
 	obj := st.NewEncodedObject()
-	if err := (&object.Commit{Author: sig, Committer: sig, Message: msg, TreeHash: th, ParentHashes: parents}).Encode(obj); err != nil {
+	if err := (&object.Commit{Author: sig, Committer: sig, Message: msg, TreeHash: tree, ParentHashes: parents}).Encode(obj); err != nil {
 		c.t.Fatal(err)
 	}
 	h, err := st.SetEncodedObject(obj)

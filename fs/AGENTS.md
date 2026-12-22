@@ -86,6 +86,7 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - **user.go / crypt.go** — `user_data.enc`（暗号化された `UserInfo`: git署名＋認証情報。`AuthType`: basic / token / ssh_key / ssh_agent）
 - **merge.go / merge_csv.go / diff3.go** — 3-wayマージ。CSVは行単位マージ（`MergeAnalysis` / `MergeLog`）。マージ後の整合性回復: dangling parent の index直下への救済（`RepairDanglingParents`）、structure行が失われた実体ファイルの復元
 - **diff.go** — 差分・パッチ生成ヘルパー
+- **filehistory.go** — 1 つのファイルを変えた記録を辿る（`GetFileHistory`・`getLastCommit`）。go-git の `PathFilter` は記録ごとに全体の差を調べて遅いので使わない
 - **cleanup.go** — 履歴圧縮: `GetCleanupInfo`（統計）→ squash 実行で `.git/objects` を削減
 - **search.go** — 未実装スタブ
 - **index_recovery.go** — `Load()` 時の gitインデックス破損検出・自動復旧（詳細下記トラブルシュート節）
