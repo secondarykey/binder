@@ -11,6 +11,7 @@
 
 **app/** — アプリエントリ & アプリ固有コンポーネント:
 - App.jsx — メインウィンドウ: 左側Menu + 右側Content。各モーダルの開閉状態もここが持つ
+- BootSplash.jsx — 起動してから、自動オープンのバインダー（または履歴一覧）が出るまでの画面。`nav()` の反映は遅れて届くので、外すのは URL が変わってから（`_docs/frontend-performance.md` の「起動時の画面」）
 - Content.jsx — ルートベースのコンテンツ切り替え（react-router）。`/`＝バインダー一覧、`/file/*`＝バインダー登録、`/editor/:mode/:id`＝エディタ
 - Menu.jsx — 左サイドバー（アイコンバー + サブメニュー）
 - HistoryApp / PreviewApp / SyslogApp / SearchApp / AgentApp — 別ウィンドウのエントリ。AgentApp は Binder から頼む会話のウィンドウで、メインウィンドウとは `src/agentBridge.js` のイベントで受け渡す（読み取り専用への切り替えはメインウィンドウがする）

@@ -1,0 +1,23 @@
+#bootSplash {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg-app);
+    color: var(--text-secondary);
+}
+
+/* すぐ開けるときは出さない（出してすぐ消えると点滅に見える） */
+.bootSplashContent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    opacity: 0;
+    animation: bootSplashIn 0.2s ease-out 0.4s forwards;
+}
+
+@keyframes bootSplashIn {
+    to { opacity: 1; }
+}
