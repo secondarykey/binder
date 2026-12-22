@@ -7,6 +7,13 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
+// テストが送る pointerdown には実際のポインタが無く、jsdom の実装は仕様どおり NotFoundError を投げる。
+// ブラウザの操作では必ずポインタがあるので、捕まえる処理だけを空にする
+if (typeof Element !== 'undefined') {
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+}
+
 vi.mock('@wailsio/runtime', () => {
   const identity = (v) => v;
   const createFn = (fn) => fn || identity;

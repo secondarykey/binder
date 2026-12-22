@@ -151,8 +151,7 @@ describe('AgentApp', () => {
     render(<AgentApp />);
     const bar = screen.getByTestId('agent-splitter');
     const box = screen.getByTestId('agent-input');
-    // jsdom は PointerEvent を持たないので、clientY を持てる MouseEvent で pointer の名前のイベントを送る
-    const pointer = (type, clientY) => fireEvent(bar, new MouseEvent(type, { bubbles: true, clientY }));
+    const pointer = (type, clientY) => fireEvent(bar, new PointerEvent(type, { bubbles: true, clientY }));
     expect(box.style.height).toBe('');
 
     // jsdom の offsetHeight は 0 なので、引いた分（200px）がそのまま高さになる
