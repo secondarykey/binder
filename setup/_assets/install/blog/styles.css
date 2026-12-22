@@ -35,6 +35,14 @@ a {
    color:skyblue;
 }
 
+pre {
+  color-scheme:dark;
+  background-color:#303030;
+  padding:1em;
+  border-radius:5px;
+  overflow-x:auto;
+}
+
 blockquote {
   position: relative;
   background-color:#555555;
