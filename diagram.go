@@ -123,7 +123,20 @@ func (b *Binder) editDiagram(d *json.Diagram, last bool) (*json.Diagram, error) 
 	return d, nil
 }
 
+// GetDiagram は図の情報を、未記録・未公開の状態を付けて返す。
 func (b *Binder) GetDiagram(id string) (*json.Diagram, error) {
+	m, err := b.GetDiagramForPage(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.fileSystem.SetDiagramStatus(m); err != nil {
+		return nil, xerrors.Errorf("fs.SetDiagramStatus() error: %w", err)
+	}
+	return m, nil
+}
+
+// GetDiagramForPage は GetDiagram と同じ情報を、状態を付けずに返す（GetNoteForPage と同じ理由）。
+func (b *Binder) GetDiagramForPage(id string) (*json.Diagram, error) {
 	if b == nil {
 		return nil, EmptyError
 	}
@@ -139,12 +152,6 @@ func (b *Binder) GetDiagram(id string) (*json.Diagram, error) {
 		return nil, xerrors.Errorf("db.GetStructure() error: %w", err)
 	}
 	m.ApplyStructure(s.To())
-
-	err = b.fileSystem.SetDiagramStatus(m)
-	if err != nil {
-		return nil, xerrors.Errorf("fs.SetDiagramStatus() error: %w", err)
-	}
-
 	return m, nil
 }
 

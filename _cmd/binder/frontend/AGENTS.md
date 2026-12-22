@@ -11,6 +11,7 @@
 
 **app/** — アプリエントリ & アプリ固有コンポーネント:
 - App.jsx — メインウィンドウ: 左側Menu + 右側Content。各モーダルの開閉状態もここが持つ
+- BootSplash.jsx — 起動してから、自動オープンのバインダー（または履歴一覧）が出るまでの画面。`nav()` の反映は遅れて届くので、外すのは URL が変わってから（`_docs/frontend-performance.md` の「起動時の画面」）
 - Content.jsx — ルートベースのコンテンツ切り替え（react-router）。`/`＝バインダー一覧、`/file/*`＝バインダー登録、`/editor/:mode/:id`＝エディタ
 - Menu.jsx — 左サイドバー（アイコンバー + サブメニュー）
 - HistoryApp / PreviewApp / SyslogApp / SearchApp / AgentApp — 別ウィンドウのエントリ。AgentApp は Binder から頼む会話のウィンドウで、メインウィンドウとは `src/agentBridge.js` のイベントで受け渡す（読み取り専用への切り替えはメインウィンドウがする）
@@ -77,6 +78,14 @@
     画面の部品（ツールバーなど）は `isNote` などを props で受ける
 
 **bindings/** — Wails v3が自動生成するJSバインディング（手動編集不可・コミット禁止）
+
+## 主要な操作の導線
+
+- **左メニュー**（`app/Menu.jsx`）— Binder表示 / 検索 / テンプレート設定 ｜ AI アシスタント（コマンドを設定したときだけ）｜ 未記録一覧 / 未公開一覧(Publish) ｜ 履歴 / バインダー設定
+- **履歴** — 全体履歴・ブランチ操作・取り込みをまとめた画面。アプリ内モーダル（`BranchHistoryModal`）と別ウィンドウ（`OverallHistoryApp`）があり、右ペインは `OverallHistoryRight` で共用する。
+  バインダー未オープン（`binderPath` 指定）では取り込みタブを出さない — `MergeFromLocal` / `MergeFromRemote` / `RemoteList` に `ByPath` 版が無いため
+- **未公開一覧(Publish)** — 公開データの生成（`GenerateForm`）と送信（`SendForm`）をタブで並べる。生成後は閉じずに送信タブへ切り替わる。
+  テンプレート一括公開・下層公開で開いた場合は生成のみが目的のため送信タブを出さない
 
 ## 読み取り専用で開いているとき
 

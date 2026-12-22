@@ -26,7 +26,7 @@ var assets embed.FS
 //go:embed version
 var ver string
 
-// ビルドのときに -ldflags の -X で埋め込む（build/<OS>/Taskfile.yml が _cmd/buildinfo.go から受け取る）。
+// ビルドのときに -ldflags の -X で埋め込む（build/<OS>/Taskfile.yml が _cmd/build.go ldflags から受け取る）。
 // 中身は _cmd/binder/main.go と同じ
 var (
 	buildVersion string // Dev・Local で使う版。空なら version の版

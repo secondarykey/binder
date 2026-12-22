@@ -86,12 +86,13 @@ alias は公開先のパスを兼ねるため、保存時に `alias.go` で検�
 - **user.go / crypt.go** — `user_data.enc`（暗号化された `UserInfo`: git署名＋認証情報。`AuthType`: basic / token / ssh_key / ssh_agent）
 - **merge.go / merge_csv.go / diff3.go** — 3-wayマージ。CSVは行単位マージ（`MergeAnalysis` / `MergeLog`）。マージ後の整合性回復: dangling parent の index直下への救済（`RepairDanglingParents`）、structure行が失われた実体ファイルの復元
 - **diff.go** — 差分・パッチ生成ヘルパー
+- **filehistory.go** — 1 つのファイルを変えた記録を辿る（`GetFileHistory`・`getLastCommit`）。go-git の `PathFilter` は記録ごとに全体の差を調べて遅いので使わない
 - **cleanup.go** — 履歴圧縮: `GetCleanupInfo`（統計）→ squash 実行で `.git/objects` を削減
 - **search.go** — 未実装スタブ
 - **index_recovery.go** — `Load()` 時の gitインデックス破損検出・自動復旧（詳細下記トラブルシュート節）
 - **openmark.go**（+ `openmark_windows.go` / `openmark_unix.go`）— 「開いている」印（下記）
 - **lastclose.go** — 外部の変更の知らせ（`_docs/ai-editing.md` の穴 3）。`.git/binder-last.json`（前に Binder が印を下ろしたときのブランチと HEAD）、
-  `CommitsSince`（そこから増えた記録。システム署名は数えない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
+  `CommitsSince`（そこから増えた記録。システム署名は数えない。取り込みが無ければ増えた分しか読まない）、`UnrecordedTableFiles` / `CommitUnrecordedTables`（記録されていない `db/*.csv`・`binder.json`）。
   `binder-last.json` は `ReleaseOpen` の最後で書くが、`binder.Load` が `TakeOpenStart` で開いたときの様子を取り出したとき（か比べる相手がまだ無いとき）だけ。
   バインダーを開かずに書く操作で書くと、まだ知らせていない外部の変更が消えるため
 - **work.go** — 1 回の作業（`_docs/ai-editing.md` の穴 4）。`SetWork(id)` の間の記録は、メッセージの末尾に trailer `Binder-Work: <id>` が付く（`commit` / `CommitSnapshot`）。

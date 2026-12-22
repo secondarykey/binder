@@ -37,19 +37,11 @@ type CommitFile struct {
 // 指定ファイルの最終コミット取得
 func (f *FileSystem) getLastCommit(n string) (*object.Commit, error) {
 
-	ref, err := f.repo.Head()
+	itr, err := f.newFileHistory(n)
 	if err != nil {
-		return nil, xerrors.Errorf("repo.Head() error: %w", err)
+		return nil, xerrors.Errorf("newFileHistory() error: %w", err)
 	}
-
-	itr, err := f.repo.Log(&git.LogOptions{
-		PathFilter: func(path string) bool {
-			return path == n
-		},
-		From: ref.Hash()})
-	if err != nil {
-		return nil, xerrors.Errorf("repo.Log() error: %w", err)
-	}
+	defer itr.Close()
 
 	//TODO チェック
 	latest, err := itr.Next()
@@ -93,20 +85,11 @@ func getCommitContent(c *object.Commit, n string) (string, error) {
 // offset でスキップ件数を指定する。hasMore は次のページが存在するかを示す。
 func (f *FileSystem) getFileHistory(n string, limit, offset int) ([]*CommitInfo, bool, error) {
 
-	ref, err := f.repo.Head()
+	itr, err := f.newFileHistory(n)
 	if err != nil {
-		return nil, false, xerrors.Errorf("repo.Head() error: %w", err)
+		return nil, false, xerrors.Errorf("newFileHistory() error: %w", err)
 	}
-
-	itr, err := f.repo.Log(&git.LogOptions{
-		PathFilter: func(path string) bool {
-			return path == n
-		},
-		From: ref.Hash(),
-	})
-	if err != nil {
-		return nil, false, xerrors.Errorf("repo.Log() error: %w", err)
-	}
+	defer itr.Close()
 
 	// offset 件スキップ
 	for i := 0; i < offset; i++ {

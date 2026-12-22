@@ -17,7 +17,25 @@ var (
 	ErrNoteHasChildren      = errors.New("note has children and cannot be deleted")
 )
 
+// GetNote はノートの情報を、未記録・未公開の状態を付けて返す。
 func (b *Binder) GetNote(id string) (*json.Note, error) {
+
+	rtn, err := b.GetNoteForPage(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.fileSystem.SetNoteStatus(rtn); err != nil {
+		return nil, xerrors.Errorf("fs.SetNoteStatus() error: %w", err)
+	}
+	return rtn, nil
+}
+
+// GetNoteForPage は GetNote と同じ情報を、状態（UpdatedStatus / PublishStatus）を付けずに返す。
+// ページを作る・参照を集めるときに使う（状態はテンプレートに渡らない）。
+//
+// 状態を付けるとワークツリー全体の git status が要る。公開は 1 件書くたびにそのキャッシュが無効になるので、
+// まとめて公開すると件数 × 全体の走査になる（_docs/frontend-performance.md）。
+func (b *Binder) GetNoteForPage(id string) (*json.Note, error) {
 
 	if b == nil {
 		return nil, EmptyError
@@ -35,11 +53,6 @@ func (b *Binder) GetNote(id string) (*json.Note, error) {
 		return nil, xerrors.Errorf("db.GetStructure() error: %w", err)
 	}
 	rtn.ApplyStructure(s.To())
-
-	err = b.fileSystem.SetNoteStatus(rtn)
-	if err != nil {
-		return nil, xerrors.Errorf("fs.SetNoteStatus() error: %w", err)
-	}
 	return rtn, nil
 }
 

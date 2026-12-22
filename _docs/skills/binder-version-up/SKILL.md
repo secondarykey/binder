@@ -2,70 +2,56 @@
 name: binder-version-up
 description: >
   Binderのバージョン変更（バージョンアップ）手順を提供する。
-  _cmd/version.go による7ファイルの一括更新、バージョンの実体ファイル（_cmd/binder/version）、
-  wails3 update build-assets によるプラットフォームバージョン（info.json / Info.plist）の同期、
-  その必須フラグ（-name / -binaryname を APP_NAME と一致させる）と nfpm.yaml homepage の巻き戻り、
-  CI（versionup.yml / release.yml）との関係、macOS 署名・notarize の有無による配布物の違いを扱う。
+  _cmd/build.go versionup による版上げ・ビルド情報の反映・コミット、バージョンの実体ファイル（_cmd/binder/version）、
+  wails3 update build-assets の必須フラグ（-name / -binaryname を APP_NAME と一致させる）と nfpm.yaml homepage の巻き戻り、
+  PR の release ラベルで動く CI（release.yml）との関係、macOS 署名・notarize の有無による配布物の違いを扱う。
   「バージョンを上げる」「バージョン変更」「リリース準備」「build-assets の再生成」といった作業では
   必ずこのSkillを参照すること。
 ---
 
 # バージョン変更手順
 
-指定されたバージョンにする:
-
 ```bash
-go run ./_cmd/version.go 0.0.0
+go run ./_cmd/build.go version -all      # 今の版・タグの有無・上がる先
+go run ./_cmd/build.go versionup         # v + 今の版のタグがあれば patch +1、無ければ今の版のまま反映
+go run ./_cmd/build.go versionup minor   # minor を上げる（major・1.2.3 も書ける）
 ```
 
-以下の7ファイルのバージョンが引数のバージョンに変更される:
+`versionup` は次のファイルに版を反映し、変わったものだけを `chore: Binder X.Y.Z のビルド情報を反映する` でコミットする（作業中のほかの変更は巻き込まない）。
 
-- `./_cmd/binder/version`
-- `./_cmd/lite/version`
-- `./_cmd/mcp/version`（binder-mcp。開けるバインダーの判定に使う）
-- `./_cmd/binder/build/config.yml`
-- `./_cmd/binder/frontend/package.json`
-- `./_cmd/lite/build/config.yml`
-- `./_cmd/lite/frontend/package.json`
+- 版の実体 `_cmd/binder/version` と、写しの `_cmd/lite/version`・`_cmd/mcp/version`（binder-mcp。開けるバインダーの判定に使う）。各 `main.go` が `//go:embed version` で読む
+- Binder と Lite の `build/config.yml`・`frontend/package.json`・`frontend/package-lock.json`
+- Binder と Lite の `wails3 update build-assets` が作り直すもの（`build/windows/info.json`・`build/darwin/Info.plist`・`build/linux/nfpm/nfpm.yaml` など）。
+  一覧は `_cmd/build.go` の `buildInfoFiles`。アイコン（`icons.icns` / `icon.ico`）は版と関係が無いので入れていない
 
-`_cmd/binder/version` がバージョンの実体で、`main.go` は `//go:embed version` で読み込む。
+ビルド情報のファイルに記録していない変更があると、始める前に止まる。`package-lock.json` がビルドで書き換わっただけなら `git checkout -- <パス>` で戻す。
+版を上げずに反映だけしたいときは `sync`（コミットしない）、そろっているかを見るだけなら `check`。`versionup`・`sync`・`check` はワークツリーでも動く。
 
-## プラットフォームバージョンの注意
+手で `version` ファイルだけを書き換えない（ほかのファイルが古いまま残り、CI の `check` で止まる）。
 
-`_cmd/binder/build/windows/info.json`（`file_version` / `ProductVersion`）と
-`_cmd/binder/build/darwin/Info.plist`（`CFBundleShortVersionString` / `CFBundleVersion`）にも
-バージョン文字列があるが、`_cmd/version.go` の更新対象**外**である。これらは CI（`.github/workflows/versionup.yml`）の
-`wails3 update build-assets` ステップで `config.yml` のバージョンから再生成・同期される。
+## リリースの流れ
 
-ローカルで `go run _cmd/version.go` だけを実行した場合は info 系が取り残されるため、
-ローカルでプラットフォームバージョンまで揃えたいときは `wails3 update build-assets` を併せて実行すること。
-`Taskfile.local.yml` を置いていれば（AGENTS.md「ローカルデプロイ」）、`wails3 task local:build-info` が
-`version.go` → 両アプリの `update build-assets` → homepage の後処理までを CI と同じフラグで行う。
+1. 手元で `versionup` し、`main` への PR を作る
+2. リリースするなら、PR に `release` のラベルを付ける。**PR の本文がリリースノートの先頭に入る**ので、利用者向けに書く
+3. マージすると `.github/workflows/release.yml` が動く
 
-## 自動の patch 上げ（`-auto`）
+| PR | CI がすること |
+|---|---|
+| 版が上がっていない | 何もしない（`release` のラベルがあればエラー） |
+| 版が上がっている | `build.go check` のあと、マージコミットに `v` + 版のタグを打つ |
+| 版が上がっていて `release` のラベルがある | タグのあと、3 OS で `build.go dist` を動かし、リリースの下書きを作る |
 
-```bash
-go run ./_cmd/version.go -auto
-```
+- CI は版を上げない。タグは CI が打つので、**手元では打たない**（同じ名前のタグが別のコミットを指してぶつかる）
+- 打ってあるタグをあとからリリースするときは、Actions の画面で Release を選び、タグを指定して動かす（PR の本文は入らない）
+- 下書きを見てから公開する
 
-`v` + 今のバージョンのタグがあれば patch を 1 つ上げて 7 ファイルを書き換え、無ければ何もしない。
-判定は versionup.yml と同じで、`local:deploy` の最初に呼ばれる。上げた先のタグもすでにあるとき
-（`version` が古いタグに追いついていない）は止まるので、`version` を手で直す。
+## `wails3 update build-assets` の落とし穴
 
-## `wails3 update build-assets` の必須フラグと落とし穴
-
-**引数なしで実行してはならない。** 必ず `-name` / `-binaryname` / `-config` / `-dir` を明示する。
-CI（`versionup.yml`）と同一のコマンドは以下:
-
-```bash
-cd _cmd/binder
-wails3 update build-assets -name "Binder" -binaryname "binder" -config build/config.yml -dir build
-
-cd _cmd/lite
-wails3 update build-assets -name "Binder Lite" -binaryname "binder-lite" -config build/config.yml -dir build
-```
+`_cmd/build.go` が正しいフラグで呼ぶので、**直接は実行しない**。build.go の `apps` を変えるときのために、理由を残す。
 
 ### 1. `-binaryname` は Taskfile の `APP_NAME` と一致させる（最重要）
+
+build.go では `apps` の `Name` が `-binaryname`、`Product` が `-name` になる。`-name` / `-binaryname` は config.yml から読まれず、省くと空で展開される。
 
 `-binaryname` は生成物中の**実行ファイル名**を決める。各アプリの `Taskfile.yml` の
 `APP_NAME`（binder = `binder` / lite = `binder-lite`）が実際にビルドされるバイナリ名なので、
@@ -79,29 +65,23 @@ macOS/Windows は case-insensitive なので大文字小文字のズレは**顕�
 nfpm パッケージングは実際に壊れる**（存在しない `./bin/Binder` を参照して失敗する）。
 過去に `-binaryname "Binder"` が指定されていて長期間気づかれなかった実績がある（2026-07 修正済み）。
 
-`-name` は表示名（`Binder` / `Binder Lite`）で、`-binaryname` とは別物。混同しないこと。
-
 ### 2. `nfpm.yaml` の `homepage` が巻き戻る
 
-実行のたびにテンプレートのハードコード値 `https://wails.io` に戻る。`config.yml` の
-`info.homepage` からは反映されない。CI では sed 後処理で修正しているので、**ローカル実行後は
-手動で戻すこと**:
-
-```bash
-sed -i 's|homepage: "https://wails.io"|homepage: "https://github.com/secondarykey/binder"|' build/linux/nfpm/nfpm.yaml
-```
+実行のたびにテンプレートのハードコード値 `https://wails.io` に戻り、`config.yml` の
+`info.homepage` からは反映されない。build.go が `homepage` の定数の値に直している。
 
 ### 3. Taskfile は上書きされない
 
 `-dir build` 配下でも `build/Taskfile.yml` や `build/darwin/Taskfile.yml` は再生成対象外
-（2026-07-28 実測、alpha2.117）。ただし恒久設定をそこに書くのは避け、CI からは task の
-CLI 変数で上書きする方針にしている（例: 署名の `SIGN_IDENTITY`）。
+（2026-07-28 実測、alpha2.117）。ビルド情報でないファイルが書き換わったときは、build.go が元に戻す。
 
 ## 次回リリース時の確認事項（2026-09-23 時点で未確認）
 
-以下は `release.yml` の変更後、まだタグビルドで一度も通していない。次にタグを打ったら
-Multi-OS Build の結果と配布物を確認し、問題なければこの節を削除する。
+以下は変更後、まだリリースのビルドで通したことを確かめていない。次のリリースで
+Release ワークフローの結果と配布物を確認し、問題なければこの節を削除する。
 
+- **CI を PR のマージと `release` のラベルで動く形に変えた**（2026-12-22）。初めは `release` のラベルを付けずにマージし、
+  タグだけ打たれることを見る。次に版を上げた PR にラベルを付け、zip が 6 つ付いた下書きができることを見る
 - **macOS: `macos-15` → `macos-latest`（macOS 26 / Xcode 26.6）に変更**（#63）。
   確認用ワークフローでは Binder / Lite の `wails3 package`（ad-hoc 署名）まで通っている。
   未確認なのは、Developer ID 署名 + notarize（`darwin:sign:notarize`）を macOS 26 で通すことと、
@@ -128,18 +108,16 @@ Multi-OS Build の結果と配布物を確認し、問題なければこの節�
 ## リリース時の注意（Linux: ランナーの固定）
 
 `release.yml` のビルド matrix は Linux を `ubuntu-24.04` に固定している（`ubuntu-latest` に戻さない）。
-README の対応範囲（Ubuntu 24.04 / Debian 13 以降）と glibc を合わせるため。理由と確認方法は Skill: `wails3`（pitfalls.md 16）を参照。
+INSTALL.md の対応範囲（Ubuntu 24.04 / Debian 13 以降）と glibc を合わせるため。理由と確認方法は Skill: `wails3`（pitfalls.md 16）を参照。
 
 ## リリース時の注意（macOS）
 
-タグを push すると `.github/workflows/release.yml` が走る。macOS 版は Developer ID の
-Secrets が揃っている場合のみ署名 + notarize され、未設定なら ad-hoc 署名にフォールバックする。
+macOS 版は Developer ID の Secrets が揃っている場合のみ署名 + notarize され、未設定なら ad-hoc 署名にフォールバックする。
 ad-hoc のまま配布した成果物は実機で「壊れているため開けません」となり起動できないため、
-その状態でリリースする場合はリリースノートに `xattr` の回避手順を載せる。
+`xattr` の回避手順を INSTALL.md に載せ、リリースノートからリンクしている。
 
 詳細（必要な Secrets・証明書の準備・検証コマンド）は `_docs/macos-signing.md` を参照。
 
 ## 関連
 
 - セマンティックバージョンの比較・操作はGoコードでは `internal.Version`（`internal/version.go`）を使用する。直接文字列比較は不可
-- コミットメッセージは `chore: バージョンアップ` 等のConventional Commits形式（末尾に「Glory to mankind.」）

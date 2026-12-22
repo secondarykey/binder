@@ -469,7 +469,7 @@ func (w *wrapper) drawSVG(v ...any) template.HTML {
 		}
 		code = d.String()
 
-		diag, err := w.owner.GetDiagram(id)
+		diag, err := w.owner.GetDiagramForPage(id)
 		if err != nil {
 			w.addWarning(fmt.Sprintf("drawDiagram(%s): GetDiagram: %v", id, err))
 			return templateError(fmt.Sprintf("ERROR: drawDiagram(%s): %v", id, err))
@@ -489,7 +489,7 @@ func (w *wrapper) drawSVG(v ...any) template.HTML {
 		}
 	} else {
 
-		diag, err := w.owner.GetDiagram(id)
+		diag, err := w.owner.GetDiagramForPage(id)
 		if err != nil {
 			w.addWarning(fmt.Sprintf("drawDiagram(%s): GetDiagram: %v", id, err))
 			code = fmt.Sprintf("ERROR: drawDiagram(%s): %v", id, err)
@@ -532,7 +532,7 @@ func (w *wrapper) drawLayer(v ...any) template.HTML {
 	svgSrc := ""
 	if w.Local {
 		// 親Assetの画像を data URI で埋め込み、HTTPサーバに依存しない
-		m, err := w.owner.GetLayerWithParent(id)
+		m, err := w.owner.layerWithParentForPage(id)
 		if err != nil {
 			w.addWarning(fmt.Sprintf("drawLayer(%s): GetLayerWithParent: %v", id, err))
 			return templateError(fmt.Sprintf("ERROR: drawLayer(%s): %v", id, err))
@@ -547,7 +547,7 @@ func (w *wrapper) drawLayer(v ...any) template.HTML {
 		}
 	} else {
 		// 公開時は親 Asset の公開パスを参照
-		m, err := w.owner.GetLayerWithParent(id)
+		m, err := w.owner.layerWithParentForPage(id)
 		if err != nil {
 			w.addWarning(fmt.Sprintf("drawLayer(%s): GetLayerWithParent: %v", id, err))
 			return templateError(fmt.Sprintf("ERROR: drawLayer(%s): %v", id, err))
@@ -743,7 +743,7 @@ func (w *wrapper) entryURL(s *model.Structure) (string, error) {
 	case "diagram":
 		if w.deps != nil {
 			// エクスポートでは実体を依存関係として持ち出すので、ここだけ取り直す
-			d, err := w.owner.GetDiagram(s.Id)
+			d, err := w.owner.GetDiagramForPage(s.Id)
 			if err != nil {
 				return "", xerrors.Errorf("GetDiagram() error: %w", err)
 			}
@@ -752,9 +752,9 @@ func (w *wrapper) entryURL(s *model.Structure) (string, error) {
 		return w.convertURL(fs.SVGFile(&json.Diagram{Id: s.Id, Alias: s.Alias})), nil
 
 	case "layer":
-		l, err := w.owner.GetLayerWithParent(s.Id)
+		l, err := w.owner.layerWithParentForPage(s.Id)
 		if err != nil {
-			return "", xerrors.Errorf("GetLayerWithParent() error: %w", err)
+			return "", xerrors.Errorf("layerWithParentForPage() error: %w", err)
 		}
 		if w.deps != nil {
 			w.deps.layers[s.Id] = l
@@ -803,7 +803,7 @@ func (w *wrapper) embed(id string) template.HTML {
 
 // embedNote はノートの Markdown 本文をテンプレート処理してインライン展開する。
 func (w *wrapper) embedNote(id string) template.HTML {
-	note, err := w.owner.GetNote(id)
+	note, err := w.owner.GetNoteForPage(id)
 	if err != nil {
 		w.addWarning(fmt.Sprintf("embed(%s): GetNote: %v", id, err))
 		return templateError(fmt.Sprintf("ERROR: embed(%s): %v", id, err))

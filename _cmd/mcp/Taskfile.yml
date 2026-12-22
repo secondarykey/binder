@@ -1,13 +1,7 @@
 version: '3'
 
 # binder-mcp のビルド。Wails のアプリではないが、Binder・Lite と同じく
-# `wails3 build`（= このファイルの build タスク）と `wails3 task local:install` で動かせるようにしている。
-
-includes:
-  # 個人用のローカルデプロイ（git 管理外。無ければ何も増えない）。作り方は AGENTS.md「ローカルデプロイ」
-  local:
-    taskfile: Taskfile.local.yml
-    optional: true
+# `wails3 build`（= このファイルの build タスク）でビルドできるようにしている（_cmd/build.go の install・dist が呼ぶ）。
 
 vars:
   APP_NAME: "binder-mcp"
@@ -22,13 +16,13 @@ tasks:
       # 標準入出力でつなぐので -H windowsgui は付けない
       - go build -trimpath -buildvcs=false -ldflags="-w -s {{.BUILD_INFO}}" -o "{{.BIN_DIR}}/{{.APP_NAME}}{{exeExt}}" .
     vars:
-      # ビルドのときに埋め込む版・印・コミット（_cmd/buildinfo.go。LOCAL=true は次の版・+Local・コミット、ほかはコミットだけ）
+      # ビルドのときに埋め込む版・印・コミット（_cmd/build.go ldflags。GOOS・GOARCH を空にするのは、クロスビルドの値を build.go 自身に効かせないため。LOCAL=true は次の版・+Local・コミット、ほかはコミットだけ）
       BUILD_INFO:
-        sh: 'cd "$(git rev-parse --show-toplevel)" && go run ./_cmd/buildinfo.go {{if eq (.LOCAL | default "") "true"}}-next -label Local {{end}}-commit'
+        sh: 'cd "$(git rev-parse --show-toplevel)" && GOOS= GOARCH= go run ./_cmd/build.go ldflags {{if eq (.LOCAL | default "") "true"}}-next -label Local {{end}}-commit'
     env:
       CGO_ENABLED: '1'
 
-  # macOS 用: Developer ID で署名して notarize する（release.yml が Secrets のあるときに呼ぶ。_docs/macos-signing.md）。
+  # macOS 用: Developer ID で署名して notarize する（release.yml に Secrets があるとき、_cmd/build.go dist が呼ぶ。_docs/macos-signing.md）。
   # wails3 tool sign は素の実行ファイルに --timestamp を付けず notarize もしないので、codesign と notarytool を直接呼ぶ。
   # notarize には hardened runtime（--options runtime）と secure timestamp が要る。
   # 素の実行ファイルには staple できないので、Gatekeeper は起動したときに Apple のサーバへ確かめに行く
@@ -56,10 +50,10 @@ tasks:
           echo "notarize: $status"
           exit 1
         fi
-      # bin/ に残すのは exe だけ（release.yml が bin/ をそのまま zip にする）
+      # bin/ に残すのは exe だけ（途中のファイルを残さない）
       - rm -f "{{.ZIP}}" "{{.RESULT}}"
     preconditions:
       - sh: '[ -n "{{.SIGN_IDENTITY}}" ]'
-        msg: "SIGN_IDENTITY が要ります（release.yml は Secrets の MACOS_SIGN_IDENTITY を渡す）"
+        msg: "SIGN_IDENTITY が要ります（build.go dist は環境変数 SIGN_IDENTITY を渡す）"
       - sh: '[ -n "{{.KEYCHAIN_PROFILE}}" ]'
         msg: "KEYCHAIN_PROFILE が要ります（xcrun notarytool store-credentials で作った名前）"

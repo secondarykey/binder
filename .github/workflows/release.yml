@@ -1,38 +1,137 @@
-name: Multi-OS Build
+# リリース:main への PR のマージで、版が上がっていればタグを打つ。PR に release のラベルがあれば、続けてビルドしてリリースの下書きを作る。
+#
+# 版は手元で上げる(go run ./_cmd/build.go versionup。版上げ・ビルド情報の反映・コミット)。CI では版を上げない。
+# 版の読み取り・ビルド情報の確かめ・配布物づくりも build.go がやる(手元と CI で同じ手順になる)。
+#   版が上がっている PR       → v+version のタグを打つ(ラベルが無ければタグだけ)
+#   release のラベルがある PR → タグを打ったあと、ビルドしてリリースの下書きを作る
+#   版が上がっていない PR     → 何もしない(docs だけの PR など)
+# 打ってあるタグをあとからリリースするときは、Actions の画面でこのワークフローを選び、タグを指定して動かす(workflow_dispatch)。
+#
+# タグもリリースも GITHUB_TOKEN で作る。ビルドは同じワークフローの中で続けて動かすので、PAT(MY_GITHUB_TOKEN)は要らない。
+# (GITHUB_TOKEN で push したタグではほかのワークフローが起動しないが、ここでは起動させる必要が無い)
+name: Release
 
 on:
-  push:
-    tags:
-      - 'v*'
-env:
+  pull_request:
+    branches: [ main ]
+    types: [ closed ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'リリースする、打ってあるタグ(例 v1.2.3)'
+        required: true
 
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-  # notarytool の資格情報プロファイル名（CI 内でのみ使う一時的な名前）
-  KEYCHAIN_PROFILE: 'binder-notarize'
+# 続けてマージしたときに、タグの確認と作成が重ならないよう 1 つずつ動かす
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # notarytool の資格情報プロファイル名(CI 内でのみ使う一時的な名前)
+  NOTARY_PROFILE: 'binder-notarize'
 
 jobs:
 
+  tag:
+
+    # マージされた PR か、手で動かしたときだけ(マージせずに閉じた PR では動かさない)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # タグの push
+
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      release: ${{ steps.decide.outputs.release }}
+
+    steps:
+
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # マージでできた main のコミット(手で動かしたときは指定したタグ)
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.pull_request.merge_commit_sha }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
+
+      - name: Setup Go
+        # build.go を動かすだけ(標準ライブラリだけなので依存は取ってこない)
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: Decide tag and release
+        id: decide
+        shell: bash
+        env:
+          HAS_RELEASE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'release') }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          # 手で動かしたとき:打ってあるタグをリリースするだけ
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! git ls-remote --exit-code --tags origin "refs/tags/$INPUT_TAG" >/dev/null; then
+              echo "::error::タグ $INPUT_TAG がありません"
+              exit 1
+            fi
+            case "$INPUT_TAG" in
+              v*-*|v*+*) echo "::error::記号の付いたタグ($INPUT_TAG)はリリースしません"; exit 1 ;;
+            esac
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION="$(go run ./_cmd/build.go version)"
+          TAG="v$VERSION"
+
+          # 版が上がっていない(タグがもうある)なら何もしない
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            if [ "$HAS_RELEASE_LABEL" = "true" ]; then
+              echo "::error::release のラベルがありますが、$TAG はもうあります。手元で版を上げて(go run ./_cmd/build.go versionup)からマージしてください"
+              exit 1
+            fi
+            echo "::notice::$TAG はもうあるので、タグもリリースも作りません"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # ビルド情報が version にそろっているか(手元の versionup・sync を忘れていないか)。CI では作り直さない
+          go run ./_cmd/build.go check
+
+          git tag "$TAG"
+          git push origin "$TAG"
+          echo "::notice::$TAG を打ちました(release のラベル: $HAS_RELEASE_LABEL)"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release=$HAS_RELEASE_LABEL" >> "$GITHUB_OUTPUT"
+
   build:
+
+    needs: tag
+    if: needs.tag.outputs.release == 'true'
 
     strategy:
       fail-fast: false
       matrix:
-        # Linux は ubuntu-24.04 に固定する。cgo ビルドの配布物はビルド環境の glibc 以上を要求するため、
-        # ubuntu-latest（2026-10-19 から Ubuntu 26.04 / glibc 2.43 へ移行）だと
-        # README で対応をうたう Ubuntu 24.04 / Debian 13 で起動できなくなる（runner-images#14748）
+        # Linux は ubuntu-24.04 に固定する(ubuntu-latest にしない)。cgo ビルドの配布物はビルド環境の glibc 以上を要求するため、
+        # 新しいランナーだと INSTALL.md で対応をうたう Ubuntu 24.04 / Debian 13 で起動できなくなる(runner-images#14748)
         os: [ubuntu-24.04, windows-latest, macos-latest]
-    if: |
-      contains(github.ref, 'refs/tags/v') && 
-      !contains(github.ref, '-') && 
-      !contains(github.ref, '+') 
-    # 実行するOSの指定（matrixを参照）
     runs-on: ${{ matrix.os }}
 
-    # 実際の実行手順
     steps:
 
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - name: Load variables
+        shell: bash
+        run: cat .github/variables >> "$GITHUB_ENV"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -44,24 +143,13 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
-      - name: Load variables
-        shell: bash
-        run: cat .github/variables >> $GITHUB_ENV
-
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
-      - name: Get Go Env
-        shell: bash
-        run: |
-          echo "GOOS=$(go env GOOS)" >> $GITHUB_ENV
-          echo "GOARCH=$(go env GOARCH)" >> $GITHUB_ENV
-          echo "APP_NAME=binder" >> $GITHUB_ENV
-          echo "VERSION=$(cat _cmd/binder/version | xargs)" >> $GITHUB_ENV
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -72,7 +160,16 @@ jobs:
           node -v
           npm -v
 
+      # wails3 の CLI を版ごとに取っておき、毎回の go install(1 分近く)を省く
+      - name: Cache Wails CLI
+        id: wails-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3*
+          key: wails3-${{ runner.os }}-${{ env.WAILS_VERSION }}-go${{ env.GO_VERSION }}
+
       - name: Install Wails CLI
+        if: steps.wails-cache.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Wails doctor
@@ -101,7 +198,7 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=macOS signing skipped::Developer ID の Secrets が未設定のため ad-hoc 署名でビルドします。配布物は実機で「壊れているため開けません」と表示されます（README の回避手順を参照）。"
+            echo "::warning title=macOS signing skipped::Developer ID の Secrets が未設定のため ad-hoc 署名でビルドします。配布物は実機で「壊れているため開けません」と表示されます（INSTALL.md の回避手順を参照）。"
           fi
 
       - name: Setup signing keychain
@@ -136,116 +233,28 @@ jobs:
           rm -f "$CERT_PATH"
 
           # store-credentials / submit が同じキーチェーンを見るよう --keychain は指定しない
-          xcrun notarytool store-credentials "$KEYCHAIN_PROFILE" \
+          xcrun notarytool store-credentials "$NOTARY_PROFILE" \
             --apple-id "$MACOS_NOTARY_APPLE_ID" \
             --team-id "$MACOS_NOTARY_TEAM_ID" \
             --password "$MACOS_NOTARY_PASSWORD"
 
           security find-identity -v -p codesigning "$KEYCHAIN_PATH"
 
-      - name: Build or Package (Binder)
-        working-directory: ./_cmd/binder
+      # 配布物の zip を dist/ に作る。Binder と Binder Lite は binder-<版>_<OS>_<arch>.zip、binder-mcp は別の zip(build.go の apps の表)。
+      # SIGN_IDENTITY と KEYCHAIN_PROFILE が両方あるとき(= macOS で Secrets がそろっているとき)だけ、build.go が署名 + notarize する
+      - name: Build distribution
         shell: bash
         env:
-          SIGN_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-        run: |
-          if [ "${{ runner.os }}" != "macOS" ]; then
-            wails3 build
-          elif [ "$SIGN_ENABLED" = "true" ]; then
-            # package → Developer ID 署名（hardened runtime）→ notarize → staple
-            wails3 task darwin:sign:notarize \
-              SIGN_IDENTITY="$MACOS_SIGN_IDENTITY" \
-              KEYCHAIN_PROFILE="$KEYCHAIN_PROFILE"
-          else
-            wails3 package
-          fi
-
-      - name: Build or Package (Binder Lite)
-        working-directory: ./_cmd/lite
-        shell: bash
-        env:
-          SIGN_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-        run: |
-          if [ "${{ runner.os }}" != "macOS" ]; then
-            wails3 build
-          elif [ "$SIGN_ENABLED" = "true" ]; then
-            wails3 task darwin:sign:notarize \
-              SIGN_IDENTITY="$MACOS_SIGN_IDENTITY" \
-              KEYCHAIN_PROFILE="$KEYCHAIN_PROFILE"
-          else
-            wails3 package
-          fi
-
-      # binder-mcp（エージェントが起動する MCP のサーバ）。本体の zip には入れず、使う人だけが落とす別の zip にする。
-      # 版は Binder と同じで、同じリリースで出す。中身はルートの binder パッケージなので、移行の有無と
-      # binder.json に書く minAppVersion がその版の Binder と揃う（揃わないと、どちらかで開けないバインダーができる）
-      - name: Build (binder-mcp)
-        working-directory: ./_cmd/mcp
-        shell: bash
-        env:
-          SIGN_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-        run: |
-          if [ "${{ runner.os }}" = "macOS" ] && [ "$SIGN_ENABLED" = "true" ]; then
-            # build → Developer ID 署名（hardened runtime・timestamp）→ notarize。素の実行ファイルは staple できない
-            wails3 task sign:notarize \
-              SIGN_IDENTITY="$MACOS_SIGN_IDENTITY" \
-              KEYCHAIN_PROFILE="$KEYCHAIN_PROFILE"
-          else
-            # macOS で Secrets が無いときは、リンカが付ける ad-hoc 署名のまま
-            wails3 build
-          fi
-
-      - name: Archive Build Results
-        shell: bash
-        run: |
-          export GOOS=$(go env GOOS)
-          export GOARCH=$(go env GOARCH)
-          export ZIP_NAME="binder-${VERSION}_${GOOS}_${GOARCH}.zip"
-
-          # 一時ディレクトリに成果物を集約
-          mkdir -p _archive
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            # .app バンドルは拡張属性・シンボリックリンク・署名を保持する必要があるため
-            # cp/zip ではなく ditto を使う（zip だと署名検証が壊れる可能性がある）
-            ditto ./_cmd/binder/bin _archive
-            ditto ./_cmd/lite/bin _archive
-            ditto -c -k --sequesterRsrc _archive "${ZIP_NAME}"
-          else
-            cp -r ./_cmd/binder/bin/* _archive/
-            cp -r ./_cmd/lite/bin/* _archive/
-            cd _archive
-            if [ "${{ runner.os }}" = "Windows" ]; then
-              7z a ../${ZIP_NAME} ./*
-            else
-              zip -r ../${ZIP_NAME} ./*
-            fi
-          fi
-          echo "ZIP_PATH=${ZIP_NAME}" >> $GITHUB_ENV
-
-      - name: Archive binder-mcp
-        shell: bash
-        run: |
-          export MCP_ZIP_NAME="binder-mcp-${VERSION}_${GOOS}_${GOARCH}.zip"
-          if [ "${{ runner.os }}" = "macOS" ]; then
-            # 署名を保つため ditto で固める（Binder と同じ）
-            ditto -c -k --sequesterRsrc ./_cmd/mcp/bin "${MCP_ZIP_NAME}"
-          elif [ "${{ runner.os }}" = "Windows" ]; then
-            (cd ./_cmd/mcp/bin && 7z a "../../../${MCP_ZIP_NAME}" ./*)
-          else
-            (cd ./_cmd/mcp/bin && zip -r "../../../${MCP_ZIP_NAME}" ./*)
-          fi
-          echo "MCP_ZIP_PATH=${MCP_ZIP_NAME}" >> $GITHUB_ENV
+          SIGN_IDENTITY: ${{ steps.macos_signing.outputs.enabled == 'true' && secrets.MACOS_SIGN_IDENTITY || '' }}
+          KEYCHAIN_PROFILE: ${{ steps.macos_signing.outputs.enabled == 'true' && env.NOTARY_PROFILE || '' }}
+        run: go run ./_cmd/build.go dist
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.os }}-asset
-          path: |
-            ${{ env.ZIP_PATH }}
-            ${{ env.MCP_ZIP_PATH }}
+          path: dist/*.zip
+          if-no-files-found: error
 
       - name: Cleanup signing keychain
         if: always() && runner.os == 'macOS' && steps.macos_signing.outputs.enabled == 'true'
@@ -258,17 +267,11 @@ jobs:
 
   release:
 
-    needs: build
+    needs: [ tag, build ]
 
-    # タグがプッシュされた時（かつ記号を含まない時）のみ実行
-    if: |
-      success() &&
-      startsWith(github.ref, 'refs/tags/v') && 
-      !contains(github.ref, '-') && 
-      !contains(github.ref, '+')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
-      contents: write # リリースを作成するために書き込み権限が必要
+      contents: write
 
     steps:
     - name: Download all artifacts
@@ -280,9 +283,18 @@ jobs:
     - name: Create GitHub Release
       uses: softprops/action-gh-release@v3
       with:
-        name: Release ${{ github.ref_name }}
+        # タグは tag のジョブ(または手元)で打ってあるものを使う
+        tag_name: ${{ needs.tag.outputs.tag }}
+        name: Release ${{ needs.tag.outputs.tag }}
         files: ./all-zips/*.zip
+        # リリースノートの先頭に、マージした PR の本文を入れる(その下に GitHub が作る変更の一覧が続く)。
+        # 手で動かした(workflow_dispatch)ときは PR が無いので、INSTALL.md への案内と一覧だけになる。
+        # OS ごとの初回起動の注意(SmartScreen・Gatekeeper など)は毎回書かず、INSTALL.md へ案内する
+        body: |
+          ${{ github.event.pull_request.body }}
+
+          ---
+          初回起動の注意(Windows の SmartScreen・macOS の Gatekeeper など)は [INSTALL.md](https://github.com/${{ github.repository }}/blob/${{ needs.tag.outputs.tag }}/INSTALL.md) を見てください。
         generate_release_notes: true
         draft: true
         prerelease: false
-

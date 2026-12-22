@@ -2,6 +2,7 @@ import { useState, useContext, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import Menu from './Menu.jsx';
 import Content from './Content.jsx';
+import BootSplash from './BootSplash.jsx';
 import CommitModal from '../dialogs/CommitModal.jsx';
 import PublishModal from '../dialogs/PublishModal.jsx';
 import SettingModal from '../dialogs/SettingModal.jsx';
@@ -119,8 +120,34 @@ function App() {
   const [binderTooOldOpen, setBinderTooOldOpen] = useState(false);
   const [pendingDir, setPendingDir] = useState("");
   const [compatVersions, setCompatVersions] = useState({ appVersion: "", binderVersion: "", minAppVersion: "", minBinderVersion: "" });
-  // 起動時の自動オープン判定が終わるまで true。履歴一覧の一瞬の表示（チラつき）を隠す
+  // 起動してから、自動オープンのバインダーを開き終える（または開かないと決まる）まで true
   const [booting, setBooting] = useState(true);
+  // 自動オープンで開いているバインダー（スプラッシュに名前を出す）
+  const [bootDir, setBootDir] = useState("");
+  // nav() の画面の切り替えは遅れて届く（react-router が startTransition で包む）。nav の直後に booting を
+  // 解除すると先に履歴一覧（"/"）が描かれるので、URL が変わって届いてから解除する
+  const showSplash = booting && isBinderOpenScreen;
+  // 開いている途中のバインダー。履歴一覧の行に印を出し、開き終えるまで次を受け付けない
+  // （続けて押すと、同じバインダーを 2 回開く）。続けて呼ばれたときにすぐ分かるよう ref でも持つ
+  const [openingDir, setOpeningDir] = useState("");
+  const openingRef = useRef(false);
+  const startOpening = (dir) => {
+    if (openingRef.current) return false;
+    openingRef.current = true;
+    setOpeningDir(dir);
+    return true;
+  };
+  // 開けなかった・確かめるダイアログを出す: ホームの画面に戻す
+  const stopOpening = () => {
+    openingRef.current = false;
+    setOpeningDir("");
+    setBooting(false);
+  };
+  // 開けたら、エディタの URL が届いてから解除する（showSplash と同じ理由）。
+  // 同じページを開き直したときも URL の state（restoredAt）が変わるので、location を見る
+  useEffect(() => {
+    if (!isBinderOpenScreen) stopOpening();
+  }, [location]);
   const [devMode, setDevMode] = useState(false);
   // 読み取り専用で開いているか。ReadOnlyContext で配下の部品へ配る
   const [readOnly, setReadOnly] = useState(false);
@@ -146,20 +173,21 @@ function App() {
   // バインダーを開く共通処理（CheckCompat付き）
   // openLastData=true の場合、起動後に前回開いたデータに遷移する
   const openBinder = (dir, openLastData = false) => {
+    if (!startOpening(dir)) return;
     CheckCompat(dir).then((result) => {
       setCompatVersions({ appVersion: result.appVersion, binderVersion: result.binderVersion, minAppVersion: result.minAppVersion || "", minBinderVersion: result.minBinderVersion || "" });
       switch (result.status) {
         case CompatNotBinder:
-          setBooting(false);
+          stopOpening();
           evt.showErrorMessage(t("convert.notBinder"));
           break;
         case CompatNeedConvert:
-          setBooting(false);
+          stopOpening();
           setPendingDir(dir);
           setConvertOpen(true);
           break;
         case CompatNeedUpdate:
-          setBooting(false);
+          stopOpening();
           setPendingDir(dir);
           setNeedUpdateOpen(true);
           break;
@@ -169,16 +197,16 @@ function App() {
             loadBinder(dir, openLastData);
           }).catch((err) => {
             // 別の Binder が開いていると Convert もロックに当たる。スキーマは同じなので読み取り専用なら開ける
-            setBooting(false);
+            stopOpening();
             showOpenError(err, dir, openLastData);
           });
           break;
         case CompatTooOld:
-          setBooting(false);
+          stopOpening();
           setTooOldOpen(true);
           break;
         case CompatBinderTooOld:
-          setBooting(false);
+          stopOpening();
           setBinderTooOldOpen(true);
           break;
         default:
@@ -186,7 +214,7 @@ function App() {
           break;
       }
     }).catch((err) => {
-      setBooting(false);
+      stopOpening();
       evt.showErrorMessage(err);
     });
   };
@@ -236,7 +264,7 @@ function App() {
       msg.action = {
         label: t("readOnly.open"),
         icon: <VisibilityIcon fontSize="small" />,
-        onClick: () => loadBinder(dir, openLastData, true),
+        onClick: () => { if (startOpening(dir)) loadBinder(dir, openLastData, true); },
       };
     }
     evt.showMessage(msg);
@@ -302,14 +330,11 @@ function App() {
         }
       }).catch(() => {});
 
-      // エディタ route へ遷移してからスプラッシュを解除する。
-      // 解除を nav より前にすると、openLastData の非同期遷移までの間に
-      // 履歴一覧（"/"）が一瞬見えてしまうため必ず nav の直後に解除する。
+      // スプラッシュはここでは解除しない（エディタ route が届いたら外れる。showSplash）
       // 開き直したあとは今見ているページへ戻ることが多い（AI アシスタントの返事のあと・会話を終えたとき・読み取り専用の読み直し）。
       // 同じ URL ではエディタが本文を読み直さないので、restoredAt を付けて読み直させる（binder:restored と同じ）
       const navEditor = (p) => {
         nav(p, { state: { restoredAt: Date.now() } });
-        setBooting(false);
       };
 
       const navIndex = () => {
@@ -355,7 +380,7 @@ function App() {
       }
       return true;
     }).catch((err) => {
-      setBooting(false);
+      stopOpening();
       showOpenError(err, dir, openLastData);
       return false;
     });
@@ -398,11 +423,13 @@ function App() {
     setConvertOpen(false);
     const dir = pendingDir;
     setPendingDir("");
+    if (!startOpening(dir)) return;
 
     Convert(dir).then(() => {
       evt.showSuccessMessage(t("convert.success"));
       loadBinder(dir);
     }).catch((err) => {
+      stopOpening();
       evt.showErrorMessage(t("convert.error", { error: err }));
     });
   };
@@ -577,7 +604,8 @@ function App() {
       if (path?.runWithOpen) {
         const h = path.histories;
         if (h && h.length > 0) {
-          // 自動オープン: openBinder/loadBinder 側で booting を解除する
+          // 自動オープン: 開けたら showSplash の useEffect、開けなければ stopOpening が booting を解除する
+          setBootDir(h[0]);
           openBinder(h[0], !!path.openWithItem);
           return;
         }
@@ -777,7 +805,7 @@ function App() {
           </Tooltip>
 
           <Typography variant="body1" component="div" noWrap sx={{ cursor: 'default' }}>
-            {isBinderOpenScreen ? appVersionLabel : binderName}
+            {showSplash ? "" : isBinderOpenScreen ? appVersionLabel : binderName}
           </Typography>
           {/** サイドバー開閉: ツリー画面（非テンプレートエディタ）のみ表示 */}
           {isNonTemplateEditor && (
@@ -852,13 +880,16 @@ function App() {
 
       {/** タイトルバー下のメインエリア（左メニュー＋コンテンツ） */}
       <div id="mainArea">
-        {/** 左メニュー部 */}
-        <Menu onReadOnlyClick={handleReadOnlyClick} lentToAgent={lentToAgent} />
-        {/** メイン表示。起動時の自動オープン判定中はスプラッシュで覆い、履歴一覧のチラつきを防ぐ */}
-        {booting ? (
-          <div style={{ flex: 1, minWidth: 0, backgroundColor: 'var(--bg-app)' }} />
+        {/** 起動してから開き終えるまでは、ホームの画面（左メニュー・履歴一覧）を出さずスプラッシュだけにする */}
+        {showSplash ? (
+          <BootSplash dir={bootDir} />
         ) : (
-          <Content />
+          <>
+            {/** 左メニュー部 */}
+            <Menu onReadOnlyClick={handleReadOnlyClick} lentToAgent={lentToAgent} />
+            {/** メイン表示 */}
+            <Content openingDir={openingDir} />
+          </>
         )}
       </div>
 
@@ -910,7 +941,7 @@ function App() {
           setNeedUpdateOpen(false);
           const dir = pendingDir;
           setPendingDir("");
-          loadBinder(dir);
+          if (startOpening(dir)) loadBinder(dir);
         }}
       />
 

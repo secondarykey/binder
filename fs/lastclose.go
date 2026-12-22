@@ -3,7 +3,6 @@ package fs
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -135,36 +134,17 @@ func (f *FileSystem) CommitsSince(last *LastClose, limit int) (*ExternalCommits,
 		rtn.Rewound = true
 		return rtn, nil
 	}
-	anc, err := baseCommit.IsAncestor(headCommit)
+	added, anc, err := f.commitsAfter(baseCommit, headCommit)
 	if err != nil {
-		return nil, xerrors.Errorf("IsAncestor() error: %w", err)
+		return nil, xerrors.Errorf("commitsAfter() error: %w", err)
 	}
 	if !anc {
 		rtn.Rewound = true
 		return rtn, nil
 	}
 
-	// 前の HEAD から辿れる記録を除いて、今の HEAD から辿る（取り込みで枝が合流していても数え過ぎない）
-	seen := map[plumbing.Hash]bool{}
-	err = object.NewCommitPreorderIter(baseCommit, nil, nil).ForEach(func(c *object.Commit) error {
-		seen[c.Hash] = true
-		return nil
-	})
-	if err != nil {
-		return nil, xerrors.Errorf("walk(base) error: %w", err)
-	}
-
 	system := SystemSig().Name
-	itr := object.NewCommitPreorderIter(headCommit, seen, nil)
-	defer itr.Close()
-	for {
-		c, err := itr.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, xerrors.Errorf("walk(head) error: %w", err)
-		}
+	for _, c := range added {
 		if c.Author.Name == system {
 			continue
 		}
@@ -180,6 +160,63 @@ func (f *FileSystem) CommitsSince(last *LastClose, limit int) (*ExternalCommits,
 		}
 	}
 	return rtn, nil
+}
+
+// commitsAfter は、base より後に増えた head までの記録を新しい順に返す。base が head の祖先でなければ anc は false。
+//
+// ふつうは枝分かれの無い記録が増えるだけなので、head から親を順に辿り、base に着いたらそこで止める（増えた分しか読まない）。
+// 履歴の全部を辿ると、バインダーを開くのが記録の数に比例して遅くなる（_docs/frontend-performance.md）。
+// 途中に取り込み（親が 2 つ）があれば、どちらの枝が増えた分かは base の履歴が無いと決められないので、全部を辿る。
+func (f *FileSystem) commitsAfter(base, head *object.Commit) (added []*object.Commit, anc bool, err error) {
+
+	for c := head; ; {
+		if c.Hash == base.Hash {
+			return added, true, nil
+		}
+		if len(c.ParentHashes) == 0 {
+			return nil, false, nil
+		}
+		if len(c.ParentHashes) > 1 {
+			return commitsAfterMerge(base, head)
+		}
+		added = append(added, c)
+		c, err = f.repo.CommitObject(c.ParentHashes[0])
+		if err != nil {
+			return nil, false, xerrors.Errorf("CommitObject(parent) error: %w", err)
+		}
+	}
+}
+
+// commitsAfterMerge は、取り込みを含む commitsAfter。base から辿れる記録を除いて head から辿る
+// （枝が合流していても数え過ぎない）。base と head の履歴を全部読む。
+func commitsAfterMerge(base, head *object.Commit) ([]*object.Commit, bool, error) {
+
+	anc, err := base.IsAncestor(head)
+	if err != nil {
+		return nil, false, xerrors.Errorf("IsAncestor() error: %w", err)
+	}
+	if !anc {
+		return nil, false, nil
+	}
+
+	seen := map[plumbing.Hash]bool{}
+	err = object.NewCommitPreorderIter(base, nil, nil).ForEach(func(c *object.Commit) error {
+		seen[c.Hash] = true
+		return nil
+	})
+	if err != nil {
+		return nil, false, xerrors.Errorf("walk(base) error: %w", err)
+	}
+
+	var added []*object.Commit
+	err = object.NewCommitPreorderIter(head, seen, nil).ForEach(func(c *object.Commit) error {
+		added = append(added, c)
+		return nil
+	})
+	if err != nil {
+		return nil, false, xerrors.Errorf("walk(head) error: %w", err)
+	}
+	return added, true, nil
 }
 
 // UnrecordedTableFiles は、記録されていない db/*.csv と binder.json を返す。

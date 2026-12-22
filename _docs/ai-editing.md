@@ -523,7 +523,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
 
 - **`mcptool/`**: `manager.go`（開いて閉じる・呼び出しを 1 つずつ通す・使わなければ閉じる・閉じるときに残りを記録する）、
   `tools.go`（13 のツール）、`instructions.go`（サーバの説明）。ツールの説明・結果・エラーは英語で書いた（どの言語のモデルでも読みやすい。ユーザへの返事はモデルがユーザの言葉でする）
-- **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/version.go` が `_cmd/mcp/version` も書き換える（7 ファイル）
+- **`_cmd/mcp/`**: `main.go` と `version`。`_cmd/build.go versionup` が `_cmd/mcp/version` も書き換える
 - **Binder 側に足したもの**:
   - `fs.SetOpenTool`（このプロセスの印に `tool` を入れる。exe が起動したときに呼ぶ。`NewManager` では呼ばない。アプリの中で動かすときは `Options.Tool` の持ち主で開く。下の「アプリの中の MCP」）
   - `Binder.CommitModified`（自動保存の記録を、メッセージを渡せる形に分けた。`record` と閉じるときの記録が使う）
@@ -545,7 +545,7 @@ aibow は MCP のクライアントを持っている（stdio で子プロセス
   - aibow・Claude Desktop・Claude Code から実際に使う（モデルがツールと説明で迷わずに編集できるか）。設定の書き方と試す手順は [binder-mcp.md](binder-mcp.md)。
     Claude Code（`claude -p`）は 2026-11-29 に確かめた（下の「Binder から頼む」の「確かめたこと」）。aibow・Claude Desktop はまだ。
     aibow は 0.10.0 の次の版からサーバの説明（instructions）をモデルに渡す（2026-11-26 に aibow の `features` へ入った）。0.10.0 まではシステムプロンプトに貼る
-  - 配り方: ローカルは `_cmd/install.go` で Binder・Lite と同じ場所へ入れる（2026-11-29。`_cmd/mcp/Taskfile.yml` と手元の `Taskfile.local.yml`。`local:deploy` のコミットの対象に `_cmd/mcp/version` も足した）。
+  - 配り方: ローカルは `_cmd/build.go install` で Binder・Lite と同じ場所へ入れる（[local-deploy.md](local-deploy.md)）。
     GitHub のリリースでは、本体の zip に入れず、使う人だけが落とす別の zip（`binder-mcp-<版>_<OS>_<arch>.zip`）を同じリリースに並べる（2026-11-29。release.yml）。
     版を Binder と揃えるため、別のリリースには分けない。
     毎回出す必要はない（古い binder-mcp も、`minAppVersion` が上がるまでは新しい Binder のバインダーを開ける）が、

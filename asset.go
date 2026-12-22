@@ -417,7 +417,20 @@ func (b *Binder) AddTextAsset(parentId string, isPrivate bool) (*json.Asset, err
 	return a, nil
 }
 
+// GetAsset はアセットの情報を、未記録・未公開の状態を付けて返す。
 func (b *Binder) GetAsset(id string) (*json.Asset, error) {
+	m, err := b.assetForPage(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.fileSystem.SetAssetStatus(m); err != nil {
+		return nil, xerrors.Errorf("fs.SetAssetStatus() error: %w", err)
+	}
+	return m, nil
+}
+
+// assetForPage は GetAsset と同じ情報を、状態を付けずに返す（GetNoteForPage と同じ理由）。
+func (b *Binder) assetForPage(id string) (*json.Asset, error) {
 	if b == nil {
 		return nil, EmptyError
 	}
@@ -434,12 +447,6 @@ func (b *Binder) GetAsset(id string) (*json.Asset, error) {
 		return nil, xerrors.Errorf("db.GetStructure() error: %w", err)
 	}
 	m.ApplyStructure(s.To())
-
-	err = b.fileSystem.SetAssetStatus(m)
-	if err != nil {
-		return nil, xerrors.Errorf("fs.SetAssetStatus() error: %w", err)
-	}
-
 	return m, nil
 }
 

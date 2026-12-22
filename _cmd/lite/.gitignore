@@ -5,5 +5,3 @@ frontend/dist
 build/linux/appimage/build
 build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 build/ios
-
-Taskfile.local.yml

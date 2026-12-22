@@ -17,7 +17,8 @@ GitHub Releases から zip をダウンロードすると macOS は `com.apple.q
 ## CI の挙動
 
 `.github/workflows/release.yml` は、下記の Secrets が **すべて** 登録されている場合のみ
-Developer ID 署名 + notarize + staple を実行する。1つでも欠けていると警告を出して従来どおり
+Developer ID 署名 + notarize + staple を実行する。ワークフローは署名用のキーチェーンを用意して環境変数
+`SIGN_IDENTITY` と `KEYCHAIN_PROFILE` を渡すだけで、ビルドと署名は `_cmd/build.go dist` が行う。1つでも欠けていると警告を出して従来どおり
 ad-hoc 署名にフォールバックするため、証明書がなくてもワークフローは失敗しない。
 
 | ステップ | 署名あり | 署名なし（フォールバック） |

@@ -21,7 +21,7 @@ func (b *Binder) GetUnpublishedRefs(noteId string, text string) ([]*json.Publish
 		return nil, EmptyError
 	}
 
-	note, err := b.GetNote(noteId)
+	note, err := b.GetNoteForPage(noteId)
 	if err != nil {
 		return nil, xerrors.Errorf("GetNote() error: %w", err)
 	}

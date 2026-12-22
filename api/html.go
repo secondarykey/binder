@@ -26,7 +26,7 @@ func (a *App) CreateNoteHTML(id string, local bool, elm string) (*json.ParseResu
 
 	defer log.PrintTrace(log.Func("CreateNoteHTML()"))
 
-	n, err := a.current.GetNote(id)
+	n, err := a.current.GetNoteForPage(id)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
@@ -43,7 +43,7 @@ func (a *App) ParseNote(id string, local bool, elm string) (*json.ParseResult, e
 
 	defer log.PrintTrace(log.Func("ParseNote()"))
 
-	n, err := a.current.GetNote(id)
+	n, err := a.current.GetNoteForPage(id)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
@@ -71,7 +71,7 @@ func (a *App) ParseDiagram(id string, local bool, elm string) (*json.ParseResult
 
 	defer log.PrintTrace(log.Func("ParseDiagram()"))
 
-	d, err := a.current.GetDiagram(id)
+	d, err := a.current.GetDiagramForPage(id)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
@@ -88,7 +88,7 @@ func (a *App) CreateTemplateHTML(id string, typ json.TemplateType, oId string, n
 
 	defer log.PrintTrace(log.Func("CreateTemplateHTML()"))
 
-	n, err := a.current.GetNote(noteId)
+	n, err := a.current.GetNoteForPage(noteId)
 	if err != nil {
 		log.PrintStackTrace(err)
 		return nil, userError(err)
