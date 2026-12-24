@@ -17,7 +17,8 @@
 | `_cmd/` の中身の一覧（各ディレクトリ・スクリプトが何か） | `_cmd/README.md` |
 | Binderフロントエンド構成・テスト構成・主要な操作の導線 | `_cmd/binder/frontend/AGENTS.md` |
 | Binder Lite（アーキテクチャ・機能・タブ構造） | `_cmd/lite/AGENTS.md` |
-| 共有エディタコンポーネント・オートコンプリート | `_cmd/shared/frontend/AGENTS.md` |
+| 共有エディタコンポーネント（構成・プレビューの sandbox・コピーボタン・図の拡大と移動・表示倍率・元に戻す）・オートコンプリート | `_cmd/shared/frontend/AGENTS.md` |
+| marked・mermaid のエンジン（同梱版の渡し方・読み込み・版ごとの設定・SVG の書き出し）・数式・コードの色分け・GitHub Alerts と脚注 | `_cmd/shared/frontend/editor/engines/AGENTS.md` |
 | 主要な型の詳しい説明（`Binder` の Load で行うこと・`Repository`・`api.App` ほか） | `_docs/architecture.md` |
 | ローカルデプロイ（`_cmd/build.go install`・`_cmd/local.env`・以前の `Taskfile.local.yml` からの移し方） | `_docs/local-deploy.md` |
 | ユーザ向けエラー（MessageError / userError / parseError） | `_docs/skills/binder-user-error/SKILL.md` |

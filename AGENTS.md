@@ -27,6 +27,7 @@ Binderは技術文書作成向けの実験的なデスクトップMarkdownエデ
 | Binder フロントエンド（構成・テスト・操作の導線） | `_cmd/binder/frontend/AGENTS.md` |
 | Binder Lite | `_cmd/lite/AGENTS.md` |
 | 共有エディタコンポーネント・オートコンプリート | `_cmd/shared/frontend/AGENTS.md` |
+| marked・mermaid のエンジン・数式・コードの色分け・Alerts と脚注 | `_cmd/shared/frontend/editor/engines/AGENTS.md` |
 | 主要な型の詳しい説明 | `_docs/architecture.md` |
 | ローカルデプロイ（個人用・任意） | `_docs/local-deploy.md` |
 | ユーザ向けエラー | `_docs/skills/binder-user-error/SKILL.md` |
