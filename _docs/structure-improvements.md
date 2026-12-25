@@ -290,7 +290,7 @@ wc -l Component.jsx; grep -c '= useState(' Component.jsx; grep -c '= useRef(' Co
 - **`vite build` が失敗すると `frontend/dist` が空になる**。`_cmd/binder` と `_cmd/lite` は
   `//go:embed all:frontend/dist` なので、空のままだと Go のビルドと `go list` が通らない。作り直す
 - **バインディングは古いことがある**。ワークツリーに `bindings/` があっても、API を足したあとに
-  生成し直していなければビルドで「is not exported」になる。`cd _cmd/binder && wails3 generate bindings -f '' -clean=true`
+  生成し直していなければビルドで「is not exported」になる。`cd _cmd/binder && wails3 task common:generate:bindings`
   （Lite も `_cmd/lite` で同じ）
 - **バンドラは未定義の変数を検出しない**。大きなコンポーネントを分けたときは、`vite build` が通っても
   参照切れが残りうる。eslint は入っていないが `@babel/parser` と `@babel/traverse` が `node_modules` にあるので、

@@ -131,7 +131,7 @@ go run ./_cmd/preset/main.go -from <バインダー> -to ~/.binder/install/mine 
 ```bash
 go run ./_cmd/build.go version             # 今の版（-next で次の版、-all でタグの有無と versionup で上がる先）
 go run ./_cmd/build.go versionup           # 版を上げ、ビルド情報を反映してコミット（v+今の版のタグがあれば patch +1、無ければ今の版のまま反映）
-go run ./_cmd/build.go versionup minor     # minor を上げる（major・1.2.3 も書ける）
+go run ./_cmd/build.go versionup minor     # 最後に出した版から数えて minor を上げる（major・1.2.3 も書ける）
 go run ./_cmd/build.go sync                # 版を上げずにビルド情報を反映（コミットしない）
 go run ./_cmd/build.go check               # ビルド情報が version にそろっているか（CI がタグの前に使う）
 go run ./_cmd/build.go install             # ビルド → 起動中のものを止める → コピー（-only <名前>・-dest <dir>。_docs/local-deploy.md）
@@ -142,7 +142,7 @@ go run ./_cmd/build.go ldflags -commit     # exe に埋め込む -X（Taskfile �
 
 - 版の実体は `binder/version`。`versionup`・`sync` が `lite/version`・`mcp/version`・両アプリの `build/config.yml`・`frontend/package.json`・`package-lock.json` へ写し、
   `wails3 update build-assets` で OS ごとのファイル（`info.json`・`Info.plist`・`nfpm.yaml` など）を作り直す。手順と注意は `_docs/skills/binder-version-up/SKILL.md`
-- `versionup` はビルド情報のファイルだけをコミットする（作業中のほかの変更は巻き込まない）。タグは CI が打つ
+- `versionup` はビルド情報のファイルだけをコミットする（作業中のほかの変更は巻き込まない）。途中で失敗したら、書き換えたビルド情報を元に戻す。タグは CI が打つ
 - `package-lock.json` がビルドで書き換わっていたら、`versionup`・`audit` が止まる。意図した変更ならコミット、そうでなければ `git checkout -- <パス>` で戻す
 - `install`・`dist`・`audit` はワークツリーでは動かない（`wails3 build` の npm install が node_modules の Junction を壊すため）
 - `dist` の zip は `binder-<版>_<OS>_<arch>.zip`（Binder と Binder Lite）と `binder-mcp-<版>_<OS>_<arch>.zip` の 2 つ。
@@ -153,7 +153,7 @@ go run ./_cmd/build.go ldflags -commit     # exe に埋め込む -X（Taskfile �
 
 ビルドのときに exe へ埋め込む値を、`go build -ldflags` に渡す `-X main.xxx=...` の並びで出す。ファイルは書き換えない。
 各アプリの `build/<OS>/Taskfile.yml`（binder-mcp は `Taskfile.yml`）の `BUILD_INFO` が呼び、`LDFLAGS` に足して `go build` にだけ渡す
-（`BUILD_FLAGS` は bindings の生成にも渡るので入れない。コミットが変わるたびに生成し直しになるため）。
+（`BUILD_FLAGS` は bindings の生成にも渡るので入れない）。
 
 | ビルド | 渡すもの | 埋め込まれるもの |
 |---|---|---|

@@ -14,7 +14,7 @@ description: >
 ```bash
 go run ./_cmd/build.go version -all      # 今の版・タグの有無・上がる先
 go run ./_cmd/build.go versionup         # v + 今の版のタグがあれば patch +1、無ければ今の版のまま反映
-go run ./_cmd/build.go versionup minor   # minor を上げる（major・1.2.3 も書ける）
+go run ./_cmd/build.go versionup minor   # 最後に出した版から数えて minor を上げる（major・1.2.3 も書ける）
 ```
 
 `versionup` は次のファイルに版を反映し、変わったものだけを `chore: Binder X.Y.Z のビルド情報を反映する` でコミットする（作業中のほかの変更は巻き込まない）。
@@ -23,6 +23,9 @@ go run ./_cmd/build.go versionup minor   # minor を上げる（major・1.2.3 �
 - Binder と Lite の `build/config.yml`・`frontend/package.json`・`frontend/package-lock.json`
 - Binder と Lite の `wails3 update build-assets` が作り直すもの（`build/windows/info.json`・`build/darwin/Info.plist`・`build/linux/nfpm/nfpm.yaml` など）。
   一覧は `_cmd/build.go` の `buildInfoFiles`。アイコン（`icons.icns` / `icon.ico`）は版と関係が無いので入れていない
+
+`minor`・`major` は最後に出した版（タグのある版）から数える。まだ出していない版がもうそこまで上がっていれば今の版のままなので、2 回動かしても 1 つしか上がらない（さらに上げたいなら版を書く）。
+途中で失敗したら（`build-assets` の失敗・コミットのフックなど）、書き換えたビルド情報を元に戻して終わる。直してから同じ引数でやり直す。
 
 ビルド情報のファイルに記録していない変更があると、始める前に止まる。`package-lock.json` がビルドで書き換わっただけなら `git checkout -- <パス>` で戻す。
 版を上げずに反映だけしたいときは `sync`（コミットしない）、そろっているかを見るだけなら `check`。`versionup`・`sync`・`check` はワークツリーでも動く。
