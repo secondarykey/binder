@@ -27,6 +27,11 @@ tasks:
     sources:
       - "**/*"
       - exclude: node_modules/**/*
+      # このディレクトリの外から読むもの（@shared と、licenses.js が ?raw で読むルートのファイル）。
+      # 書かないと、そこだけを変えたときに飛ばされ、古い画面のまま exe ができる
+      - ../../shared/frontend/**/*
+      - ../../../LICENSE
+      - ../../../THIRD_PARTY_LICENSES
     generates:
       - dist/**/*
     deps:
@@ -45,17 +50,11 @@ tasks:
   generate:bindings:
     label: generate:bindings (BUILD_FLAGS={{.BUILD_FLAGS}})
     summary: Generates bindings for the frontend
+    run: once
     deps:
       - task: go:mod:tidy
-    sources:
-      - "**/*.[jt]s"
-      - exclude: frontend/**/*
-      - frontend/bindings/**/*
-      - "**/*.go"
-      - go.mod
-      - go.sum
-    generates:
-      - frontend/bindings/**/*
+    # sources・generates は書かず、毎回作り直す。書くとこのディレクトリの中しか見ないので、
+    # ルートの api/ など（go.mod の replace => ../../）だけを変えたときに飛ばされ、bindings が古いまま残る
     cmds:
       - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true
 

@@ -7,10 +7,12 @@ function setBody(html) {
   return document.body.firstElementChild;
 }
 
-// jsdom は PointerEvent を持たないため MouseEvent で代用する（型名で配送される）
 function pointer(type, props = {}) {
-  return new MouseEvent(type, { bubbles: true, ...props });
+  return new PointerEvent(type, { bubbles: true, ...props });
 }
+
+// 元の位置・倍率。jsdom は 0 の 2 つ目を省いて translate(0px) と書き出す（意味は同じ）
+const INITIAL_TRANSFORM = /^translate\(0px(, 0px)?\) scale\(1\)$/;
 
 describe('attachPanZoom', () => {
   beforeEach(() => {
@@ -81,10 +83,10 @@ describe('attachPanZoom', () => {
     el.dispatchEvent(pointer('pointerdown', { button: 0, clientX: 0, clientY: 0 }));
     el.dispatchEvent(pointer('pointermove', { clientX: 20, clientY: 20 }));
     el.dispatchEvent(pointer('pointerup', { button: 0 }));
-    expect(svg.style.transform).not.toBe('translate(0px, 0px) scale(1)');
+    expect(svg.style.transform).not.toMatch(INITIAL_TRANSFORM);
 
     el.dispatchEvent(pointer('dblclick'));
-    expect(svg.style.transform).toBe('translate(0px, 0px) scale(1)');
+    expect(svg.style.transform).toMatch(INITIAL_TRANSFORM);
   });
 
   it('adds control buttons when controls is set', () => {
@@ -114,7 +116,7 @@ describe('attachPanZoom', () => {
 
     byLabel('Zoom in').click();
     byLabel('Reset').click();
-    expect(svg.style.transform).toBe('translate(0px, 0px) scale(1)');
+    expect(svg.style.transform).toMatch(INITIAL_TRANSFORM);
   });
 
   it('does not start a drag from a control button', () => {
