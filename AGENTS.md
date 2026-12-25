@@ -214,11 +214,8 @@ cd _cmd/binder && wails3 task common:generate:bindings
 
 Go API やフロントエンドを触る作業では、バインディングがないとビルドもテストも通らない。API 変更を行った場合はその都度再生成する。
 
-**注意: `api/` を変えても task が生成を飛ばすことがある**。`generate:bindings` は `_cmd/binder/` 配下のファイルしか見ていないため、ルートの `api/` だけを変えると「up to date」で何もしない。API を足した・変えたときは `_cmd/binder` で生成コマンドを直接実行し、`frontend/bindings/binder/api/app.js` に出たことを確かめる。
-
-```bash
-cd _cmd/binder && wails3 generate bindings -f '' -clean=true
-```
+Lite は `_cmd/lite` で同じコマンド。`generate:bindings` は動かすたびに作り直す（`wails3 build`・`task dev` でも同じ）。
+`build/Taskfile.yml` の `generate:bindings` に `sources:` を足さない（アプリのディレクトリの外にあるルートの `api/` などの変更が見えず、古い bindings のまま飛ばされる）。
 
 生成のあとで `_cmd/binder/go.sum` が書き換わることがある（`go mod tidy` が走るため）。作業と関係なければコミットに含めない。
 
