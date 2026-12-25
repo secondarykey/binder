@@ -27,6 +27,11 @@ tasks:
     sources:
       - "**/*"
       - exclude: node_modules/**/*
+      # このディレクトリの外から読むもの（@shared と、licenses.js が ?raw で読むルートのファイル）。
+      # 書かないと、そこだけを変えたときに飛ばされ、古い画面のまま exe ができる
+      - ../../shared/frontend/**/*
+      - ../../../LICENSE
+      - ../../../THIRD_PARTY_LICENSES
     generates:
       - dist/**/*
     deps:

@@ -2,6 +2,10 @@
 
 Binder と Binder Lite のフロントエンドで共有するエディタコンポーネント群。
 
+アプリの `frontend/` の外から読むファイル（このフォルダと、`licenses.js` が読むルートの `LICENSE`・`THIRD_PARTY_LICENSES`）は、
+両アプリの `build/Taskfile.yml` の `build:frontend` の `sources` に書いてある。外から読む場所を増やしたら、そこにも足す
+（足さないと、そこだけを変えたときにビルドが飛ばされ、古い画面のまま exe ができる）。
+
 ## 構成
 
 ```
