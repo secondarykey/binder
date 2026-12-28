@@ -447,7 +447,9 @@ function AgentApp() {
   };
 
   // ウィンドウが前面に戻ったら IME の状態を戻す（Windows WebView2 対策。エディタ本体の handleWindowFocus と同じ）。
-  // 同じ欄の blur/focus では TSF の状態が戻らないので、一度隠した入力欄へ移してから入力欄へ戻す
+  // 同じ欄の blur/focus では TSF の状態が戻らないので、一度隠した入力欄へ移してから入力欄へ戻す。
+  // ボタンや札にあったとき（フォルダ・ファイルを選ぶダイアログから戻ったときなど）も、続けて打てるよう入力欄へ移す。
+  // 別の欄に書いている途中・ポップオーバーやメニューを開いている間は動かさない
   useEffect(() => {
     const handleWindowFocus = () => {
       if (composingRef.current) return;
@@ -455,7 +457,8 @@ function AgentApp() {
       const relay = relayRef.current;
       if (!input || !relay || input.disabled) return;
       const active = document.activeElement;
-      if (active && active !== input && active !== document.body && active !== relay) return;
+      if (active && active !== input && active !== relay
+        && (active.matches('input, textarea, [contenteditable="true"]') || active.closest('.MuiModal-root'))) return;
       const start = input.selectionStart;
       const end = input.selectionEnd;
       relay.focus();
@@ -475,6 +478,15 @@ function AgentApp() {
   useEffect(() => {
     if (!running) inputRef.current?.focus();
   }, [running]);
+
+  // フォルダの説明を閉じたら（保存・取り消し・外をクリック）、入力欄へ戻す。
+  // MUI の既定では開いた札へ戻り、そのまま打っても入らない（Backspace は札を外してしまう）
+  const dirEditing = dirEdit != null;
+  const wasDirEditingRef = useRef(false);
+  useEffect(() => {
+    if (wasDirEditingRef.current && !dirEditing) inputRef.current?.focus();
+    wasDirEditingRef.current = dirEditing;
+  }, [dirEditing]);
 
   // 新しいやり取りが来たら下まで送る
   useEffect(() => {
@@ -553,6 +565,8 @@ function AgentApp() {
     setFiles([]);
     setFilesError("");
     EndAgentConversation().catch((err) => push({ role: 'agent', text: '', status: parseError(err).body || String(err) }));
+    // 押したボタンはやり取りが消えると無効になり、フォーカスがどこにも無くなる。続けて打てるよう入力欄へ移す
+    inputRef.current?.focus();
   };
 
   const handlePin = () => {
@@ -734,10 +748,11 @@ function AgentApp() {
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
 
-      {/** フォルダの説明。外をクリック・Esc は保存しない。Ctrl+Enter で保存 */}
-      <Popover open={dirEdit != null} anchorEl={dirEdit?.anchor} onClose={() => setDirEdit(null)}
+      {/** フォルダの説明。外をクリック・Esc は保存しない。Ctrl+Enter で保存。
+           閉じるアニメーションの間は透明な幕が残り、すぐに入力欄をクリックすると幕が受けてフォーカスが外れるので、閉じ始めたら幕に受けさせない */}
+      <Popover open={dirEditing} anchorEl={dirEdit?.anchor} onClose={() => setDirEdit(null)} disableRestoreFocus
         anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)', p: 1.5, width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
+        slotProps={{ root: { style: dirEditing ? undefined : { pointerEvents: 'none' } }, paper: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)', p: 1.5, width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
         {dirEdit && (
           <Box data-testid="agent-dir-edit" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography variant="body2" sx={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{dirEdit.path}</Typography>
