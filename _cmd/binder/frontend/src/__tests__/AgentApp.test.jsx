@@ -617,6 +617,8 @@ describe('AgentApp', () => {
       const edit = await screen.findByTestId('agent-dir-edit');
       expect(edit.querySelector('textarea')).toHaveFocus();
       close();
+      // 閉じるアニメーションの間も、残っている幕がクリックを受けない
+      expect(document.querySelector('.MuiPopover-root')).toHaveStyle({ pointerEvents: 'none' });
       await waitFor(() => expect(document.querySelector('.MuiPopover-root')).toBeNull());
       expect(screen.getByLabelText('agent.prompt')).toHaveFocus();
     }

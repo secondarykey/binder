@@ -748,10 +748,11 @@ function AgentApp() {
         {dirsError && <Typography variant="body2" sx={{ color: 'var(--accent-red)', fontSize: '11px' }}>{dirsError}</Typography>}
       </Box>
 
-      {/** フォルダの説明。外をクリック・Esc は保存しない。Ctrl+Enter で保存 */}
+      {/** フォルダの説明。外をクリック・Esc は保存しない。Ctrl+Enter で保存。
+           閉じるアニメーションの間は透明な幕が残り、すぐに入力欄をクリックすると幕が受けてフォーカスが外れるので、閉じ始めたら幕に受けさせない */}
       <Popover open={dirEditing} anchorEl={dirEdit?.anchor} onClose={() => setDirEdit(null)} disableRestoreFocus
         anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)', p: 1.5, width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
+        slotProps={{ root: { style: dirEditing ? undefined : { pointerEvents: 'none' } }, paper: { sx: { backgroundColor: 'var(--bg-dropdown)', color: 'var(--text-primary)', p: 1.5, width: 360, maxWidth: 'calc(100vw - 32px)' } } }}>
         {dirEdit && (
           <Box data-testid="agent-dir-edit" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography variant="body2" sx={{ fontSize: '11px', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{dirEdit.path}</Typography>
