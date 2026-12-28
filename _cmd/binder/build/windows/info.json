@@ -1,10 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.22.2"
+		"file_version": "0.22.3",
+		"product_version": "0.22.3"
 	},
 	"info": {
 		"0409": {
-			"ProductVersion": "0.22.2",
+			"FileVersion": "0.22.3",
+			"ProductVersion": "0.22.3",
 			"CompanyName": "secondarykey",
 			"FileDescription": "Binder - Markdown Editor",
 			"LegalCopyright": "(c)2026, secondarykey",

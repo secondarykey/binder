@@ -590,4 +590,64 @@ describe('AgentApp', () => {
     expect(copyClipboard).toHaveBeenLastCalledWith('# 見出し\n本文');
     await waitFor(() => expect(btn).toHaveClass('copied'));
   });
+
+  it('新しい会話を押したら、続けて打てるよう入力欄へフォーカスを移す', async () => {
+    RunAgent.mockResolvedValueOnce({ output: 'ok', errorOutput: '', exitCode: 0, stopped: false });
+    render(<AgentApp />);
+    send('a');
+    await screen.findByText('ok');
+    const btn = screen.getByRole('button', { name: 'new' });
+    btn.focus();
+    fireEvent.click(btn);
+    expect(screen.getByLabelText('agent.prompt')).toHaveFocus();
+  });
+
+  it('フォルダの説明を閉じたら（保存・取り消し・外をクリック）、札ではなく入力欄へフォーカスを戻す', async () => {
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'E:/docs', description: '資料' }]);
+    render(<AgentApp />);
+    const chip = await screen.findByLabelText('E:/docs');
+    const closers = [
+      () => fireEvent.click(screen.getByRole('button', { name: 'common.save' })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'common.cancel' })),
+      () => fireEvent.click(document.querySelector('.MuiBackdrop-root')),
+    ];
+    for (const close of closers) {
+      chip.focus();
+      fireEvent.click(chip);
+      const edit = await screen.findByTestId('agent-dir-edit');
+      expect(edit.querySelector('textarea')).toHaveFocus();
+      close();
+      // 閉じるアニメーションの間も、残っている幕がクリックを受けない
+      expect(document.querySelector('.MuiPopover-root')).toHaveStyle({ pointerEvents: 'none' });
+      await waitFor(() => expect(document.querySelector('.MuiPopover-root')).toBeNull());
+      expect(screen.getByLabelText('agent.prompt')).toHaveFocus();
+    }
+  });
+
+  it('ウィンドウに戻ったとき、ボタンや札にあったフォーカスも入力欄へ移す。説明を書いている途中は動かさない', async () => {
+    GetAgentDirs.mockResolvedValueOnce([{ path: 'E:/docs', description: '' }]);
+    render(<AgentApp />);
+    const chip = await screen.findByLabelText('E:/docs');
+    const windowFocus = () => act(async () => {
+      Events.On.mock.calls.filter(([name]) => name === 'binder:agent:focus').at(-1)[1]();
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+    });
+
+    for (const el of [chip, screen.getByRole('button', { name: 'attach' })]) {
+      el.focus();
+      expect(el).toHaveFocus();
+      await windowFocus();
+      expect(screen.getByLabelText('agent.prompt')).toHaveFocus();
+    }
+
+    fireEvent.click(chip);
+    const edit = await screen.findByTestId('agent-dir-edit');
+    await windowFocus();
+    expect(edit.querySelector('textarea')).toHaveFocus();
+    // 説明の欄のボタンにあるときも、ポップオーバーの外へは出さない
+    const save = screen.getByRole('button', { name: 'common.save' });
+    save.focus();
+    await windowFocus();
+    expect(save).toHaveFocus();
+  });
 });
